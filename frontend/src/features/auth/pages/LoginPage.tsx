@@ -1,20 +1,37 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES, isSafeReturnTo } from '@/app/router/routes';
 import { Button, FormField, Input } from '@/components/ui';
-import { applyFieldErrors, getErrorMessage } from '@/lib/api/errors';
+import { applyFieldErrors } from '@/lib/api/errors';
 import { ROLES, ROLE_HOME, ROLE_LABEL, useAuth, type AuthUser, type Role } from '@/lib/auth';
 
-const loginSchema = z.object({
+import { AuthHeading } from '../components/AuthHeading';
+import { FormAlert } from '../components/FormAlert';
+import { loginErrorMessage, type ErrorMessage } from '../loginErrors';
+import { PLATFORM_PARAM, readRememberedSlug, rememberSlug } from '../tenantSlug';
+
+const credentials = {
   email: z.string().trim().min(1, 'Email is required').email('Enter a valid email address'),
   password: z.string().min(1, 'Password is required'),
+};
+
+const gymLoginSchema = z.object({
+  tenantSlug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, 'Gym ID is required')
+    .regex(/^[a-z0-9-]+$/, 'Use letters, numbers and dashes only'),
+  ...credentials,
 });
 
-type LoginValues = z.infer<typeof loginSchema>;
+const platformLoginSchema = z.object({ tenantSlug: z.string().optional(), ...credentials });
+
+type LoginValues = z.infer<typeof platformLoginSchema>;
 
 function useAfterLogin() {
   const navigate = useNavigate();
@@ -25,18 +42,32 @@ function useAfterLogin() {
   };
 }
 
+/** Same URL with ?platform=1 toggled, keeping returnTo. */
+function usePlatformToggle() {
+  const [params] = useSearchParams();
+  const platform = params.get(PLATFORM_PARAM) === '1';
+  const next = new URLSearchParams(params);
+  if (platform) next.delete(PLATFORM_PARAM);
+  else next.set(PLATFORM_PARAM, '1');
+  const query = next.toString();
+  return { platform, toggleHref: `${ROUTES.auth.login}${query ? `?${query}` : ''}` };
+}
+
 export default function LoginPage() {
   const { isAuthenticated, user, isMockAuth } = useAuth();
+  const { platform } = usePlatformToggle();
 
   if (isAuthenticated && user) return <Navigate to={ROLE_HOME[user.role]} replace />;
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="text-center">
-        <h1 className="text-2xl font-semibold">Sign in to Fitora</h1>
-        <p className="mt-1 text-sm text-muted">Welcome back — manage your gym in one place.</p>
-      </div>
-      {isMockAuth ? <MockRolePicker /> : <LoginForm />}
+      <AuthHeading
+        title={platform ? 'Platform admin sign in' : 'Sign in to Fitora'}
+        description={
+          platform ? 'Fitora operators only.' : 'Welcome back — manage your gym in one place.'
+        }
+      />
+      {isMockAuth ? <MockRolePicker /> : <LoginForm key={String(platform)} />}
     </div>
   );
 }
@@ -44,32 +75,50 @@ export default function LoginPage() {
 function LoginForm() {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
-  const [formError, setFormError] = useState<string | null>(null);
-  const form = useForm<LoginValues>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
-  });
+  const { platform, toggleHref } = usePlatformToggle();
+  const [formError, setFormError] = useState<ErrorMessage | null>(null);
+  const schema = platform ? platformLoginSchema : gymLoginSchema;
+  const defaultValues = useMemo(
+    () => ({ tenantSlug: platform ? '' : readRememberedSlug(), email: '', password: '' }),
+    [platform],
+  );
+  const form = useForm<LoginValues>({ resolver: zodResolver(schema), defaultValues });
   const {
     register,
     handleSubmit,
+    resetField,
     formState: { errors, isSubmitting },
   } = form;
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit(async ({ tenantSlug, email, password }) => {
     setFormError(null);
     try {
-      afterLogin(await login(values));
+      const user = await login(platform ? { email, password } : { tenantSlug, email, password });
+      if (!platform && tenantSlug) rememberSlug(tenantSlug);
+      afterLogin(user);
     } catch (error) {
-      if (!applyFieldErrors(form, error)) setFormError(getErrorMessage(error));
+      if (applyFieldErrors(form, error)) return;
+      resetField('password');
+      setFormError(loginErrorMessage(error, platform));
     }
   });
 
+  const forgotHref = platform
+    ? `${ROUTES.auth.forgotPassword}?${PLATFORM_PARAM}=1`
+    : ROUTES.auth.forgotPassword;
+
   return (
     <form onSubmit={(e) => void onSubmit(e)} noValidate className="flex flex-col gap-4">
-      {formError && (
-        <p role="alert" className="rounded-lg bg-danger-subtle px-3 py-2 text-sm text-danger">
-          {formError}
-        </p>
+      {formError && <FormAlert title={formError.title}>{formError.detail}</FormAlert>}
+      {!platform && (
+        <FormField
+          label="Gym ID"
+          hint="From your welcome email, e.g. powerhouse-colombo"
+          error={errors.tenantSlug?.message}
+          required
+        >
+          <Input autoComplete="organization" spellCheck={false} {...register('tenantSlug')} />
+        </FormField>
       )}
       <FormField label="Email" error={errors.email?.message} required>
         <Input type="email" autoComplete="email" {...register('email')} />
@@ -78,16 +127,18 @@ function LoginForm() {
         <Input type="password" autoComplete="current-password" {...register('password')} />
       </FormField>
       <div className="flex justify-end">
-        <Link
-          to={ROUTES.auth.forgotPassword}
-          className="text-sm font-medium text-brand-primary hover:underline"
-        >
+        <Link to={forgotHref} className="text-sm font-medium text-brand-primary hover:underline">
           Forgot password?
         </Link>
       </div>
       <Button type="submit" fullWidth loading={isSubmitting}>
         Sign in
       </Button>
+      <p className="text-center text-sm">
+        <Link to={toggleHref} className="font-medium text-brand-primary hover:underline">
+          {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
+        </Link>
+      </p>
     </form>
   );
 }

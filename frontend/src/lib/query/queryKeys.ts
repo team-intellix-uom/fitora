@@ -26,6 +26,7 @@ export const qk = {
     me: ['auth', 'me'] as const,
     sessions: ['auth', 'sessions'] as const,
     loginHistory: (params: ListParams = {}) => ['auth', 'login-history', params] as const,
+    verifyEmail: (token: string) => ['auth', 'verify-email', token] as const,
   },
   platform: createModuleKeys('platform'),
   tenant: {

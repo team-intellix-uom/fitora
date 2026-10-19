@@ -15,6 +15,14 @@ export const routes: FeatureModule['routes'] = {
       path: ROUTES.auth.resetPassword,
       page: () => import('./pages/ResetPasswordPage'),
     },
+    {
+      path: ROUTES.auth.acceptInvitation,
+      page: () => import('./pages/AcceptInvitationPage'),
+    },
+    {
+      path: ROUTES.auth.verifyEmail,
+      page: () => import('./pages/VerifyEmailPage'),
+    },
   ],
 };
 

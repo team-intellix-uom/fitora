@@ -1,0 +1,116 @@
+import { screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+
+import { server } from '@/test/msw/server';
+import { renderApp } from '@/test/render';
+
+import { MOCK_PASSWORD, MOCK_TENANT_SLUG, authHandlers, resetAuthMocks } from '../mocks';
+
+beforeEach(() => server.use(...authHandlers));
+afterEach(resetAuthMocks);
+
+type Ui = ReturnType<typeof renderApp>;
+
+async function signIn(
+  { user }: Ui,
+  { slug, email, password }: { slug?: string; email: string; password: string },
+) {
+  if (slug !== undefined) {
+    const slugInput = screen.getByLabelText(/Gym ID/);
+    await user.clear(slugInput);
+    await user.type(slugInput, slug);
+  }
+  await user.type(screen.getByLabelText(/^Email/), email);
+  await user.type(screen.getByLabelText(/^Password/), password);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+}
+
+describe('LoginPage', () => {
+  it.each([
+    [
+      'owner@powerhouse.lk',
+      'wrong-pass1',
+      'Sign-in failed',
+      /gym ID, email or password is incorrect/,
+    ],
+    [
+      'locked@test.lk',
+      MOCK_PASSWORD,
+      'Account temporarily locked',
+      /Try again after .+ \(Sri Lanka time\)/,
+    ],
+    ['disabled@test.lk', MOCK_PASSWORD, 'Account deactivated', /Contact your gym owner/],
+    ['suspended@test.lk', MOCK_PASSWORD, 'Gym not active', /isn't active right now/],
+  ])('shows the right message for %s', async (email, password, title, detail) => {
+    const ui = await renderLogin();
+    await signIn(ui, { slug: MOCK_TENANT_SLUG, email, password });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(title);
+    expect(alert).toHaveTextContent(detail);
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('');
+    expect(ui.router.state.location.pathname).toBe('/login');
+  });
+
+  it('shows the unlock time in Asia/Colombo', async () => {
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          {
+            status: 423,
+            code: 'ACCOUNT_LOCKED',
+            title: 'Account locked',
+            lockedUntil: '2026-10-19T09:00:00Z',
+          },
+          { status: 423 },
+        ),
+      ),
+    );
+    const ui = await renderLogin();
+    await signIn(ui, { slug: MOCK_TENANT_SLUG, email: 'x@y.lk', password: 'secret' });
+
+    // 09:00 UTC = 14:30 in Colombo (UTC+5:30)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/19 Oct 2026, 02:30\s?pm/i);
+  });
+
+  it('signs in, goes to returnTo and remembers the gym ID', async () => {
+    const ui = await renderLogin('/login?returnTo=%2Fapp%2Fmembers');
+    await signIn(ui, {
+      slug: MOCK_TENANT_SLUG,
+      email: 'owner@powerhouse.lk',
+      password: MOCK_PASSWORD,
+    });
+
+    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/app/members'));
+    expect(window.localStorage.getItem('fitora.lastTenantSlug')).toBe(MOCK_TENANT_SLUG);
+
+    ui.unmount();
+    await renderLogin();
+    expect(screen.getByLabelText(/Gym ID/)).toHaveValue(MOCK_TENANT_SLUG);
+  });
+
+  it('requires the gym ID for gym users', async () => {
+    const ui = await renderLogin();
+    await signIn(ui, { email: 'owner@powerhouse.lk', password: MOCK_PASSWORD });
+    expect(await screen.findByText('Gym ID is required')).toBeInTheDocument();
+  });
+
+  it('hides the gym ID for platform admins', async () => {
+    const ui = await renderLogin();
+    await ui.user.click(screen.getByRole('link', { name: 'Platform admin? Sign in' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Platform admin sign in' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Gym ID/)).not.toBeInTheDocument();
+
+    await signIn(ui, { email: 'admin@fitora.lk', password: MOCK_PASSWORD });
+    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/platform'));
+  });
+});
+
+async function renderLogin(route = '/login') {
+  const ui = renderApp({ route, user: null });
+  await screen.findByRole('button', { name: 'Sign in' });
+  return ui;
+}
