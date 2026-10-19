@@ -1,8 +1,7 @@
 import type { FeatureMeta } from '@/lib/router';
 
-// TODO(contracts): confirm module number and owner against docs/contracts.md.
 export const featureMeta: FeatureMeta = {
-  module: 8,
-  name: 'Training',
-  owner: 'Member TBD',
+  module: 6,
+  name: 'Trainer & PT',
+  owner: 'Member 3',
 };

@@ -6,7 +6,7 @@ import type { FeatureMeta } from '@/lib/router/featureModule';
 import { PageHeader } from './PageHeader';
 
 export function formatFeatureMeta(meta: FeatureMeta): string {
-  return `Module ${meta.module} · ${meta.name} · ${meta.owner}`;
+  return `${meta.module === null ? 'Shared' : `Module ${meta.module}`} · ${meta.name} · ${meta.owner}`;
 }
 
 /**

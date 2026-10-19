@@ -10,8 +10,8 @@ import type { Role } from '@/lib/auth/roles';
  */
 
 export interface FeatureMeta {
-  /** Backend module number (docs/contracts.md). */
-  module: number;
+  /** Backend module number (docs/contracts.md); null for a shared module with no number. */
+  module: number | null;
   /** Human-readable module name. */
   name: string;
   /** Team member who owns the module. */
