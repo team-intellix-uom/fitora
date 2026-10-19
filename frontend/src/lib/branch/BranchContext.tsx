@@ -32,8 +32,8 @@ const STORAGE_KEY = 'fitora.selectedBranchId';
  * Placeholder data so the branch switcher and X-Branch-Id header can be exercised.
  */
 export const PLACEHOLDER_BRANCHES: Branch[] = [
-  { id: '00000000-0000-0000-0000-0000000000b1', name: 'Colombo 03 (placeholder)' },
-  { id: '00000000-0000-0000-0000-0000000000b2', name: 'Kandy (placeholder)' },
+  { id: '00000000-0000-0000-0000-0000000000b1', name: 'Colombo (placeholder)' },
+  { id: '00000000-0000-0000-0000-0000000000b2', name: 'Nugegoda (placeholder)' },
 ];
 
 function readStoredBranchId(): UUID | null {

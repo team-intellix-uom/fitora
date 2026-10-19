@@ -8,3 +8,4 @@ import { featureMeta } from './meta';
 import { nav, routes } from './routes';
 
 export const membershipsFeature = defineFeature({ meta: featureMeta, routes, nav });
+export { handlers as mockHandlers } from './mocks';

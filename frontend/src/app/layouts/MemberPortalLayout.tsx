@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils/cn';
 
 import { featureNav } from '../features';
 
+import { MockDataBadge } from './components/MockDataBadge';
 import { UserMenu } from './components/UserMenu';
 
 const portalNav = featureNav('portal');
@@ -43,7 +44,8 @@ export function MemberPortalLayout() {
               ))}
             </ul>
           </nav>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-3">
+            <MockDataBadge />
             <UserMenu />
           </div>
         </div>
