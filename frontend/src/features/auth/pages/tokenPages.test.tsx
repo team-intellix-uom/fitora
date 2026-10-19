@@ -1,9 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 
-import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
-
-import { authHandlers, resetAuthMocks } from '../mocks';
 
 // Pages are lazy routes: the router renders nothing until the page module has
 // loaded. Load them once up front so a slow cold import can't eat the 1 s
@@ -16,8 +13,6 @@ beforeAll(async () => {
     import('./ForgotPasswordPage'),
   ]);
 }, 30_000);
-beforeEach(() => server.use(...authHandlers));
-afterEach(resetAuthMocks);
 
 async function fillPasswords(
   ui: ReturnType<typeof renderApp>,
@@ -28,6 +23,11 @@ async function fillPasswords(
   await ui.user.type(screen.getByLabelText(/^Confirm new password/), confirm);
 }
 
+/**
+ * A data router updates `location` only after the target lazy page has loaded,
+ * which can take over 1 s cold on a busy machine; that load is not under test.
+ */
+const NAVIGATION_TIMEOUT_MS = 5_000;
 describe('ResetPasswordPage', () => {
   it('updates the policy checklist live', async () => {
     const ui = renderApp({ route: '/reset-password?token=valid-token', user: null });
@@ -79,7 +79,9 @@ describe('AcceptInvitationPage', () => {
     await fillPasswords(ui, 'Welcome2026');
     await ui.user.click(screen.getByRole('button', { name: 'Activate account' }));
 
-    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/app/reception'));
+    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/app/reception'), {
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
   });
 
   it('explains an invitation that was already used', async () => {
@@ -95,7 +97,7 @@ describe('VerifyEmailPage', () => {
   it('confirms a valid link', async () => {
     renderApp({ route: '/verify-email?token=valid-token', user: null });
     expect(await screen.findByRole('heading', { name: 'Email verified' })).toBeInTheDocument();
-    expect(screen.getByText('unverified@powerhouse.lk')).toBeInTheDocument();
+    expect(screen.getByText('unverified@atlasfitness.lk')).toBeInTheDocument();
   });
 
   it('explains an expired link', async () => {
@@ -108,11 +110,13 @@ describe('VerifyEmailPage', () => {
 describe('ForgotPasswordPage', () => {
   it('always confirms, without revealing whether the account exists', async () => {
     const ui = renderApp({ route: '/forgot-password', user: null });
-    await ui.user.type(await screen.findByLabelText(/Gym ID/), 'powerhouse-colombo');
-    await ui.user.type(screen.getByLabelText(/^Email/), 'nobody@powerhouse.lk');
+    await ui.user.type(await screen.findByLabelText(/Gym ID/), 'atlas-fitness');
+    await ui.user.type(screen.getByLabelText(/^Email/), 'nobody@atlasfitness.lk');
     await ui.user.click(screen.getByRole('button', { name: 'Send reset link' }));
 
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
-    expect(screen.getByText(/If an account exists for/)).toHaveTextContent('nobody@powerhouse.lk');
+    expect(screen.getByText(/If an account exists for/)).toHaveTextContent(
+      'nobody@atlasfitness.lk',
+    );
   });
 });

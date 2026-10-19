@@ -1,23 +1,20 @@
 import { screen, waitFor, within } from '@testing-library/react';
 
-import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
-import { authHandlers, mockSignIn, resetAuthMocks } from '../mocks';
+import { mockSignIn } from '../mocks';
 
 // Lazy route: load the page module once so a cold import can't eat the 1 s
 // findBy* timeout of the first test (see AccountPage.test.tsx).
 beforeAll(async () => {
   await import('./AuditLogPage');
 }, 30_000);
-beforeEach(() => server.use(...authHandlers));
-afterEach(resetAuthMocks);
 
 /** First app mount in a worker can exceed 1 s on a busy machine; it's setup. */
 const PAGE_READY_TIMEOUT_MS = 5_000;
 
 async function renderAuditLog(route = '/app/settings/audit-log') {
-  const ui = renderApp({ route, user: mockSignIn('owner@powerhouse.lk') });
+  const ui = renderApp({ route, user: mockSignIn('owner@atlasfitness.lk') });
   await screen.findByRole('table', { name: 'Audit log' }, { timeout: PAGE_READY_TIMEOUT_MS });
   return ui;
 }
@@ -64,7 +61,7 @@ describe('AuditLogPage', () => {
   it('flags a date range that ends before it starts', async () => {
     renderApp({
       route: '/app/settings/audit-log?from=2026-10-10&to=2026-10-01',
-      user: mockSignIn('owner@powerhouse.lk'),
+      user: mockSignIn('owner@atlasfitness.lk'),
     });
     expect(
       await screen.findByText("'To' must be on or after 'From'", undefined, {

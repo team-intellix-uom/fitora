@@ -33,13 +33,19 @@ const platformLoginSchema = z.object({ tenantSlug: z.string().optional(), ...cre
 
 type LoginValues = z.infer<typeof platformLoginSchema>;
 
-function useAfterLogin() {
-  const navigate = useNavigate();
+/** Where a signed-in user goes from here: a safe returnTo, else their role's home. */
+function useDestination() {
   const [params] = useSearchParams();
   return (user: AuthUser) => {
     const returnTo = params.get('returnTo');
-    navigate(isSafeReturnTo(returnTo) ? returnTo : ROLE_HOME[user.role], { replace: true });
+    return isSafeReturnTo(returnTo) ? returnTo : ROLE_HOME[user.role];
   };
+}
+
+function useAfterLogin() {
+  const navigate = useNavigate();
+  const destination = useDestination();
+  return (user: AuthUser) => navigate(destination(user), { replace: true });
 }
 
 /** Same URL with ?platform=1 toggled, keeping returnTo. */
@@ -56,8 +62,11 @@ function usePlatformToggle() {
 export default function LoginPage() {
   const { isAuthenticated, user, isMockAuth } = useAuth();
   const { platform } = usePlatformToggle();
+  const destination = useDestination();
 
-  if (isAuthenticated && user) return <Navigate to={ROLE_HOME[user.role]} replace />;
+  // Must match useAfterLogin: right after sign-in both run, and a different
+  // target here would race the (lazy, still loading) returnTo navigation.
+  if (isAuthenticated && user) return <Navigate to={destination(user)} replace />;
 
   return (
     <div className="flex flex-col gap-6">

@@ -1,9 +1,6 @@
 import { screen } from '@testing-library/react';
 
-import { server } from '@/test/msw/server';
 import { renderWithProviders, testUser } from '@/test/render';
-
-import { authHandlers } from '../mocks';
 
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 
@@ -14,7 +11,6 @@ describe('EmailVerificationBanner', () => {
   });
 
   it('lets an unverified user resend the email', async () => {
-    server.use(...authHandlers);
     const { user } = renderWithProviders(<EmailVerificationBanner />, {
       user: { ...testUser('RECEPTIONIST'), emailVerified: false },
     });

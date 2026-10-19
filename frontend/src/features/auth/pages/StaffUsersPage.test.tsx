@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 
+import { ATLAS_NUGEGODA_BRANCH_ID } from '@/mocks/db';
 import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
-import { MOCK_BRANCH_IDS, authHandlers, mockSignIn, resetAuthMocks } from '../mocks';
+import { mockSignIn } from '../mocks';
 import type { InviteStaffRequest } from '../types';
 
 // Lazy route: load the page module once so a cold import can't eat the 1 s
@@ -13,14 +14,12 @@ import type { InviteStaffRequest } from '../types';
 beforeAll(async () => {
   await import('./StaffUsersPage');
 }, 30_000);
-beforeEach(() => server.use(...authHandlers));
-afterEach(resetAuthMocks);
 
 /** First app mount in a worker can exceed 1 s on a busy machine; it's setup. */
 const PAGE_READY_TIMEOUT_MS = 5_000;
 
 async function renderStaffUsers(route = '/app/settings/staff-users') {
-  const ui = renderApp({ route, user: mockSignIn('owner@powerhouse.lk') });
+  const ui = renderApp({ route, user: mockSignIn('owner@atlasfitness.lk') });
   await screen.findByRole('table', { name: 'Staff users' }, { timeout: PAGE_READY_TIMEOUT_MS });
   return ui;
 }
@@ -40,7 +39,7 @@ describe('StaffUsersPage', () => {
     expect(bodyRows()).toHaveLength(8);
     const chamari = rowOf('Chamari Atapattu');
     expect(chamari).toHaveTextContent('Trainer');
-    expect(chamari).toHaveTextContent('Kandy');
+    expect(chamari).toHaveTextContent('Nugegoda');
     expect(chamari).toHaveTextContent('Invited');
     expect(chamari).toHaveTextContent('Never');
     expect(rowOf('Nimal Perera')).toHaveTextContent('All branches');
@@ -107,7 +106,7 @@ describe('StaffUsersPage', () => {
     await user.click(screen.getByRole('button', { name: 'Invite staff' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invite staff user' });
     await user.type(within(dialog).getByLabelText(/^Full name/), 'Sanduni Herath');
-    await user.type(within(dialog).getByLabelText(/^Email/), 'Sanduni@PowerHouse.lk');
+    await user.type(within(dialog).getByLabelText(/^Email/), 'Sanduni@AtlasFitness.lk');
     await user.type(within(dialog).getByLabelText(/^Mobile number/), '077 123 4567');
     await user.selectOptions(within(dialog).getByLabelText(/^Role/), 'TRAINER');
 
@@ -116,18 +115,18 @@ describe('StaffUsersPage', () => {
     expect(await within(dialog).findByText('Choose at least one branch')).toBeInTheDocument();
     expect(sent).toBeUndefined();
 
-    await user.click(within(dialog).getByRole('checkbox', { name: /Kandy/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Nugegoda/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sent).toEqual({
       fullName: 'Sanduni Herath',
-      email: 'sanduni@powerhouse.lk',
+      email: 'sanduni@atlasfitness.lk',
       phone: '+94771234567',
       role: 'TRAINER',
-      branchIds: [MOCK_BRANCH_IDS.kandy],
+      branchIds: [ATLAS_NUGEGODA_BRANCH_ID],
     });
-    expect(screen.getByText('Invitation sent to sanduni@powerhouse.lk')).toBeInTheDocument();
+    expect(screen.getByText('Invitation sent to sanduni@atlasfitness.lk')).toBeInTheDocument();
   });
 
   it('shows a taken email on the email field', async () => {
@@ -136,7 +135,7 @@ describe('StaffUsersPage', () => {
     await user.click(screen.getByRole('button', { name: 'Invite staff' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invite staff user' });
     await user.type(within(dialog).getByLabelText(/^Full name/), 'Duplicate');
-    await user.type(within(dialog).getByLabelText(/^Email/), 'trainer@powerhouse.lk');
+    await user.type(within(dialog).getByLabelText(/^Email/), 'trainer@atlasfitness.lk');
     await user.click(within(dialog).getByRole('checkbox', { name: /Colombo/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
 

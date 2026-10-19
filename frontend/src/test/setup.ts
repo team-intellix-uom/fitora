@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 import { tokenStore } from '@/lib/auth/tokenStore';
 import { branchStore } from '@/lib/branch/branchStore';
 import { toast } from '@/lib/toast/toastStore';
+import { resetMockDb } from '@/mocks/db';
 
 import { server } from './msw/server';
 
@@ -43,6 +44,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  resetMockDb();
   toast.clear();
   tokenStore.clear();
   branchStore.set(null);

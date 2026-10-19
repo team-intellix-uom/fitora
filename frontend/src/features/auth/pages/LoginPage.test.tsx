@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
-import { MOCK_PASSWORD, MOCK_TENANT_SLUG, authHandlers, resetAuthMocks } from '../mocks';
+import { MOCK_PASSWORD, MOCK_TENANT_SLUG } from '../mocks';
 
 // Pages are lazy routes: the router renders nothing until the page module has
 // loaded. Load it once up front so a slow cold import can't eat the 1 s findBy*
@@ -12,8 +12,6 @@ import { MOCK_PASSWORD, MOCK_TENANT_SLUG, authHandlers, resetAuthMocks } from '.
 beforeAll(async () => {
   await import('./LoginPage');
 }, 30_000);
-beforeEach(() => server.use(...authHandlers));
-afterEach(resetAuthMocks);
 
 type Ui = ReturnType<typeof renderApp>;
 
@@ -31,10 +29,15 @@ async function signIn(
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
 }
 
+/**
+ * A data router updates `location` only after the target lazy page has loaded,
+ * which can take over 1 s cold on a busy machine; that load is not under test.
+ */
+const NAVIGATION_TIMEOUT_MS = 5_000;
 describe('LoginPage', () => {
   it.each([
     [
-      'owner@powerhouse.lk',
+      'owner@atlasfitness.lk',
       'wrong-pass1',
       'Sign-in failed',
       /gym ID, email or password is incorrect/,
@@ -83,11 +86,13 @@ describe('LoginPage', () => {
     const ui = await renderLogin('/login?returnTo=%2Fapp%2Fmembers');
     await signIn(ui, {
       slug: MOCK_TENANT_SLUG,
-      email: 'owner@powerhouse.lk',
+      email: 'owner@atlasfitness.lk',
       password: MOCK_PASSWORD,
     });
 
-    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/app/members'));
+    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/app/members'), {
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
     expect(window.localStorage.getItem('fitora.lastTenantSlug')).toBe(MOCK_TENANT_SLUG);
 
     ui.unmount();
@@ -95,9 +100,18 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText(/Gym ID/)).toHaveValue(MOCK_TENANT_SLUG);
   });
 
+  it('sends an already signed-in user to returnTo, not their home page', async () => {
+    // Right after sign-in this redirect and the returnTo navigation both fire;
+    // they must agree or the user can land on their home page instead.
+    const ui = renderApp({ route: '/login?returnTo=%2Fapp%2Fmembers', user: 'OWNER' });
+    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/app/members'), {
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
+  });
+
   it('requires the gym ID for gym users', async () => {
     const ui = await renderLogin();
-    await signIn(ui, { email: 'owner@powerhouse.lk', password: MOCK_PASSWORD });
+    await signIn(ui, { email: 'owner@atlasfitness.lk', password: MOCK_PASSWORD });
     expect(await screen.findByText('Gym ID is required')).toBeInTheDocument();
   });
 
@@ -111,7 +125,9 @@ describe('LoginPage', () => {
     expect(screen.queryByLabelText(/Gym ID/)).not.toBeInTheDocument();
 
     await signIn(ui, { email: 'admin@fitora.lk', password: MOCK_PASSWORD });
-    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/platform'));
+    await waitFor(() => expect(ui.router.state.location.pathname).toBe('/platform'), {
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
   });
 });
 

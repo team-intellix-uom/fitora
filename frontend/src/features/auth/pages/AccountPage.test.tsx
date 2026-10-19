@@ -1,9 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 
-import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
-import { MOCK_PASSWORD, authHandlers, mockSignIn, resetAuthMocks } from '../mocks';
+import { MOCK_PASSWORD, mockSignIn } from '../mocks';
 
 // The account page is a lazy route: the router renders nothing until its module
 // has loaded. Load it once up front so a slow cold import can't eat the 1 s
@@ -18,12 +17,10 @@ beforeAll(async () => {
  * gets its own budget; every assertion after it keeps the default timeout.
  */
 const PAGE_READY_TIMEOUT_MS = 5_000;
-beforeEach(() => server.use(...authHandlers));
-afterEach(resetAuthMocks);
 
 const sessionsList = () => screen.getByRole('list', { name: 'Active sessions' });
 
-async function renderAccount(email = 'owner@powerhouse.lk', route = '/app/account') {
+async function renderAccount(email = 'owner@atlasfitness.lk', route = '/app/account') {
   const ui = renderApp({ route, user: mockSignIn(email) });
   await screen.findByRole(
     'heading',
@@ -33,6 +30,11 @@ async function renderAccount(email = 'owner@powerhouse.lk', route = '/app/accoun
   return ui;
 }
 
+/**
+ * A data router updates `location` only after the target lazy page has loaded,
+ * which can take over 1 s cold on a busy machine; that load is not under test.
+ */
+const NAVIGATION_TIMEOUT_MS = 5_000;
 describe('AccountPage', () => {
   it('lists active sessions with the current device marked', async () => {
     await renderAccount();
@@ -60,7 +62,9 @@ describe('AccountPage', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Log out of all devices?' });
     await user.click(within(dialog).getByRole('button', { name: 'Log out everywhere' }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'), {
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
   });
 
   it('rejects a wrong current password', async () => {
@@ -88,7 +92,7 @@ describe('AccountPage', () => {
 
   it('does not allow the email as the new password', async () => {
     const { user } = await renderAccount();
-    await user.type(await screen.findByLabelText(/^New password/), 'owner@powerhouse.lk1');
+    await user.type(await screen.findByLabelText(/^New password/), 'owner@atlasfitness.lk1');
     expect(
       within(screen.getByRole('list', { name: 'Password requirements' })).getByText(
         /not your email/,
@@ -96,7 +100,7 @@ describe('AccountPage', () => {
     ).toHaveTextContent('(met)');
 
     await user.clear(screen.getByLabelText(/^New password/));
-    await user.type(screen.getByLabelText(/^New password/), 'OWNER@powerhouse.lk');
+    await user.type(screen.getByLabelText(/^New password/), 'OWNER@atlasfitness.lk');
     expect(
       within(screen.getByRole('list', { name: 'Password requirements' })).getByText(
         /not your email/,
@@ -111,13 +115,15 @@ describe('AccountPage', () => {
   });
 
   it('shows the verification banner for an unverified email', async () => {
-    await renderAccount('unverified@powerhouse.lk');
-    expect(await screen.findByText(/Please verify/)).toHaveTextContent('unverified@powerhouse.lk');
+    await renderAccount('unverified@atlasfitness.lk');
+    expect(await screen.findByText(/Please verify/)).toHaveTextContent(
+      'unverified@atlasfitness.lk',
+    );
   });
 
   it.each([
     ['admin@fitora.lk', '/platform/account'],
-    ['member@powerhouse.lk', '/portal/account'],
+    ['member@atlasfitness.lk', '/portal/account'],
   ])('is available to %s at %s', async (email, route) => {
     const { router } = await renderAccount(email, route);
     expect(router.state.location.pathname).toBe(route);

@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import type { NavItem } from '@/lib/router';
 import { cn } from '@/lib/utils/cn';
 
+import { MockDataBadge } from './MockDataBadge';
 import { NavList } from './NavList';
 import { UserMenu } from './UserMenu';
 
@@ -125,6 +126,7 @@ export function AppShell({ navItems, navLabel, areaLabel, topbarStart, banner }:
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-3">{topbarStart}</div>
           <div className="flex items-center gap-1 sm:gap-3">
+            <MockDataBadge />
             {/* PLACEHOLDER: notifications module will own the bell + unread count. */}
             <button
               type="button"
