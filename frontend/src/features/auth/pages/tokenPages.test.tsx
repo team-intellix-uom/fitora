@@ -15,7 +15,7 @@ beforeAll(async () => {
     import('./VerifyEmailPage'),
     import('./ForgotPasswordPage'),
   ]);
-});
+}, 30_000);
 beforeEach(() => server.use(...authHandlers));
 afterEach(resetAuthMocks);
 

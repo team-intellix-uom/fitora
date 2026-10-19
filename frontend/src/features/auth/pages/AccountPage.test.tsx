@@ -10,7 +10,7 @@ import { MOCK_PASSWORD, authHandlers, mockSignIn, resetAuthMocks } from '../mock
 // findBy* timeout of the first tests.
 beforeAll(async () => {
   await import('./AccountPage');
-});
+}, 30_000);
 
 /**
  * Mounting the whole app (router, staff layout, page) is slow the first time in

@@ -6,11 +6,17 @@ import type { TokenResponse } from '@/lib/auth';
 import { qk } from '@/lib/query/queryKeys';
 
 import type {
+  AuditLogEntry,
+  AuditLogFilters,
   ChangePasswordRequest,
   ForgotPasswordRequest,
+  InviteStaffRequest,
   LoginAttempt,
   Session,
+  StaffUser,
+  StaffUserFilters,
   TokenPasswordRequest,
+  UpdateStaffRequest,
   VerifyEmailResponse,
 } from './types';
 
@@ -59,6 +65,64 @@ export async function listLoginHistory(params: PageParams): Promise<PageResponse
   const { data } = await apiClient.get<PageResponse<LoginAttempt>>('/auth/login-history', {
     params,
   });
+  return data;
+}
+
+// Staff users (OWNER)
+
+export type StaffUserListParams = PageParams & StaffUserFilters;
+
+export async function listStaffUsers(
+  params: StaffUserListParams,
+): Promise<PageResponse<StaffUser>> {
+  const { data } = await apiClient.get<PageResponse<StaffUser>>('/users', { params });
+  return data;
+}
+
+export async function inviteStaffUser(body: InviteStaffRequest): Promise<StaffUser> {
+  const { data } = await apiClient.post<StaffUser>('/users/invite', body);
+  return data;
+}
+
+export async function updateStaffUser({
+  id,
+  ...body
+}: UpdateStaffRequest & { id: UUID }): Promise<StaffUser> {
+  const { data } = await apiClient.put<StaffUser>(`/users/${id}`, body);
+  return data;
+}
+
+export async function setStaffUserActive({
+  id,
+  active,
+}: {
+  id: UUID;
+  active: boolean;
+}): Promise<StaffUser> {
+  const { data } = await apiClient.post<StaffUser>(
+    `/users/${id}/${active ? 'activate' : 'deactivate'}`,
+  );
+  return data;
+}
+
+export async function listStaffLoginHistory(
+  id: UUID,
+  params: PageParams,
+): Promise<PageResponse<LoginAttempt>> {
+  const { data } = await apiClient.get<PageResponse<LoginAttempt>>(`/users/${id}/login-history`, {
+    params,
+  });
+  return data;
+}
+
+// Audit log (OWNER)
+
+export type AuditLogListParams = PageParams & AuditLogFilters;
+
+export async function listAuditLogs(
+  params: AuditLogListParams,
+): Promise<PageResponse<AuditLogEntry>> {
+  const { data } = await apiClient.get<PageResponse<AuditLogEntry>>('/audit-logs', { params });
   return data;
 }
 
@@ -118,6 +182,54 @@ export function useLoginHistoryQuery(params: PageParams) {
   return useQuery({
     queryKey: qk.auth.loginHistory({ ...params }),
     queryFn: () => listLoginHistory(params),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useStaffUsersQuery(params: StaffUserListParams) {
+  return useQuery({
+    queryKey: qk.users.list({ ...params }),
+    queryFn: () => listStaffUsers(params),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useInviteStaffUserMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: inviteStaffUser,
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.users.all }),
+  });
+}
+
+export function useUpdateStaffUserMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: updateStaffUser,
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.users.all }),
+  });
+}
+
+export function useSetStaffUserActiveMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: setStaffUserActive,
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.users.all }),
+  });
+}
+
+export function useStaffLoginHistoryQuery(id: UUID | null, params: PageParams) {
+  return useQuery({
+    queryKey: qk.users.loginHistory(id ?? '', { ...params }),
+    queryFn: () => listStaffLoginHistory(id ?? '', params),
+    enabled: !!id,
+  });
+}
+
+export function useAuditLogsQuery(params: AuditLogListParams) {
+  return useQuery({
+    queryKey: qk.auditLogs.list({ ...params }),
+    queryFn: () => listAuditLogs(params),
     placeholderData: keepPreviousData,
   });
 }

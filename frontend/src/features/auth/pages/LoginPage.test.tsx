@@ -11,7 +11,7 @@ import { MOCK_PASSWORD, MOCK_TENANT_SLUG, authHandlers, resetAuthMocks } from '.
 // timeout of the first tests.
 beforeAll(async () => {
   await import('./LoginPage');
-});
+}, 30_000);
 beforeEach(() => server.use(...authHandlers));
 afterEach(resetAuthMocks);
 

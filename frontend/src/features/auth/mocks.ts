@@ -9,6 +9,8 @@
  *   platform (no slug): admin@fitora.lk
  *   any password, any slug: locked@test.lk → ACCOUNT_LOCKED,
  *     disabled@test.lk → ACCOUNT_DISABLED, suspended@test.lk → TENANT_NOT_OPERATIONAL
+ * Staff users: the staff accounts above plus an invited, an inactive and a
+ *   two-branch user; callers must be OWNER. Audit log: ~2 months of events.
  * Token links: `valid-token` works, `expired-token` → TOKEN_EXPIRED,
  *   `used-token` → INVITATION_ALREADY_ACCEPTED, anything else → TOKEN_INVALID.
  */
@@ -24,7 +26,14 @@ import {
   type TokenResponse,
 } from '@/lib/auth';
 
-import type { LoginAttempt, Session } from './types';
+import type {
+  AuditLogEntry,
+  InviteStaffRequest,
+  LoginAttempt,
+  Session,
+  StaffUser,
+  UpdateStaffRequest,
+} from './types';
 
 const url = (path: string) => `*/api/v1${path}`;
 
@@ -146,6 +155,7 @@ let sessions = initialSessions();
 export function resetAuthMocks(): void {
   sessionUserId = null;
   sessions = initialSessions();
+  staffUsers = initialStaffUsers();
 }
 
 /** Test helper: sign in as a mock account (sets the access token the handlers expect). */
@@ -207,7 +217,7 @@ function passwordProblem(password: string) {
   return null;
 }
 
-export const authHandlers = [
+const sessionHandlers = [
   http.post(url('/auth/login'), async ({ request }) => {
     const { tenantSlug, email, password } = (await request.json()) as LoginRequest;
     const normalized = email.trim().toLowerCase();
@@ -334,3 +344,311 @@ export const authHandlers = [
       : unauthenticated();
   }),
 ];
+
+// ---------------------------------------------------------------------------
+// Staff users — /api/v1/users (OWNER)
+// ---------------------------------------------------------------------------
+
+function initialStaffUsers(): StaffUser[] {
+  const fromAccounts: StaffUser[] = MOCK_ACCOUNTS.flatMap((u, i) =>
+    u.role === 'MEMBER' || u.role === 'SUPER_ADMIN'
+      ? []
+      : [
+          {
+            id: u.id,
+            fullName: u.fullName,
+            email: u.email,
+            phone: `+9477${String(1234560 + i).padStart(7, '0')}`,
+            role: u.role,
+            branchIds: u.branchIds,
+            status: 'ACTIVE' as const,
+            emailVerified: u.emailVerified,
+            lastLoginAt: minutesAgo(30 + i * 400),
+            createdAt: minutesAgo(60 * 24 * 200),
+          },
+        ],
+  );
+  const extra: StaffUser[] = [
+    {
+      id: '11111111-0000-0000-0000-000000000010',
+      fullName: 'Chamari Atapattu',
+      email: 'chamari@powerhouse.lk',
+      phone: '+94712345678',
+      role: 'TRAINER',
+      branchIds: [MOCK_BRANCH_IDS.kandy],
+      status: 'INVITED',
+      emailVerified: false,
+      lastLoginAt: null,
+      createdAt: minutesAgo(60 * 24 * 2),
+    },
+    {
+      id: '11111111-0000-0000-0000-000000000011',
+      fullName: 'Lahiru Gunasekara',
+      email: 'lahiru@powerhouse.lk',
+      phone: '+94761112233',
+      role: 'RECEPTIONIST',
+      branchIds: [MOCK_BRANCH_IDS.colombo],
+      status: 'INACTIVE',
+      emailVerified: true,
+      lastLoginAt: minutesAgo(60 * 24 * 45),
+      createdAt: minutesAgo(60 * 24 * 300),
+    },
+    {
+      id: '11111111-0000-0000-0000-000000000012',
+      fullName: 'Ishara Madushani',
+      email: 'ishara@powerhouse.lk',
+      phone: null,
+      role: 'FINANCE',
+      branchIds: [MOCK_BRANCH_IDS.colombo, MOCK_BRANCH_IDS.kandy],
+      status: 'ACTIVE',
+      emailVerified: true,
+      lastLoginAt: minutesAgo(60 * 5),
+      createdAt: minutesAgo(60 * 24 * 90),
+    },
+  ];
+  return [...fromAccounts, ...extra];
+}
+
+let staffUsers = initialStaffUsers();
+
+const forbidden = () => problem(403, 'FORBIDDEN', 'Only the owner can do this');
+
+/** The calling user if they are an OWNER; otherwise the problem response to return. */
+function requireOwner(request: Request): ApiAuthUser | Response {
+  const user = mockUserFromRequest(request);
+  if (!user) return unauthenticated();
+  return user.role === 'OWNER' ? user : forbidden();
+}
+
+const lastOwnerProblem = () =>
+  problem(409, 'LAST_OWNER', 'Last owner', {
+    detail: 'The gym needs at least one active owner.',
+  });
+
+function activeOwnerCount() {
+  return staffUsers.filter((u) => u.role === 'OWNER' && u.status === 'ACTIVE').length;
+}
+
+function findStaff(id: unknown) {
+  return staffUsers.find((u) => u.id === id);
+}
+
+function replaceStaff(updated: StaffUser) {
+  staffUsers = staffUsers.map((u) => (u.id === updated.id ? updated : u));
+  return HttpResponse.json(updated);
+}
+
+const notFound = () => problem(404, 'NOT_FOUND', 'Staff user not found');
+
+const staffHandlers = [
+  http.get(url('/users'), ({ request }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const params = new URL(request.url).searchParams;
+    const search = params.get('search')?.toLowerCase();
+    const role = params.get('role');
+    const branchId = params.get('branchId');
+    const status = params.get('status');
+    const rows = staffUsers
+      .filter(
+        (u) =>
+          !search ||
+          u.fullName.toLowerCase().includes(search) ||
+          u.email.includes(search) ||
+          (u.phone ?? '').includes(search),
+      )
+      .filter((u) => !role || u.role === role)
+      // Owners (branchIds []) work in every branch.
+      .filter((u) => !branchId || u.branchIds.length === 0 || u.branchIds.includes(branchId))
+      .filter((u) => !status || u.status === status)
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return HttpResponse.json(mockPage(rows, request));
+  }),
+
+  http.post(url('/users/invite'), async ({ request }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const body = (await request.json()) as InviteStaffRequest;
+    const email = body.email.trim().toLowerCase();
+    if (staffUsers.some((u) => u.email === email)) {
+      return problem(409, 'EMAIL_ALREADY_EXISTS', 'Email already in use', {
+        detail: `${email} already belongs to a staff user.`,
+      });
+    }
+    const invited: StaffUser = {
+      id: `11111111-0000-0000-0000-${String(100 + staffUsers.length).padStart(12, '0')}`,
+      fullName: body.fullName,
+      email,
+      phone: body.phone ?? null,
+      role: body.role,
+      branchIds: body.role === 'OWNER' ? [] : body.branchIds,
+      status: 'INVITED',
+      emailVerified: false,
+      lastLoginAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    staffUsers = [...staffUsers, invited];
+    return HttpResponse.json(invited, { status: 201 });
+  }),
+
+  http.put(url('/users/:id'), async ({ request, params }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const existing = findStaff(params.id);
+    if (!existing) return notFound();
+    const body = (await request.json()) as UpdateStaffRequest;
+    if (existing.id === caller.id && body.role !== existing.role) {
+      return problem(409, 'CANNOT_CHANGE_OWN_ROLE', "You can't change your own role");
+    }
+    if (existing.role === 'OWNER' && body.role !== 'OWNER' && activeOwnerCount() <= 1) {
+      return lastOwnerProblem();
+    }
+    return replaceStaff({
+      ...existing,
+      fullName: body.fullName,
+      phone: body.phone ?? null,
+      role: body.role,
+      branchIds: body.role === 'OWNER' ? [] : body.branchIds,
+    });
+  }),
+
+  http.post(url('/users/:id/activate'), ({ request, params }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const existing = findStaff(params.id);
+    if (!existing) return notFound();
+    if (existing.status !== 'INACTIVE') {
+      return problem(409, 'INVALID_STATUS', 'Only inactive users can be activated');
+    }
+    return replaceStaff({ ...existing, status: 'ACTIVE' });
+  }),
+
+  http.post(url('/users/:id/deactivate'), ({ request, params }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const existing = findStaff(params.id);
+    if (!existing) return notFound();
+    if (existing.id === caller.id) {
+      return problem(409, 'CANNOT_DEACTIVATE_SELF', "You can't deactivate yourself");
+    }
+    if (existing.role === 'OWNER' && activeOwnerCount() <= 1) return lastOwnerProblem();
+    return replaceStaff({ ...existing, status: 'INACTIVE' });
+  }),
+
+  http.get(url('/users/:id/login-history'), ({ request, params }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const existing = findStaff(params.id);
+    if (!existing) return notFound();
+    const history = existing.lastLoginAt ? mockLoginHistory(existing.id) : [];
+    return HttpResponse.json(mockPage(history, request));
+  }),
+];
+
+// ---------------------------------------------------------------------------
+// Audit log — /api/v1/audit-logs (OWNER)
+// ---------------------------------------------------------------------------
+
+const colomboDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Colombo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+interface AuditKind {
+  action: string;
+  entityType: string;
+  details: (i: number) => Record<string, unknown>;
+}
+
+const AUDIT_KINDS: AuditKind[] = [
+  { action: 'LOGIN_SUCCEEDED', entityType: 'SESSION', details: () => ({ method: 'PASSWORD' }) },
+  {
+    action: 'LOGIN_FAILED',
+    entityType: 'USER',
+    details: () => ({ reason: 'INVALID_CREDENTIALS', attempt: 2 }),
+  },
+  {
+    action: 'USER_UPDATED',
+    entityType: 'USER',
+    details: () => ({
+      before: { role: 'RECEPTIONIST', branchIds: [MOCK_BRANCH_IDS.colombo] },
+      after: { role: 'RECEPTIONIST', branchIds: [MOCK_BRANCH_IDS.colombo, MOCK_BRANCH_IDS.kandy] },
+    }),
+  },
+  {
+    action: 'USER_INVITED',
+    entityType: 'USER',
+    details: (i) => ({ email: `new.staff${i}@powerhouse.lk`, role: 'TRAINER' }),
+  },
+  { action: 'PASSWORD_CHANGED', entityType: 'USER', details: () => ({ otherSessionsRevoked: 2 }) },
+  {
+    action: 'SESSION_REVOKED',
+    entityType: 'SESSION',
+    details: () => ({ device: 'Safari on iPhone', ip: '112.134.201.8' }),
+  },
+];
+
+/** ~2 months of events, newest first; every 17th is a system action. */
+function buildAuditLog(): AuditLogEntry[] {
+  const actors = initialStaffUsers().filter((u) => u.status === 'ACTIVE');
+  return Array.from({ length: 60 }, (_, i): AuditLogEntry => {
+    const at = minutesAgo(i * 23 * 60 + 13);
+    const id = `55555555-0000-0000-0000-${String(i).padStart(12, '0')}`;
+    const kind = AUDIT_KINDS[i % AUDIT_KINDS.length];
+    const actor = actors[i % actors.length];
+    if (i % 17 === 16 || !kind || !actor) {
+      return {
+        id,
+        at,
+        userId: null,
+        userName: null,
+        action: 'USER_DEACTIVATED',
+        entityType: 'USER',
+        entityId: '11111111-0000-0000-0000-000000000011',
+        ip: null,
+        details: { reason: 'INACTIVE_90_DAYS' },
+      };
+    }
+    return {
+      id,
+      at,
+      userId: actor.id,
+      userName: actor.fullName,
+      action: kind.action,
+      entityType: kind.entityType,
+      entityId: actor.id,
+      ip: `203.94.72.${(i * 11) % 250}`,
+      details: kind.details(i),
+    };
+  });
+}
+
+const auditLog = buildAuditLog();
+
+const auditHandlers = [
+  http.get(url('/audit-logs'), ({ request }) => {
+    const caller = requireOwner(request);
+    if (caller instanceof Response) return caller;
+    const params = new URL(request.url).searchParams;
+    const from = params.get('from');
+    const to = params.get('to');
+    const userId = params.get('userId');
+    const action = params.get('action');
+    const entityType = params.get('entityType');
+    const rows = auditLog.filter((entry) => {
+      const day = colomboDay.format(new Date(entry.at));
+      return (
+        (!from || day >= from) &&
+        (!to || day <= to) &&
+        (!userId || entry.userId === userId) &&
+        (!action || entry.action === action) &&
+        (!entityType || entry.entityType === entityType)
+      );
+    });
+    return HttpResponse.json(mockPage(rows, request));
+  }),
+];
+
+export const authHandlers = [...sessionHandlers, ...staffHandlers, ...auditHandlers];
