@@ -1,0 +1,6 @@
+<!-- PLACEHOLDER logo — replace with the Figma export -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 32" role="img" aria-label="Fitora">
+  <rect width="32" height="32" rx="8" fill="#D9531E"/>
+  <path d="M11 8h11v4h-7v3h6v4h-6v5h-4z" fill="#fff"/>
+  <text x="42" y="23" font-family="Poppins, sans-serif" font-size="20" font-weight="700" fill="#1C1E21">Fitora</text>
+</svg>

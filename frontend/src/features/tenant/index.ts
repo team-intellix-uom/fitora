@@ -1,0 +1,10 @@
+/**
+ * Public API of the Tenant & Settings feature — the ONLY file other code may import from:
+ *   import { tenantFeature } from '@/features/tenant';
+ */
+import { defineFeature } from '@/lib/router';
+
+import { featureMeta } from './meta';
+import { nav, routes } from './routes';
+
+export const tenantFeature = defineFeature({ meta: featureMeta, routes, nav });
