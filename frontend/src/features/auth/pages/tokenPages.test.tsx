@@ -5,6 +5,17 @@ import { renderApp } from '@/test/render';
 
 import { authHandlers, resetAuthMocks } from '../mocks';
 
+// Pages are lazy routes: the router renders nothing until the page module has
+// loaded. Load them once up front so a slow cold import can't eat the 1 s
+// findBy* timeout of the first tests.
+beforeAll(async () => {
+  await Promise.all([
+    import('./ResetPasswordPage'),
+    import('./AcceptInvitationPage'),
+    import('./VerifyEmailPage'),
+    import('./ForgotPasswordPage'),
+  ]);
+});
 beforeEach(() => server.use(...authHandlers));
 afterEach(resetAuthMocks);
 

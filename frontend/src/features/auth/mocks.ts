@@ -14,7 +14,17 @@
  */
 import { http, HttpResponse, type JsonBodyType } from 'msw';
 
-import type { ApiAuthUser, LoginRequest, TokenResponse } from '@/lib/auth';
+import type { PageResponse } from '@/lib/api/types';
+import {
+  toAuthUser,
+  tokenStore,
+  type ApiAuthUser,
+  type AuthUser,
+  type LoginRequest,
+  type TokenResponse,
+} from '@/lib/auth';
+
+import type { LoginAttempt, Session } from './types';
 
 const url = (path: string) => `*/api/v1${path}`;
 
@@ -97,9 +107,88 @@ function tokenResponse(user: ApiAuthUser): TokenResponse {
 /** Stands in for the httpOnly refresh cookie. */
 let sessionUserId: string | null = null;
 
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+function initialSessions(): Session[] {
+  return [
+    {
+      id: '33333333-0000-0000-0000-000000000001',
+      device: 'Chrome on Windows',
+      ip: '203.94.72.15',
+      location: 'Colombo, LK',
+      createdAt: minutesAgo(60 * 26),
+      lastSeenAt: minutesAgo(1),
+      current: true,
+    },
+    {
+      id: '33333333-0000-0000-0000-000000000002',
+      device: 'Safari on iPhone',
+      ip: '112.134.201.8',
+      location: 'Kandy, LK',
+      createdAt: minutesAgo(60 * 24 * 5),
+      lastSeenAt: minutesAgo(60 * 3),
+      current: false,
+    },
+    {
+      id: '33333333-0000-0000-0000-000000000003',
+      device: 'Firefox on macOS',
+      ip: '175.157.44.120',
+      location: null,
+      createdAt: minutesAgo(60 * 24 * 12),
+      lastSeenAt: minutesAgo(60 * 24 * 2),
+      current: false,
+    },
+  ];
+}
+
+let sessions = initialSessions();
+
 export function resetAuthMocks(): void {
   sessionUserId = null;
+  sessions = initialSessions();
 }
+
+/** Test helper: sign in as a mock account (sets the access token the handlers expect). */
+export function mockSignIn(email: string): AuthUser {
+  const user = MOCK_ACCOUNTS.find((u) => u.email === email);
+  if (!user) throw new Error(`No mock account ${email}`);
+  sessionUserId = user.id;
+  tokenStore.set(tokenFor(user));
+  return toAuthUser(user);
+}
+
+/** Recent sign-in attempts for a user, newest first. */
+export function mockLoginHistory(userId: string): LoginAttempt[] {
+  const devices = ['Chrome on Windows', 'Safari on iPhone', 'Chrome on Android'];
+  const seed = Number.parseInt(userId.slice(-2), 16) || 1;
+  return Array.from({ length: 14 }, (_, i) => {
+    const failed = (i + seed) % 5 === 0;
+    return {
+      id: `44444444-0000-0000-${userId.slice(-4)}-${String(i).padStart(12, '0')}`,
+      at: minutesAgo(i * 60 * 19 + seed * 7),
+      ip: `203.94.${70 + (i % 4)}.${10 + ((i * 7 + seed) % 200)}`,
+      device: devices[(i + seed) % devices.length] ?? 'Unknown device',
+      success: !failed,
+      failureCode: failed ? 'INVALID_CREDENTIALS' : null,
+    };
+  });
+}
+
+/** Slice a list into a Spring-style page using ?page&size from the request. */
+export function mockPage<T>(items: T[], request: Request): PageResponse<T> {
+  const params = new URL(request.url).searchParams;
+  const page = Number(params.get('page') ?? 0);
+  const size = Number(params.get('size') ?? 20);
+  return {
+    content: items.slice(page * size, page * size + size),
+    page,
+    size,
+    totalElements: items.length,
+    totalPages: Math.max(1, Math.ceil(items.length / size)),
+  };
+}
+
+const unauthenticated = () => problem(401, 'UNAUTHENTICATED', 'Unauthorized');
 
 function tokenProblem(token: string | null) {
   if (token === 'expired-token') return problem(400, 'TOKEN_EXPIRED', 'Link expired');
@@ -160,12 +249,13 @@ export const authHandlers = [
 
   http.post(url('/auth/logout-all'), () => {
     sessionUserId = null;
+    sessions = [];
     return new HttpResponse(null, { status: 204 });
   }),
 
   http.get(url('/auth/me'), ({ request }) => {
     const user = mockUserFromRequest(request);
-    return user ? HttpResponse.json(user) : problem(401, 'UNAUTHENTICATED', 'Unauthorized');
+    return user ? HttpResponse.json(user) : unauthenticated();
   }),
 
   http.post(url('/auth/forgot-password'), () => HttpResponse.json({})),
@@ -194,4 +284,53 @@ export const authHandlers = [
   }),
 
   http.post(url('/auth/resend-verification'), () => new HttpResponse(null, { status: 204 })),
+
+  http.post(url('/auth/change-password'), async ({ request }) => {
+    const user = mockUserFromRequest(request);
+    if (!user) return unauthenticated();
+    const { currentPassword, newPassword } = (await request.json()) as {
+      currentPassword: string;
+      newPassword: string;
+    };
+    if (currentPassword !== MOCK_PASSWORD) {
+      return problem(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect', {
+        fieldErrors: [
+          {
+            field: 'currentPassword',
+            code: 'INVALID_CURRENT_PASSWORD',
+            message: 'Current password is incorrect',
+          },
+        ],
+      });
+    }
+    if (newPassword === currentPassword) {
+      return problem(400, 'PASSWORD_UNCHANGED', 'New password equals the current one');
+    }
+    const policy = passwordProblem(newPassword);
+    if (policy) return policy;
+    sessions = sessions.filter((session) => session.current);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(url('/auth/sessions'), ({ request }) =>
+    mockUserFromRequest(request) ? HttpResponse.json(sessions) : unauthenticated(),
+  ),
+
+  http.delete(url('/auth/sessions/:id'), ({ request, params }) => {
+    if (!mockUserFromRequest(request)) return unauthenticated();
+    const session = sessions.find((s) => s.id === params.id);
+    if (!session) return problem(404, 'NOT_FOUND', 'Session not found');
+    if (session.current) {
+      return problem(409, 'CANNOT_REVOKE_CURRENT_SESSION', 'Use logout to end this session');
+    }
+    sessions = sessions.filter((s) => s.id !== params.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(url('/auth/login-history'), ({ request }) => {
+    const user = mockUserFromRequest(request);
+    return user
+      ? HttpResponse.json(mockPage(mockLoginHistory(user.id), request))
+      : unauthenticated();
+  }),
 ];

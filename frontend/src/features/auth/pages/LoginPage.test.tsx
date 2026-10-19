@@ -6,6 +6,12 @@ import { renderApp } from '@/test/render';
 
 import { MOCK_PASSWORD, MOCK_TENANT_SLUG, authHandlers, resetAuthMocks } from '../mocks';
 
+// Pages are lazy routes: the router renders nothing until the page module has
+// loaded. Load it once up front so a slow cold import can't eat the 1 s findBy*
+// timeout of the first tests.
+beforeAll(async () => {
+  await import('./LoginPage');
+});
 beforeEach(() => server.use(...authHandlers));
 afterEach(resetAuthMocks);
 
@@ -111,6 +117,8 @@ describe('LoginPage', () => {
 
 async function renderLogin(route = '/login') {
   const ui = renderApp({ route, user: null });
-  await screen.findByRole('button', { name: 'Sign in' });
+  // First mount of the app in a worker can exceed 1 s on a busy machine; waiting
+  // for the page is setup, so it gets its own budget.
+  await screen.findByRole('button', { name: 'Sign in' }, { timeout: 5_000 });
   return ui;
 }

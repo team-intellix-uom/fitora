@@ -2,7 +2,7 @@ import { getErrorMessage, toApiError } from '@/lib/api/errors';
 import { AUTH_ERROR, isAuthApiError } from '@/lib/auth';
 import { formatDateTime } from '@/lib/utils/date';
 
-import { TOKEN_ERROR } from './types';
+import { TOKEN_ERROR, type LoginFailureCode } from './types';
 
 export interface ErrorMessage {
   title: string;
@@ -64,3 +64,11 @@ export function tokenErrorMessage(error: unknown): ErrorMessage | null {
       return null;
   }
 }
+
+/** Short reason shown in login-history tables. */
+export const LOGIN_FAILURE_LABEL: Record<LoginFailureCode, string> = {
+  INVALID_CREDENTIALS: 'Wrong password',
+  ACCOUNT_LOCKED: 'Account locked',
+  ACCOUNT_DISABLED: 'Account deactivated',
+  TENANT_NOT_OPERATIONAL: 'Gym not active',
+};
