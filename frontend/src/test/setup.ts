@@ -39,6 +39,22 @@ if (typeof window !== 'undefined') {
   };
 }
 
+// Node 25+ ships its own global localStorage/sessionStorage (undefined without
+// --localstorage-file), and Vitest's jsdom env won't replace an existing
+// global. Point both back at jsdom's Storage; a no-op on older Node.
+const dom = (globalThis as { jsdom?: { window: Window } }).jsdom;
+if (dom) {
+  for (const key of ['localStorage', 'sessionStorage'] as const) {
+    if (globalThis[key] !== dom.window[key]) {
+      Object.defineProperty(globalThis, key, {
+        value: dom.window[key],
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+}
+
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 
 afterEach(() => {
