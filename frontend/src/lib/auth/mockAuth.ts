@@ -1,4 +1,4 @@
-import { toAuthUser, type AuthUser } from './authApi';
+import type { AuthUser } from './authApi';
 import { ROLES, ROLE_LABEL, isRole, type Role } from './roles';
 
 /**
@@ -14,18 +14,13 @@ export const MOCK_ACCESS_TOKEN = 'mock-access-token';
 const STORAGE_KEY = 'fitora.mockRole';
 
 export function createMockUser(role: Role): AuthUser {
-  const isPlatform = role === 'SUPER_ADMIN';
-  return toAuthUser({
+  return {
     id: `00000000-0000-0000-0000-00000000000${ROLES.indexOf(role) + 1}`,
-    fullName: `Demo ${ROLE_LABEL[role]}`,
+    name: `Demo ${ROLE_LABEL[role]}`,
     email: `${role.toLowerCase()}@demo.fitora.lk`,
     role,
-    tenantId: isPlatform ? null : '00000000-0000-0000-0000-0000000000aa',
-    tenantName: isPlatform ? null : 'Demo Gym',
-    branchIds: role === 'OWNER' || isPlatform ? [] : ['00000000-0000-0000-0000-0000000000b1'],
-    memberId: role === 'MEMBER' ? '00000000-0000-0000-0000-0000000000c1' : null,
-    emailVerified: true,
-  });
+    tenantId: role === 'SUPER_ADMIN' ? null : '00000000-0000-0000-0000-0000000000aa',
+  };
 }
 
 export function readMockRole(): Role | null {

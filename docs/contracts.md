@@ -76,16 +76,3 @@ own module until the owner delivers it.
 
 | Date | Requested by | From module | What is needed | Status |
 | ---- | ------------ | ----------- | -------------- | ------ |
-| 2026-10-20 | Member 5 | Membership (Member 3) | `MembershipValidationApi.validate(memberId, branchId, at)` returning `reasonCode` (OK, NO_MEMBERSHIP, NOT_STARTED, EXPIRED, FROZEN, CANCELLED, BRANCH_NOT_ALLOWED, OUTSIDE_ALLOWED_TIME, MEMBER_ARCHIVED) plus `planName`, `startDate`, `endDate`, `daysLeft`, `frozenUntil`, `allowedBranchNames`, `allowedHours` (see docs/api/attendance.md). Stubbed in attendance mocks. | Open |
-| 2026-10-20 | Member 5 | Design system (Member 3, F8) | `WarningBanner`, `KpiCard`, `DataTable` in `src/components/ui`. Local copies in `features/attendance/components` marked `TODO(Member 3: F8)`. | Open |
-| 2026-10-20 | Member 5 | Membership (Member 3) | Sell/renew page at `/app/memberships/sell?memberId=…`. The reception "Renew" button links there. | Open |
-| 2026-10-20 | Member 5 | Membership (Member 3) | "Memberships expiring today" data for the reception widget (dashboard metric or list endpoint). Placeholder widget for now. | Open |
-| 2026-10-20 | Member 5 | Billing (Member 4) | `RecordPaymentDialog` exported from `@/features/billing` (props: `memberId`, `open`, `onClose`). Placeholder dialog marked `TODO(Member 4: RecordPaymentDialog)`. | Open |
-| 2026-10-20 | Member 5 | Member Records (Member 2) | Public `MemberApi` for lookup by QR token / id / search (name, MEM- number, phone) returning id, memberNumber, fullName, phone, photoUrl, archived and `hasHealthWarnings`. Stubbed as `GET /attendance/member-lookup`. | Open |
-| 2026-10-20 | Member 5 | Member Records (Member 2) | Member profile page that renders `getMemberProfileTabs(role)`. Attendance will register an `attendance` tab after Member 2's `profileTabs.test.ts` fix (see the request below). | Open |
-| 2026-10-20 | Member 5 | Tenant & Branch (Member 1) | Real branch list (`GET /branches`) and branch capacity for occupancy. `PLACEHOLDER_BRANCHES` used for now. | Open |
-| 2026-10-20 | Member 5 | CRM (Member 1) | "Follow-ups due today" data for the reception widget. Placeholder widget for now. | Open |
-| 2026-10-20 | Member 5 | Frontend architecture (Member 4) | Shared `Select` and `useFilterParams` (today private copies in auth and attendance). | Open |
-| 2026-10-20 | Member 5 | Member Records (Member 2) | Member 5 -> Member 2: `profileTabs.test.ts` expects an empty registry, but the test setup imports every feature's `index.ts`, so any tab registered the documented way breaks it. Please make the test check only its own tabs (or reset the registry in `beforeEach`). Member 5 will then add the Attendance tab. | Open |
-| 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
-| 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
