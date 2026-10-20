@@ -42,6 +42,7 @@ src/
 │   ├── api.ts               request functions + TanStack Query hooks
 │   ├── types.ts             DTO / domain types
 │   ├── meta.ts              module number, name, owner
+│   ├── mocks.ts             MSW handlers for this feature (dev mock API + tests)
 │   ├── routes.tsx           exported route + nav definitions
 │   └── index.ts             PUBLIC API — the only file others may import
 ├── lib/                     framework-level shared code (no UI, no features)
@@ -53,9 +54,10 @@ src/
 │   ├── toast/               framework-agnostic toast store
 │   ├── utils/               cn, format (LKR), date (Asia/Colombo)
 │   └── hooks/               useDebounce, useMediaQuery
+├── mocks/                   browser mock API: registry, db helpers, worker (dev only)
 ├── styles/                  tokens.ts (ALL colour values), globals.css
 ├── assets/                  logos (placeholders)
-└── test/                    setup, render helpers, MSW handlers/server, lint-boundary test
+└── test/                    setup, render helpers, MSW test server, lint-boundary test
 ```
 
 ### Dependency direction
@@ -196,6 +198,87 @@ const onSubmit = form.handleSubmit((values) =>
 - **Every `// CONTRACT:` comment** marks a request path or shape to align with
   `docs/contracts.md` when the backend lands.
 
+## Mock API (MSW)
+
+Features can be built against realistic API responses before the backend exists.
+[MSW](https://mswjs.io) intercepts requests to `/api/v1/**` in the browser (a
+service worker in `public/mockServiceWorker.js`) and in tests (`msw/node`), using
+**the same handlers** in both places.
+
+### How it works
+
+| File | Role |
+| ---- | ---- |
+| `src/features/<module>/mocks.ts` | The feature's handlers: `export const handlers: HttpHandler[]`. Re-exported from `index.ts` as `mockHandlers`. |
+| `src/mocks/registry.ts` | Discovers every `src/features/*/index.ts` (`import.meta.glob`) and collects `mockHandlers`, plus the core handlers. New features are picked up automatically. |
+| `src/mocks/handlers.ts` | Core handlers that belong to no feature (`GET /health`). |
+| `src/mocks/db.ts` | Shared mock database and helpers (below). |
+| `src/mocks/browser.ts` | Starts the worker. `main.tsx` awaits it before rendering. |
+| `src/test/msw/server.ts` | Test server = test-only handlers first, then the registry. |
+
+- The worker starts **only** when `import.meta.env.DEV && VITE_USE_MOCKS === 'true'`.
+  The check is inlined in `main.tsx`, so production builds don't even contain the mock chunk.
+- Requests with no handler are passed through (`onUnhandledRequest: 'bypass'`) to the
+  Vite proxy and the real backend, so mocked and real endpoints can be mixed.
+- While mocks are on, a **Mock data** badge is shown in the top bar of every layout.
+- `db.ts` provides:
+  - two demo tenants: **Atlas Fitness** (branches Colombo, Nugegoda; the tenant of
+    every mock-auth user) and **Pulse Studio** (branch Kandy), with fixed IDs
+    (`ATLAS_TENANT_ID`, `ATLAS_COLOMBO_BRANCH_ID`, …);
+  - `currentTenantId()` / `setMockTenant()`, `branchesOf()`, and `branchFromRequest(request)`,
+    which validates `X-Branch-Id` against the current tenant;
+  - `paginate(items, request)`, which returns a `PageResponse` (`content, page, size,
+    totalElements, totalPages`; zero-based `page`, default `size` 20);
+  - `problem({ status, code, message, fieldErrors })`, which returns an RFC 7807 ProblemDetail
+    that `toApiError` parses, with shortcuts `notFound()`, `validationError(fieldErrors)` and
+    `businessRule(code, message)`;
+  - `onMockDbReset(fn)` / `resetMockDb()`. Tests reset the data after each test.
+
+### Adding mocks for a feature
+
+```ts
+// src/features/members/mocks.ts
+import { http, HttpResponse, type HttpHandler } from 'msw';
+import { apiUrl, currentTenantId, notFound, onMockDbReset, paginate } from '@/mocks/db';
+import type { Member } from './types';
+
+const seed = (): Member[] => [/* rows for both demo tenants */];
+let members = seed();
+onMockDbReset(() => { members = seed(); });
+
+const mine = () => members.filter((m) => m.tenantId === currentTenantId());
+
+export const handlers: HttpHandler[] = [
+  http.get(apiUrl('/members'), ({ request }) => HttpResponse.json(paginate(mine(), request))),
+  http.get(apiUrl('/members/:id'), ({ params }) => {
+    const member = mine().find((m) => m.id === params.id);
+    return member ? HttpResponse.json(member) : notFound('MEMBER_NOT_FOUND');
+  }),
+];
+```
+
+**Rule: mocks must follow `docs/api/<module>.md`.** Paths, query parameters,
+response shapes, status codes and error `code`s must match that document. If the
+contract changes, update the doc and the mocks in the same PR. A mock that drifts
+from the contract hides integration bugs. Scope data by tenant (and branch where the
+real endpoint does) so isolation behaviour, such as a 404 for another tenant's record,
+looks real.
+
+In tests, the registry handlers are active by default. Override one with
+`server.use(http.get(apiUrl('/…'), …))`, and switch tenants with `setMockTenant()`.
+
+### Switching between mock and real backend
+
+```bash
+# frontend/.env.local
+VITE_USE_MOCKS=true    # mock API in the browser (dev server only)
+VITE_USE_MOCKS=false   # real backend via the Vite proxy (VITE_API_URL)
+```
+
+Restart `npm run dev` after changing it. `VITE_MOCK_AUTH` is a separate switch (the
+role-picker login) and is often combined with `VITE_USE_MOCKS=true`. Tests always run
+with both switches off (`vitest.config.ts`), whatever your `.env.local` says.
+
 ## Design tokens and UI
 
 - Every colour value lives in `src/styles/tokens.ts`. Those values are **placeholders**
@@ -215,7 +298,8 @@ const onSubmit = form.handleSubmit((values) =>
 ## How to add a new feature: checklist
 
 1. **Create the folder** `src/features/<name>/` with `pages/`, `components/`,
-   `api.ts`, `types.ts`, `meta.ts`, `routes.tsx` and `index.ts`. Copying an
+   `api.ts`, `types.ts`, `meta.ts`, `routes.tsx`, `mocks.ts` and `index.ts`
+   (with `export { handlers as mockHandlers } from './mocks'`). Copying an
    existing feature such as `crm` is the quickest start.
 2. **`meta.ts`:** set the module number, name and owner.
 3. **Paths:** add your URLs to `ROUTES` in `src/app/router/routes.ts`.
@@ -244,5 +328,6 @@ const onSubmit = form.handleSubmit((values) =>
   `app/features.ts`, `routes.ts` and `queryKeys.ts`, which are append-only lists.
 - Type-aware linting makes `npm run lint` slower (seconds, not ms). We accept that
   for the safety rules (`no-floating-promises`, `no-misused-promises`).
-- Module numbers, owners and the role matrix are placeholders marked
-  `TODO(contracts)` until `docs/contracts.md` exists.
+- Module numbers, names and owners in each `meta.ts` match `docs/contracts.md`
+  (Reporting is shared, `module: null`). The route role matrix is still marked
+  `TODO(contracts)` until the backend authorisation rules exist.

@@ -15,3 +15,4 @@ export {
   type MemberProfileTab,
   type MemberProfileTabProps,
 } from './profileTabs';
+export { handlers as mockHandlers } from './mocks';

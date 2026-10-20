@@ -1,0 +1,78 @@
+# Fitora module contracts
+
+The single source of truth for how modules talk to each other. A module may use
+another module **only** through that module's `api` package (public interfaces
+and DTO records) or the events it publishes. Never inject another module's
+repository or service.
+
+Backend packages are `com.fitora.<module>`. Each module has `api/`, `domain/`,
+`repository/`, `service/`, `web/` and `events/`.
+
+## Modules
+
+| #  | Module             | Package(s)             | Owner    | Public API (`api/`)                                   | Events published |
+| -- | ------------------ | ---------------------- | -------- | ----------------------------------------------------- | ---------------- |
+| —  | Shared utilities   | `common`               | Member 5 | `TenantScopedEntity`, `TenantContext`, `PageResponse<T>`, `BusinessRuleException`, `SequenceService`, `AuditService`, `Clock` | — |
+| 1  | Tenant & Branch    | `tenant`               | Member 1 | TBD                                                   | TBD              |
+| 2  | CRM                | `crm`                  | Member 1 | TBD                                                   | TBD              |
+| 3  | Auth & Access      | `auth`                 | Member 2 | `Roles`, `CurrentUser`                                | TBD              |
+| 4  | Member Records     | `member`               | Member 2 | TBD                                                   | TBD              |
+| 5  | Membership         | `membership`           | Member 3 | TBD                                                   | TBD              |
+| 6  | Trainer & PT       | `training`             | Member 3 | TBD                                                   | TBD              |
+| 7  | Billing            | `billing`              | Member 4 | TBD                                                   | TBD              |
+| 8  | Classes            | `classes`              | Member 4 | TBD                                                   | TBD              |
+| 9  | Attendance         | `attendance`           | Member 5 | TBD                                                   | TBD              |
+| 10 | Portal & Notifications | `portal`, `notification` | Member 5 | `NotificationApi`                                 | TBD              |
+| —  | Reporting          | `reporting`            | Member 1 (backend), Member 5 (UI framework) | `DashboardMetricsProvider`, `DashboardService` | — |
+
+## Cross-module extension points
+
+| Contract                   | Owned by       | Implemented by           | Purpose |
+| -------------------------- | -------------- | ------------------------ | ------- |
+| `DashboardMetricsProvider` | reporting      | every module             | Each module supplies its own dashboard numbers. Keys listed under [Metrics keys](#metrics-keys). |
+| `ReminderRule`             | notification   | every module             | Each module defines its own reminders; `NotificationApi` delivers them. Rules listed under [Reminder rules](#reminder-rules). |
+| `NotificationApi`          | notification   | —                        | Delivers notifications and reminders. |
+| `SequenceService`          | common         | —                        | Readable numbers (`MEM-`, `INV-`, `RCPT-`). |
+| `AuditService.record(...)` | common         | —                        | Audit trail for important actions. |
+
+## Member self-service endpoints (`/api/v1/me/...`)
+
+`memberId` always comes from `CurrentUser`, never from the URL.
+
+| Endpoint            | Owner    |
+| ------------------- | -------- |
+| `/me/profile`       | Member 2 |
+| `/me/membership`    | Member 3 |
+| `/me/pt`            | Member 3 |
+| `/me/invoices`      | Member 4 |
+| `/me/classes`       | Member 4 |
+| `/me/attendance`    | Member 5 |
+| `/me/dashboard`     | Member 5 |
+
+## Dashboards
+
+Live in `frontend/src/features/reporting/dashboards/<role>/`, one owner per folder.
+
+| Dashboard  | Owner    |
+| ---------- | -------- |
+| Platform   | Member 1 |
+| Owner      | Member 2 |
+| Trainer    | Member 3 |
+| Finance    | Member 4 |
+| Reception  | Member 5 |
+
+## Metrics keys
+
+_To be filled by F9a._
+
+## Reminder rules
+
+_To be filled by F9b._
+
+## Requests
+
+Missing something from another module? Add a row here and stub it inside your
+own module until the owner delivers it.
+
+| Date | Requested by | From module | What is needed | Status |
+| ---- | ------------ | ----------- | -------------- | ------ |
