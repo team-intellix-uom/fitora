@@ -8,4 +8,6 @@ import { featureMeta } from './meta';
 import { nav, routes } from './routes';
 
 export const authFeature = defineFeature({ meta: featureMeta, routes, nav });
+
+export { EmailVerificationBanner } from './components/EmailVerificationBanner';
 export { handlers as mockHandlers } from './mocks';

@@ -8,10 +8,13 @@ export const ROUTES = {
     login: '/login',
     forgotPassword: '/forgot-password',
     resetPassword: '/reset-password',
+    verifyEmail: '/verify-email',
+    acceptInvitation: '/accept-invitation',
   },
   platform: {
     home: '/platform',
     tenants: '/platform/tenants',
+    account: '/platform/account',
   },
   app: {
     root: '/app',
@@ -20,6 +23,8 @@ export const ROUTES = {
     finance: '/app/finance',
     trainer: '/app/trainer',
     members: '/app/members',
+    memberNew: '/app/members/new',
+    memberProfile: '/app/members/:memberId',
     leads: '/app/leads',
     memberships: '/app/memberships',
     trainers: '/app/trainers',
@@ -28,6 +33,9 @@ export const ROUTES = {
     attendance: '/app/attendance',
     reports: '/app/reports',
     settings: '/app/settings',
+    staffUsers: '/app/settings/staff-users',
+    auditLog: '/app/settings/audit-log',
+    account: '/app/account',
   },
   portal: {
     home: '/portal',
@@ -35,6 +43,7 @@ export const ROUTES = {
     card: '/portal/card',
     history: '/portal/history',
     profile: '/portal/profile',
+    account: '/portal/account',
   },
   dev: {
     components: '/dev/components',
