@@ -5,6 +5,12 @@
  */
 export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
+/** A link shown under the message, e.g. { label: 'Download receipt', href: '/app/…' }. */
+export interface ToastAction {
+  label: string;
+  href: string;
+}
+
 export interface ToastItem {
   id: number;
   variant: ToastVariant;
@@ -12,11 +18,13 @@ export interface ToastItem {
   title?: string;
   /** ms; 0 = stays until dismissed */
   duration: number;
+  action?: ToastAction;
 }
 
 export interface ToastOptions {
   title?: string;
   duration?: number;
+  action?: ToastAction;
 }
 
 const DEFAULT_DURATION: Record<ToastVariant, number> = {
@@ -51,9 +59,10 @@ function show(variant: ToastVariant, message: string, options: ToastOptions = {}
 
   const id = nextId++;
   const duration = options.duration ?? DEFAULT_DURATION[variant];
-  toasts = [...toasts, { id, variant, message, title: options.title, duration }].slice(
-    -MAX_VISIBLE,
-  );
+  toasts = [
+    ...toasts,
+    { id, variant, message, title: options.title, duration, action: options.action },
+  ].slice(-MAX_VISIBLE);
   if (duration > 0)
     timers.set(
       id,
