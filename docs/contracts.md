@@ -76,6 +76,5 @@ own module until the owner delivers it.
 
 | Date | Requested by | From module | What is needed | Status |
 | ---- | ------------ | ----------- | -------------- | ------ |
-
 | 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
 | 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
