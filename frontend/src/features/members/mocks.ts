@@ -9,7 +9,9 @@
  *   (Kasun Jayasuriya) only the members assigned to him. Other roles get 403.
  * Data: ~36 Atlas Fitness members (Colombo + Nugegoda, a few inactive/archived,
  *   some with health warnings) and 4 Pulse Studio members (Kandy, other tenant).
- *   MEM-000001 Ruwan Bandara is the `member@atlasfitness.lk` portal account.
+ *   The newest seed member (MEM-000036, id 22222222-…-000000000001, Colombo,
+ *   trainer Kasun, with notes and a document) is the `member@atlasfitness.lk`
+ *   portal account.
  * Uploads become data: URLs (standing in for pre-signed URLs).
  * In the browser the data survives reloads (sessionStorage, see mockStore.ts);
  *   tests always start from the seed.
@@ -39,14 +41,20 @@ import {
 import {
   ADDRESS_MAX,
   CONDITION_MAX,
+  DOCUMENT_DESCRIPTION_MAX,
+  DOCUMENT_LIMIT,
+  DOCUMENT_MAX_BYTES,
+  DOCUMENT_TYPES,
   HEALTH_NOTES_MAX,
   ID_ERROR_CODE,
   MAX_AGE,
   MAX_EMERGENCY_CONTACTS,
   MIN_AGE,
   NAME_MAX,
+  NOTE_MAX,
   PHOTO_MAX_BYTES,
   PHOTO_TYPES,
+  PIN_LIMIT,
   ageOn,
   isE164,
   isValidIdNumber,
@@ -94,11 +102,6 @@ interface Caller {
   branchIds: UUID[];
 }
 
-const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
-const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
-const DOCUMENT_LIMIT = 20;
-const PIN_LIMIT = 5;
-const NOTE_MAX = 2000;
 const SEVERITY_RANK: Record<Severity, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 };
 
 const pick = <T>(items: readonly T[], i: number): T => items[i % items.length] as T;
@@ -1237,8 +1240,10 @@ function createMembersMocks() {
       if (!(DOCUMENT_CATEGORIES as readonly unknown[]).includes(category)) {
         errors.push(fe('category', 'REQUIRED', 'Choose a category'));
       }
-      if (description && description.length > 200) {
-        errors.push(fe('description', 'TOO_LONG', 'At most 200 characters'));
+      if (description && description.length > DOCUMENT_DESCRIPTION_MAX) {
+        errors.push(
+          fe('description', 'TOO_LONG', `At most ${DOCUMENT_DESCRIPTION_MAX} characters`),
+        );
       }
       if (errors.length) return validationError(errors);
       const doc: StoredDocument = {

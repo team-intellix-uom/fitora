@@ -24,6 +24,7 @@ export const ROUTES = {
     trainer: '/app/trainer',
     members: '/app/members',
     memberNew: '/app/members/new',
+    memberProfile: '/app/members/:memberId',
     leads: '/app/leads',
     memberships: '/app/memberships',
     trainers: '/app/trainers',

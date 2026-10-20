@@ -21,6 +21,7 @@ import { PersonalStep } from '../components/registration/PersonalStep';
 import { ReviewStep } from '../components/registration/ReviewStep';
 import { REVIEW_STEP, STEPS, stepOfField } from '../components/registration/steps';
 import { memberFullName } from '../display';
+import { memberProfilePath } from '../paths';
 import {
   emptyRegistration,
   registrationSchema,
@@ -330,9 +331,12 @@ function RegisteredCard({
         <Link to={listUrl} className={buttonVariants({ variant: 'secondary' })}>
           Back to members
         </Link>
-        <Button type="button" onClick={onAnother}>
+        <Button type="button" variant="secondary" onClick={onAnother}>
           Register another member
         </Button>
+        <Link to={memberProfilePath(member.id)} className={buttonVariants()}>
+          Open profile
+        </Link>
       </CardFooter>
     </Card>
   );

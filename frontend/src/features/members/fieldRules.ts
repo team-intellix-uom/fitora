@@ -13,6 +13,12 @@ export const MAX_AGE = 120;
 export const MAX_EMERGENCY_CONTACTS = 5;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const DOCUMENT_DESCRIPTION_MAX = 200;
+export const DOCUMENT_LIMIT = 20;
+export const NOTE_MAX = 2000;
+export const PIN_LIMIT = 5;
 
 const E164 = /^\+[1-9]\d{7,14}$/;
 const LK_LOCAL_MOBILE = /^0(7\d{8})$/;

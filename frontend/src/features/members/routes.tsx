@@ -17,6 +17,12 @@ export const routes: FeatureModule['routes'] = {
       page: () => import('./pages/RegisterMemberPage'),
       roles: MEMBER_MANAGER_ROLES,
     },
+    {
+      // React Router ranks the static /new above this dynamic segment.
+      path: ROUTES.app.memberProfile,
+      page: () => import('./pages/MemberProfilePage'),
+      roles: MEMBERS_ROLES,
+    },
   ],
 };
 

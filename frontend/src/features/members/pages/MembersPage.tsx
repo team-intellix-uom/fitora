@@ -17,6 +17,7 @@ import { MemberAvatar } from '../components/MemberAvatar';
 import { Select } from '../components/Select';
 import { GENDER_LABEL, MEMBER_STATUS_BADGE, SEVERITY_LABEL, memberFullName } from '../display';
 import { formatPhone } from '../fieldRules';
+import { memberProfilePath } from '../paths';
 import {
   GENDERS,
   MEMBER_STATUSES,
@@ -80,7 +81,12 @@ export default function MembersPage() {
           <MemberAvatar member={m} />
           <div className="min-w-0">
             <p className="font-medium text-carbon-900">
-              {memberFullName(m)}
+              <Link
+                to={memberProfilePath(m.id)}
+                className="hover:text-brand-primary hover:underline"
+              >
+                {memberFullName(m)}
+              </Link>
               {m.preferredName && (
                 <span className="font-normal text-muted"> ({m.preferredName})</span>
               )}

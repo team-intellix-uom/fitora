@@ -4,10 +4,18 @@
  */
 import { defineFeature } from '@/lib/router';
 
+import { registerBuiltInProfileTabs } from './builtInTabs';
 import { featureMeta } from './meta';
 import { nav, routes } from './routes';
 
 export const membersFeature = defineFeature({ meta: featureMeta, routes, nav });
+
+// Overview, Documents and Notes; other features add theirs from their own index.
+registerBuiltInProfileTabs();
+
+export { WarningBanner, type WarningBannerProps } from './components/WarningBanner';
+export { memberProfilePath } from './paths';
+export type { HealthWarning, MemberSummary, Severity } from './types';
 
 export {
   getMemberProfileTabs,

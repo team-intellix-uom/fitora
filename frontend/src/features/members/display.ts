@@ -1,6 +1,16 @@
 import type { BadgeVariant } from '@/components/ui';
 
-import type { Gender, IdType, MemberStatus, MemberSummary, Severity } from './types';
+import { ageOn, todayInColombo } from './fieldRules';
+import type {
+  Address,
+  DocumentCategory,
+  Gender,
+  IdType,
+  MemberStatus,
+  MemberSummary,
+  PortalAccess,
+  Severity,
+} from './types';
 
 export const MEMBER_STATUS_BADGE: Record<MemberStatus, { label: string; variant: BadgeVariant }> = {
   ACTIVE: { label: 'Active', variant: 'active' },
@@ -33,3 +43,32 @@ export const memberFullName = (m: Named) => `${m.firstName} ${m.lastName}`;
 
 export const memberInitials = (m: Named) =>
   `${m.firstName.charAt(0)}${m.lastName.charAt(0)}`.toUpperCase();
+
+export const PORTAL_ACCESS_LABEL: Record<PortalAccess, string> = {
+  NONE: 'No portal access',
+  INVITED: 'Invited, not signed in yet',
+  ACTIVE: 'Active',
+};
+
+export const DOCUMENT_CATEGORY_LABEL: Record<DocumentCategory, string> = {
+  ID_COPY: 'ID copy',
+  MEDICAL_CLEARANCE: 'Medical clearance',
+  WAIVER: 'Waiver',
+  OTHER: 'Other',
+};
+
+export const formatAddress = (a: Address) =>
+  [a.line1, a.line2, a.city, a.postalCode].filter(Boolean).join(', ');
+
+/** "31 years" from a YYYY-MM-DD birth date. */
+export function ageText(dateOfBirth: string): string {
+  const age = ageOn(dateOfBirth, todayInColombo());
+  return Number.isFinite(age) ? `${age} years` : '';
+}
+
+/** 2048 -> "2 KB", 3_500_000 -> "3.3 MB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
