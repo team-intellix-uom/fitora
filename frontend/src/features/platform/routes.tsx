@@ -1,17 +1,14 @@
-import { Building2, LayoutDashboard } from 'lucide-react';
+import { LayoutDashboard } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
 import type { FeatureModule } from '@/lib/router';
 
+// The Gyms (tenant management) screens live in features/tenant.
 export const routes: FeatureModule['routes'] = {
   platform: [
     {
       path: ROUTES.platform.home,
       page: () => import('./pages/PlatformHomePage'),
-    },
-    {
-      path: ROUTES.platform.tenants,
-      page: () => import('./pages/TenantsPage'),
     },
   ],
 };
@@ -25,13 +22,6 @@ export const nav: FeatureModule['nav'] = {
       roles: ['SUPER_ADMIN'],
       order: 10,
       end: true,
-    },
-    {
-      label: 'Gyms',
-      path: ROUTES.platform.tenants,
-      icon: Building2,
-      roles: ['SUPER_ADMIN'],
-      order: 20,
     },
   ],
 };

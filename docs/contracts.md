@@ -13,7 +13,7 @@ Backend packages are `com.fitora.<module>`. Each module has `api/`, `domain/`,
 | #  | Module             | Package(s)             | Owner    | Public API (`api/`)                                   | Events published |
 | -- | ------------------ | ---------------------- | -------- | ----------------------------------------------------- | ---------------- |
 | —  | Shared utilities   | `common`               | Member 5 | `TenantScopedEntity`, `TenantContext`, `PageResponse<T>`, `BusinessRuleException`, `SequenceService`, `AuditService`, `Clock` | — |
-| 1  | Tenant & Branch    | `tenant`               | Member 1 | TBD                                                   | TBD              |
+| 1  | Tenant & Branch    | `tenant`               | Member 1 | TBD (REST contract: [`api/tenant.md`](api/tenant.md)) | TBD              |
 | 2  | CRM                | `crm`                  | Member 1 | TBD                                                   | TBD              |
 | 3  | Auth & Access      | `auth`                 | Member 2 | `Roles`, `CurrentUser`                                | TBD              |
 | 4  | Member Records     | `member`               | Member 2 | TBD                                                   | TBD              |
@@ -78,3 +78,4 @@ own module until the owner delivers it.
 | ---- | ------------ | ----------- | -------------- | ------ |
 | 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
 | 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
+| 2026-10-20 | Member 1 | Member 4 (lib/branch) | `BranchProvider` loads its branches from `useBranchesQuery()` (`@/features/tenant`, `GET /branches`) instead of `PLACEHOLDER_BRANCHES` | Open |

@@ -33,7 +33,7 @@ describe('app routing by role', () => {
   it('gives OWNER every staff menu item', async () => {
     renderApp({ route: '/', user: 'OWNER' });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(16);
+    expect(within(nav).getAllByRole('link')).toHaveLength(17);
   });
 
   it('shows Forbidden when a member opens a staff page', async () => {
