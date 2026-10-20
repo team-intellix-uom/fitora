@@ -82,7 +82,7 @@ own module until the owner delivers it.
 | 2026-10-20 | Member 5 | Membership (Member 3) | "Memberships expiring today" data for the reception widget (dashboard metric or list endpoint). Placeholder widget for now. | Open |
 | 2026-10-20 | Member 5 | Billing (Member 4) | `RecordPaymentDialog` exported from `@/features/billing` (props: `memberId`, `open`, `onClose`). Placeholder dialog marked `TODO(Member 4: RecordPaymentDialog)`. | Open |
 | 2026-10-20 | Member 5 | Member Records (Member 2) | Public `MemberApi` for lookup by QR token / id / search (name, MEM- number, phone) returning id, memberNumber, fullName, phone, photoUrl, archived and `hasHealthWarnings`. Stubbed as `GET /attendance/member-lookup`. | Open |
-| 2026-10-20 | Member 5 | Member Records (Member 2) | Member profile page that renders `getMemberProfileTabs(role)`. Attendance registers an `attendance` tab. | Open |
+| 2026-10-20 | Member 5 | Member Records (Member 2) | Member profile page that renders `getMemberProfileTabs(role)`. Attendance will register an `attendance` tab after Member 2's `profileTabs.test.ts` fix (see the request below). | Open |
 | 2026-10-20 | Member 5 | Tenant & Branch (Member 1) | Real branch list (`GET /branches`) and branch capacity for occupancy. `PLACEHOLDER_BRANCHES` used for now. | Open |
 | 2026-10-20 | Member 5 | CRM (Member 1) | "Follow-ups due today" data for the reception widget. Placeholder widget for now. | Open |
 | 2026-10-20 | Member 5 | Frontend architecture (Member 4) | Shared `Select` and `useFilterParams` (today private copies in auth and attendance). | Open |
