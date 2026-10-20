@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { ATLAS_NUGEGODA_BRANCH_ID } from '@/mocks/db';
 import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
@@ -61,8 +62,9 @@ async function fillEmergencyContact(user: UserEvent) {
 }
 
 /** Personal → … → ID & photo, stopping on the ID step. */
-async function fillUntilIdentity(user: UserEvent) {
+async function fillUntilIdentity(user: UserEvent, homeBranchId?: string) {
   await fillPersonal(user);
+  if (homeBranchId) await user.selectOptions(field(/^Home branch/), homeBranchId);
   await next(user);
   await stepHeading('Contact');
   await fillContact(user);
@@ -74,6 +76,21 @@ async function fillUntilIdentity(user: UserEvent) {
   await next(user);
   await stepHeading('ID & photo');
 }
+
+/** Fill every step with a valid member and register them. */
+async function registerValidMember(user: UserEvent, homeBranchId?: string) {
+  await fillUntilIdentity(user, homeBranchId);
+  await user.type(field(/^ID number/), '199510301234');
+  await next(user);
+  await stepHeading('Review');
+  await user.click(screen.getByRole('button', { name: 'Register member' }));
+  await screen.findByRole('heading', { name: 'Sanduni Perera is registered' });
+}
+
+const firstListRow = async () => {
+  const table = await screen.findByRole('table', { name: 'Members' });
+  return within(table).getAllByRole('row')[1];
+};
 
 describe('RegisterMemberPage', () => {
   it('stays on a step until its fields are valid', async () => {
@@ -238,5 +255,30 @@ describe('RegisterMemberPage', () => {
     await stepHeading('Emergency contacts');
     const contact = screen.getByRole('group', { name: 'Contact 1' });
     expect(within(contact).getByText('Not reachable')).toBeInTheDocument();
+  });
+
+  it('shows the new member at the top of the members list', async () => {
+    const { user } = await renderWizard();
+    await registerValidMember(user);
+
+    await user.click(screen.getByRole('link', { name: 'Back to members' }));
+
+    const row = await firstListRow();
+    expect(row).toHaveTextContent('Sanduni Perera');
+    expect(row).toHaveTextContent('MEM-000037');
+  });
+
+  it("takes the owner to the new member's branch when it isn't the selected one", async () => {
+    const { user, router } = await renderWizard('OWNER');
+    await registerValidMember(user, ATLAS_NUGEGODA_BRANCH_ID);
+
+    await user.click(screen.getByRole('link', { name: 'Back to members' }));
+
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(`?branchId=${ATLAS_NUGEGODA_BRANCH_ID}`),
+    );
+    const row = await firstListRow();
+    expect(row).toHaveTextContent('Sanduni Perera');
+    expect(row).toHaveTextContent('Nugegoda');
   });
 });

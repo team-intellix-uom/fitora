@@ -11,6 +11,8 @@
  *   some with health warnings) and 4 Pulse Studio members (Kandy, other tenant).
  *   MEM-000001 Ruwan Bandara is the `member@atlasfitness.lk` portal account.
  * Uploads become data: URLs (standing in for pre-signed URLs).
+ * In the browser the data survives reloads (sessionStorage, see mockStore.ts);
+ *   tests always start from the seed.
  */
 import { http, HttpResponse, type HttpHandler, type JsonBodyType } from 'msw';
 
@@ -51,6 +53,7 @@ import {
   normalizeIdNumber,
   todayInColombo,
 } from './fieldRules';
+import { MOCK_MEMBERS_STORAGE_KEY, readSnapshot, writeSnapshot } from './mockStore';
 import {
   DOCUMENT_CATEGORIES,
   GENDERS,
@@ -431,14 +434,30 @@ function createMembersMocks() {
     ];
   }
 
-  let members = seedMembers();
-  let notes = seedNotes(members);
-  let documents = seedDocuments(members);
+  // Browser only: tests reset the data after each test and must not share it.
+  const storage =
+    import.meta.env.MODE !== 'test' && typeof window !== 'undefined' ? window.sessionStorage : null;
+  const stored = storage
+    ? readSnapshot<StoredMember, StoredNote, StoredDocument>(storage, MOCK_MEMBERS_STORAGE_KEY)
+    : null;
+
+  let members = stored?.members ?? seedMembers();
+  let notes = stored?.notes ?? seedNotes(members);
+  let documents = stored?.documents ?? seedDocuments(members);
+
+  // Saved when the page goes away (reload, typed URL, Vite full reload), which
+  // covers every write without hooking each handler.
+  if (storage) {
+    window.addEventListener('pagehide', () =>
+      writeSnapshot(storage, MOCK_MEMBERS_STORAGE_KEY, { members, notes, documents }),
+    );
+  }
 
   onMockDbReset(() => {
     members = seedMembers();
     notes = seedNotes(members);
     documents = seedDocuments(members);
+    storage?.removeItem(MOCK_MEMBERS_STORAGE_KEY);
   });
 
   // -------------------------------------------------------------------------

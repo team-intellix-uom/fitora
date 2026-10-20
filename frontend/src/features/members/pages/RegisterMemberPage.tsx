@@ -282,6 +282,16 @@ function RegisteredCard({
   headingRef: RefObject<HTMLHeadingElement>;
   onAnother: () => void;
 }) {
+  const { user } = useAuth();
+  const { selectedBranchId } = useBranch();
+  // The list shows the selected branch only; point to where the member actually is.
+  const otherBranch = member.homeBranchId !== selectedBranchId;
+  const ownerSeesAllBranches = user?.role === 'OWNER';
+  const listUrl =
+    otherBranch && ownerSeesAllBranches
+      ? `${ROUTES.app.members}?branchId=${member.homeBranchId}`
+      : ROUTES.app.members;
+
   return (
     <Card>
       <CardBody className="flex flex-col items-center gap-3 py-10 text-center">
@@ -303,6 +313,12 @@ function RegisteredCard({
         {member.portalAccess === 'INVITED' && member.email && (
           <p className="text-sm text-muted">A portal invitation was emailed to {member.email}.</p>
         )}
+        {otherBranch && !ownerSeesAllBranches && (
+          <p className="max-w-md text-sm text-muted">
+            They are listed under {member.homeBranchName}. Switch to that branch to see them in the
+            members list.
+          </p>
+        )}
         {photoFailed && (
           <p role="alert" className="max-w-md text-sm font-medium text-warning">
             The photo could not be uploaded. The member is saved; add the photo again from their
@@ -311,7 +327,7 @@ function RegisteredCard({
         )}
       </CardBody>
       <CardFooter className="justify-center">
-        <Link to={ROUTES.app.members} className={buttonVariants({ variant: 'secondary' })}>
+        <Link to={listUrl} className={buttonVariants({ variant: 'secondary' })}>
           Back to members
         </Link>
         <Button type="button" onClick={onAnother}>
