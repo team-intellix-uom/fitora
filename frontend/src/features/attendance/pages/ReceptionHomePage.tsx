@@ -1,20 +1,36 @@
 import { Users } from 'lucide-react';
+import { useState } from 'react';
 
 import { PageHeader } from '@/components/common';
+import { isApiError } from '@/lib/api/errors';
 import { useBranch } from '@/lib/branch';
 import { formatPercent } from '@/lib/utils/format';
 
-import { useCheckInMutation, useOccupancyQuery } from '../api';
+import { isAlreadyCheckedInError, useCheckInMutation, useOccupancyQuery } from '../api';
 import { CheckInPanel } from '../components/CheckInPanel';
+import { CheckInResultCard, type CheckInOutcome } from '../components/CheckInResultCard';
+import { CollectPaymentDialog } from '../components/CollectPaymentDialog';
 import { KpiCard } from '../components/KpiCard';
 import { ExpiringTodayWidget, FollowUpsWidget } from '../components/PlaceholderWidgets';
 import { TodayCheckIns } from '../components/TodayCheckIns';
+import { MEMBER_NOT_FOUND, type MemberSummary } from '../types';
+
+function toOutcome(checkIn: ReturnType<typeof useCheckInMutation>): CheckInOutcome | null {
+  if (checkIn.isSuccess) return { kind: 'result', result: checkIn.data };
+  if (!checkIn.isError) return null;
+  const error = checkIn.error;
+  if (isAlreadyCheckedInError(error)) return { kind: 'alreadyCheckedIn', error };
+  if (isApiError(error) && error.code === MEMBER_NOT_FOUND) return { kind: 'notFound' };
+  return { kind: 'error', error };
+}
 
 export default function ReceptionHomePage() {
   const { selectedBranch } = useBranch();
   const checkIn = useCheckInMutation();
   const occupancy = useOccupancyQuery();
+  const [payingMember, setPayingMember] = useState<MemberSummary | null>(null);
 
+  const outcome = toOutcome(checkIn);
   const current = occupancy.data?.current ?? 0;
   const capacity = occupancy.data?.capacity ?? null;
 
@@ -32,12 +48,16 @@ export default function ReceptionHomePage() {
             isChecking={checkIn.isPending}
             resultKey={checkIn.submittedAt}
           >
-            {checkIn.data && (
-              <p role="status" className="text-sm">
-                {checkIn.data.allowed ? 'Access granted' : 'Access denied'} ·{' '}
-                {checkIn.data.member.fullName}
-              </p>
-            )}
+            {/* Live region: the result is announced without moving focus off the scanner box. */}
+            <div aria-live="polite">
+              {outcome && (
+                <CheckInResultCard
+                  key={checkIn.submittedAt}
+                  outcome={outcome}
+                  onCollectPayment={setPayingMember}
+                />
+              )}
+            </div>
           </CheckInPanel>
         </div>
 
@@ -60,6 +80,8 @@ export default function ReceptionHomePage() {
           </div>
         </div>
       </div>
+
+      <CollectPaymentDialog member={payingMember} onClose={() => setPayingMember(null)} />
     </>
   );
 }
