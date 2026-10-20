@@ -27,13 +27,13 @@ describe('app routing by role', () => {
       .getAllByRole('link')
       .map((a) => a.textContent);
 
-    expect(links).toEqual(['Finance', 'Memberships', 'Billing', 'Reports', 'My account']);
+    expect(links).toEqual(['Finance', 'Memberships', 'Billing', 'Reports']);
   });
 
   it('gives OWNER every staff menu item', async () => {
     renderApp({ route: '/', user: 'OWNER' });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(16);
+    expect(within(nav).getAllByRole('link')).toHaveLength(13);
   });
 
   it('shows Forbidden when a member opens a staff page', async () => {
