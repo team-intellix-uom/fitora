@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 
-import { HealthStatus, PageHeader } from '@/components/common';
+import { HealthStatus, Logo, PageHeader } from '@/components/common';
 import {
   Badge,
   Button,
@@ -29,7 +29,17 @@ import { colors } from '@/styles/tokens';
 
 import { ROUTES } from '../router/routes';
 
-const BUTTON_VARIANTS = ['primary', 'secondary', 'tertiary', 'destructive'] as const;
+/** Every colour token, flattened to Tailwind names (`carbon-500`, `brand-primary`, `success-subtle`, …). */
+const COLOR_TOKENS: [string, string][] = Object.entries(colors).flatMap(([group, value]) =>
+  typeof value === 'string'
+    ? [[group, value] as [string, string]]
+    : Object.entries(value).map(
+        ([shade, hex]) =>
+          [shade === 'DEFAULT' ? group : `${group}-${shade}`, hex] as [string, string],
+      ),
+);
+
+const BUTTON_VARIANTS =['primary', 'secondary', 'tertiary', 'destructive'] as const;
 const BUTTON_SIZES = ['sm', 'md', 'lg'] as const;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -126,22 +136,34 @@ export default function DevComponentsPage() {
         }
       />
 
-      <Section title="Design tokens (placeholder values)">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          <Swatch name="brand-primary" value={colors.brand.primary} />
-          <Swatch name="brand-subtle" value={colors.brand.subtle} />
-          <Swatch name="page" value={colors.page} />
-          <Swatch name="surface" value={colors.surface} />
-          <Swatch name="border" value={colors.border} />
-          <Swatch name="carbon-900" value={colors.carbon[900]} />
-          <Swatch name="muted" value={colors.muted} />
-          <Swatch name="success" value={colors.success.DEFAULT} />
-          <Swatch name="warning" value={colors.warning.DEFAULT} />
-          <Swatch name="danger" value={colors.danger.DEFAULT} />
-          <Swatch name="info" value={colors.info.DEFAULT} />
+      <Section title="Brand">
+        <div className="flex flex-wrap items-center gap-8">
+          <Logo className="h-10" />
+          <Logo variant="mark" className="h-10" />
+          <span className="rounded-lg bg-carbon-900 p-3 text-white">
+            <Logo className="h-8 text-white" />
+          </span>
         </div>
-        <p className="mt-4 font-display text-xl font-semibold">Poppins display heading</p>
-        <p className="text-sm">Inter body text — the quick brown fox jumps over the lazy dog.</p>
+      </Section>
+
+      <Section title="Design tokens (Figma — see docs/design/README.md)">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {COLOR_TOKENS.map(([name, value]) => (
+            <Swatch key={name} name={name} value={value} />
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Typography (Inter · Fitora/* text styles)">
+        <div className="space-y-2">
+          <p className="text-display font-bold">Display 48 / Bold</p>
+          <p className="text-heading font-bold">Heading 28 / Bold</p>
+          <p className="text-section font-semibold">Section 20 / Semi Bold</p>
+          <p className="text-body font-semibold">Label 14 / Semi Bold</p>
+          <p className="text-body">Body 14 / Regular — manage members, bookings and payments.</p>
+          <p className="text-caption text-muted">Caption 12 / Regular — secondary text.</p>
+          <p className="font-logo text-section font-extrabold">Poppins ExtraBold — logo only</p>
+        </div>
       </Section>
 
       <Section title="Button">
