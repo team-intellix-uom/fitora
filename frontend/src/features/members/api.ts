@@ -1,13 +1,36 @@
 /**
- * Members API: plain request functions + TanStack Query hooks.
- * Pattern (see docs/decisions/002-frontend-architecture.md and @/lib/api/health.ts):
- *
- *   export async function getThing(id: UUID) {
- *     const { data } = await apiClient.get<Thing>(`/things/${id}`);
- *     return data;
- *   }
- *   export function useThingQuery(id: UUID) {
- *     return useQuery({ queryKey: qk.members.detail(id), queryFn: () => getThing(id) });
- *   }
+ * Members API (docs/api/members.md): plain request functions + TanStack Query hooks.
  */
-export {};
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+
+import { apiClient } from '@/lib/api/client';
+import type { PageResponse } from '@/lib/api/types';
+import { qk } from '@/lib/query/queryKeys';
+
+import type { MemberSearchParams, MemberSummary } from './types';
+
+// ---------------------------------------------------------------------------
+// Requests
+// ---------------------------------------------------------------------------
+
+export async function searchMembers(params: MemberSearchParams) {
+  const { data } = await apiClient.get<PageResponse<MemberSummary>>('/members', {
+    params,
+    // CONTRACT: repeatable params are sent as status=A&status=B (no brackets).
+    paramsSerializer: { indexes: null },
+  });
+  return data;
+}
+
+// ---------------------------------------------------------------------------
+// Hooks
+// ---------------------------------------------------------------------------
+
+export function useMembersQuery(params: MemberSearchParams) {
+  return useQuery({
+    queryKey: qk.members.list({ ...params }),
+    queryFn: () => searchMembers(params),
+    // Keep the old page on screen while the next search/page loads.
+    placeholderData: keepPreviousData,
+  });
+}
