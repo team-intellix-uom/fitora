@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: fitora
+  # Local default = the docker-compose database; override with env vars elsewhere.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/fitora}
+    username: ${DB_USERNAME:fitora}
+    password: ${DB_PASSWORD:fitora}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:8080}
+
+# Only the health endpoint, at /api/v1/health (the frontend's backend check).
+management:
+  endpoints:
+    web:
+      base-path: /api/v1
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+fitora:
+  # Business dates (LocalDate) use this zone unless a gym/branch sets its own.
+  default-timezone: Asia/Colombo
