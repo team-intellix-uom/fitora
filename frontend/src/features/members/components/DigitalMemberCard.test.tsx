@@ -56,15 +56,15 @@ describe('DigitalMemberCard', () => {
     await user.click(screen.getByRole('button', { name: 'Download PNG' }));
 
     await waitFor(() => expect(download).toHaveBeenCalledWith(png, 'MEM-000042-card.png'));
-    expect(draw).toHaveBeenCalledWith(
-      expect.objectContaining({
-        gymName: 'Atlas',
-        fullName: 'Sanduni Perera',
-        memberNumber: 'MEM-000042',
-        initials: 'SP',
-        qrSvg: expect.any(SVGSVGElement),
-      }),
-    );
+    const input = draw.mock.calls[0]?.[0];
+    expect(input).toMatchObject({
+      gymName: 'Atlas',
+      fullName: 'Sanduni Perera',
+      memberNumber: 'MEM-000042',
+      initials: 'SP',
+    });
+    // The card's rendered QR code is what gets drawn into the PNG.
+    expect(input?.qrSvg).toBeInstanceOf(SVGSVGElement);
   });
 
   it('prints the drawn card', async () => {
