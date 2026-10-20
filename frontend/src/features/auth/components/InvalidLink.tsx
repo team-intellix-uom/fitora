@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 
 import { AuthHeading } from './AuthHeading';
+import { AuthLink } from './AuthLink';
 import { FormAlert } from './FormAlert';
 
 interface InvalidLinkProps {
@@ -17,12 +17,9 @@ export function InvalidLink({ title, detail, actionHref, actionLabel }: InvalidL
     <div className="flex flex-col gap-6">
       <AuthHeading title={title} />
       <FormAlert>{detail}</FormAlert>
-      <Link
-        to={actionHref}
-        className="text-center text-sm font-medium text-brand-primary hover:underline"
-      >
+      <AuthLink to={actionHref} className="self-center">
         {actionLabel}
-      </Link>
+      </AuthLink>
     </div>
   );
 }

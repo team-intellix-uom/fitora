@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES, isSafeReturnTo } from '@/app/router/routes';
@@ -10,7 +10,9 @@ import { applyFieldErrors } from '@/lib/api/errors';
 import { ROLES, ROLE_HOME, ROLE_LABEL, useAuth, type AuthUser, type Role } from '@/lib/auth';
 
 import { AuthHeading } from '../components/AuthHeading';
+import { AuthLink } from '../components/AuthLink';
 import { FormAlert } from '../components/FormAlert';
+import { PasswordInput } from '../components/PasswordInput';
 import { loginErrorMessage, type ErrorMessage } from '../loginErrors';
 import { PLATFORM_PARAM, readRememberedSlug, rememberSlug } from '../tenantSlug';
 
@@ -63,6 +65,7 @@ export default function LoginPage() {
   const { isAuthenticated, user, isMockAuth } = useAuth();
   const { platform } = usePlatformToggle();
   const destination = useDestination();
+  const headingId = useId();
 
   // Must match useAfterLogin: right after sign-in both run, and a different
   // target here would race the (lazy, still loading) returnTo navigation.
@@ -71,17 +74,19 @@ export default function LoginPage() {
   return (
     <div className="flex flex-col gap-6">
       <AuthHeading
+        id={headingId}
         title={platform ? 'Platform admin sign in' : 'Sign in to Fitora'}
         description={
           platform ? 'Fitora operators only.' : 'Welcome back — manage your gym in one place.'
         }
       />
-      {isMockAuth ? <MockRolePicker /> : <LoginForm key={String(platform)} />}
+      <LoginForm key={String(platform)} labelledBy={headingId} />
+      {isMockAuth && <DevSignIn />}
     </div>
   );
 }
 
-function LoginForm() {
+function LoginForm({ labelledBy }: { labelledBy: string }) {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
   const { platform, toggleHref } = usePlatformToggle();
@@ -117,7 +122,12 @@ function LoginForm() {
     : ROUTES.auth.forgotPassword;
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} noValidate className="flex flex-col gap-4">
+    <form
+      onSubmit={(e) => void onSubmit(e)}
+      noValidate
+      aria-labelledby={labelledBy}
+      className="flex flex-col gap-4"
+    >
       {formError && <FormAlert title={formError.title}>{formError.detail}</FormAlert>}
       {!platform && (
         <FormField
@@ -133,27 +143,25 @@ function LoginForm() {
         <Input type="email" autoComplete="email" {...register('email')} />
       </FormField>
       <FormField label="Password" error={errors.password?.message} required>
-        <Input type="password" autoComplete="current-password" {...register('password')} />
+        <PasswordInput autoComplete="current-password" {...register('password')} />
       </FormField>
       <div className="flex justify-end">
-        <Link to={forgotHref} className="text-sm font-medium text-brand-primary hover:underline">
-          Forgot password?
-        </Link>
+        <AuthLink to={forgotHref}>Forgot password?</AuthLink>
       </div>
       <Button type="submit" fullWidth loading={isSubmitting}>
         Sign in
       </Button>
-      <p className="text-center text-sm">
-        <Link to={toggleHref} className="font-medium text-brand-primary hover:underline">
+      <p className="text-center">
+        <AuthLink to={toggleHref}>
           {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
-        </Link>
+        </AuthLink>
       </p>
     </form>
   );
 }
 
-/** DEV ONLY (VITE_MOCK_AUTH=true): pick a role to preview each layout. */
-function MockRolePicker() {
+/** DEV ONLY (VITE_MOCK_AUTH=true): sign in as any role to preview each layout. */
+function DevSignIn() {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
 
@@ -163,14 +171,20 @@ function MockRolePicker() {
 
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-3 w-full rounded-lg bg-warning-subtle px-3 py-2 text-center text-xs font-medium text-warning">
-        Mock auth (dev only) — choose a role to sign in as
-      </legend>
-      {ROLES.map((role) => (
-        <Button key={role} variant="secondary" fullWidth onClick={() => void pick(role)}>
-          {ROLE_LABEL[role]}
-        </Button>
-      ))}
+      <legend className="sr-only">Dev sign-in</legend>
+      <div className="flex items-center gap-3" aria-hidden>
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs font-medium uppercase tracking-wide text-muted">Dev sign-in</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      <p className="text-center text-xs text-warning">Mock auth, dev only: pick a role.</p>
+      <div className="grid grid-cols-2 gap-2">
+        {ROLES.map((role) => (
+          <Button key={role} variant="secondary" size="sm" onClick={() => void pick(role)}>
+            {ROLE_LABEL[role]}
+          </Button>
+        ))}
+      </div>
     </fieldset>
   );
 }

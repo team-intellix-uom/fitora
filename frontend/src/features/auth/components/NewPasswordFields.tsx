@@ -2,9 +2,10 @@ import { useId } from 'react';
 import type { FieldError, UseFormRegisterReturn } from 'react-hook-form';
 import { z } from 'zod';
 
-import { FormField, Input } from '@/components/ui';
+import { FormField } from '@/components/ui';
 import { passwordSchema } from '@/lib/auth';
 
+import { PasswordInput } from './PasswordInput';
 import { PasswordPolicyChecklist } from './PasswordPolicyChecklist';
 
 /** Zod shape for "new password + confirm"; combine with `passwordsMatch`. */
@@ -46,12 +47,16 @@ export function NewPasswordFields({
     <>
       <div className="flex flex-col gap-2">
         <FormField label="New password" error={errors.newPassword?.message} required>
-          <Input type="password" autoComplete="new-password" {...newPassword} />
+          <PasswordInput autoComplete="new-password" toggleLabel="new password" {...newPassword} />
         </FormField>
         <PasswordPolicyChecklist id={checklistId} password={value} email={email} />
       </div>
       <FormField label="Confirm new password" error={errors.confirmPassword?.message} required>
-        <Input type="password" autoComplete="new-password" {...confirmPassword} />
+        <PasswordInput
+          autoComplete="new-password"
+          toggleLabel="password confirmation"
+          {...confirmPassword}
+        />
       </FormField>
     </>
   );
