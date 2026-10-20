@@ -1,6 +1,6 @@
 import type { BadgeVariant } from '@/components/ui';
 
-import type { Gender, MemberStatus, MemberSummary, Severity } from './types';
+import type { Gender, IdType, MemberStatus, MemberSummary, Severity } from './types';
 
 export const MEMBER_STATUS_BADGE: Record<MemberStatus, { label: string; variant: BadgeVariant }> = {
   ACTIVE: { label: 'Active', variant: 'active' },
@@ -13,6 +13,12 @@ export const GENDER_LABEL: Record<Gender, string> = {
   FEMALE: 'Female',
   OTHER: 'Other',
   PREFER_NOT_TO_SAY: 'Prefer not to say',
+};
+
+export const ID_TYPE_LABEL: Record<IdType, string> = {
+  NIC: 'NIC',
+  PASSPORT: 'Passport',
+  DRIVING_LICENCE: 'Driving licence',
 };
 
 export const SEVERITY_LABEL: Record<Severity, string> = {

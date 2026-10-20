@@ -23,6 +23,7 @@ export const ROUTES = {
     finance: '/app/finance',
     trainer: '/app/trainer',
     members: '/app/members',
+    memberNew: '/app/members/new',
     leads: '/app/leads',
     memberships: '/app/memberships',
     trainers: '/app/trainers',

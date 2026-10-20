@@ -1,13 +1,16 @@
-import { HeartPulse, UsersRound } from 'lucide-react';
+import { HeartPulse, UserPlus, UsersRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 
+import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
-import { Badge, Button, EmptyState, Input } from '@/components/ui';
+import { Badge, Button, EmptyState, Input, buttonVariants } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { cn } from '@/lib/utils/cn';
 
+import { canManageMembers } from '../access';
 import { useMembersQuery } from '../api';
 import { DataTable, type Column } from '../components/DataTable';
 import { MemberAvatar } from '../components/MemberAvatar';
@@ -46,6 +49,7 @@ export default function MembersPage() {
     useFilterParams(FILTER_KEYS);
   const isOwner = user?.role === 'OWNER';
   const isTrainer = user?.role === 'TRAINER';
+  const canManage = canManageMembers(user?.role);
 
   // Search box: type freely, push to the URL once typing pauses.
   const [search, setSearch] = useState(filters.search ?? '');
@@ -144,6 +148,14 @@ export default function MembersPage() {
           isTrainer
             ? `Members assigned to you at ${branchLabel}.`
             : `Find members by name, number, phone, email or ID at ${branchLabel}.`
+        }
+        actions={
+          canManage && (
+            <Link to={ROUTES.app.memberNew} className={buttonVariants()}>
+              <UserPlus aria-hidden="true" className="h-4 w-4" />
+              Register member
+            </Link>
+          )
         }
       />
 

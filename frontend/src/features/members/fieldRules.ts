@@ -11,6 +11,8 @@ export const HEALTH_NOTES_MAX = 1000;
 export const MIN_AGE = 10;
 export const MAX_AGE = 120;
 export const MAX_EMERGENCY_CONTACTS = 5;
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 const E164 = /^\+[1-9]\d{7,14}$/;
 const LK_LOCAL_MOBILE = /^0(7\d{8})$/;

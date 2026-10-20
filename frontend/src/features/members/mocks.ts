@@ -43,6 +43,8 @@ import {
   MAX_EMERGENCY_CONTACTS,
   MIN_AGE,
   NAME_MAX,
+  PHOTO_MAX_BYTES,
+  PHOTO_TYPES,
   ageOn,
   isE164,
   isValidIdNumber,
@@ -89,8 +91,6 @@ interface Caller {
   branchIds: UUID[];
 }
 
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 const DOCUMENT_LIMIT = 20;
@@ -688,7 +688,6 @@ function createMembersMocks() {
       ? problemWith(409, 'ID_NUMBER_ALREADY_EXISTS', 'Another member has this ID number', {
           existingMemberId: clash.id,
           existingMemberNumber: clash.memberNumber,
-          fieldErrors: [fe('idNumber', 'ID_NUMBER_ALREADY_EXISTS', 'Already registered')],
         })
       : null;
   }
@@ -702,9 +701,7 @@ function createMembersMocks() {
   }
 
   const emailTakenProblem = () =>
-    problemWith(409, 'EMAIL_ALREADY_EXISTS', 'A user with this email already exists', {
-      fieldErrors: [fe('email', 'EMAIL_ALREADY_EXISTS', 'Already in use')],
-    });
+    problemWith(409, 'EMAIL_ALREADY_EXISTS', 'A user with this email already exists', {});
 
   function nextMemberNumber(): string {
     const highest = mine().reduce(

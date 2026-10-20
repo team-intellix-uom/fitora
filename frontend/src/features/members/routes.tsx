@@ -1,11 +1,9 @@
 import { Users } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
-import type { Role } from '@/lib/auth';
 import type { FeatureModule } from '@/lib/router';
 
-// TODO(contracts): confirm the role matrix with the backend authorisation rules.
-const MEMBERS_ROLES = ['OWNER', 'RECEPTIONIST', 'TRAINER'] as const satisfies readonly Role[];
+import { MEMBERS_ROLES, MEMBER_MANAGER_ROLES } from './access';
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -13,6 +11,11 @@ export const routes: FeatureModule['routes'] = {
       path: ROUTES.app.members,
       page: () => import('./pages/MembersPage'),
       roles: MEMBERS_ROLES,
+    },
+    {
+      path: ROUTES.app.memberNew,
+      page: () => import('./pages/RegisterMemberPage'),
+      roles: MEMBER_MANAGER_ROLES,
     },
   ],
 };
