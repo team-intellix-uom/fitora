@@ -87,3 +87,5 @@ own module until the owner delivers it.
 | 2026-10-20 | Member 5 | CRM (Member 1) | "Follow-ups due today" data for the reception widget. Placeholder widget for now. | Open |
 | 2026-10-20 | Member 5 | Frontend architecture (Member 4) | Shared `Select` and `useFilterParams` (today private copies in auth and attendance). | Open |
 | 2026-10-20 | Member 5 | Member Records (Member 2) | Member 5 -> Member 2: `profileTabs.test.ts` expects an empty registry, but the test setup imports every feature's `index.ts`, so any tab registered the documented way breaks it. Please make the test check only its own tabs (or reset the registry in `beforeEach`). Member 5 will then add the Attendance tab. | Open |
+| 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
+| 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
