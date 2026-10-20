@@ -5,7 +5,7 @@ import type { Branch } from '@/lib/branch';
 
 import { GENDER_LABEL } from '../../display';
 import { todayInColombo } from '../../fieldRules';
-import type { RegistrationInput } from '../../registration';
+import type { MemberDetailsFields } from '../../registration';
 import { GENDERS } from '../../types';
 import { Select } from '../Select';
 
@@ -13,7 +13,7 @@ export function PersonalStep({ branches }: { branches: Branch[] }) {
   const {
     register,
     formState: { errors },
-  } = useFormContext<RegistrationInput>();
+  } = useFormContext<MemberDetailsFields>();
   const today = todayInColombo();
 
   return (

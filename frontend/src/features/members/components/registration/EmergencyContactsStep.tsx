@@ -4,14 +4,15 @@ import { useFieldArray, useFormContext } from 'react-hook-form';
 import { Button, FormField, Input } from '@/components/ui';
 
 import { MAX_EMERGENCY_CONTACTS } from '../../fieldRules';
-import { emptyEmergencyContact, type RegistrationInput } from '../../registration';
+import type { EmergencyContactsInput } from '../../memberEdit';
+import { emptyEmergencyContact } from '../../registration';
 
 export function EmergencyContactsStep() {
   const {
     register,
     control,
     formState: { errors },
-  } = useFormContext<RegistrationInput>();
+  } = useFormContext<EmergencyContactsInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'emergencyContacts' });
   const listError = errors.emergencyContacts?.message ?? errors.emergencyContacts?.root?.message;
 

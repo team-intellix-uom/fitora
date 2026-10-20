@@ -21,19 +21,20 @@ export const NOTE_MAX = 2000;
 export const PIN_LIMIT = 5;
 
 const E164 = /^\+[1-9]\d{7,14}$/;
-const LK_LOCAL_MOBILE = /^0(7\d{8})$/;
+/** Local Sri Lankan numbers: mobiles (07…) and landlines (011…, 081…). */
+const LK_LOCAL = /^0([1-9]\d{8})$/;
 
 export function isE164(value: string): boolean {
   return E164.test(value);
 }
 
 /**
- * Accepts local Sri Lankan numbers ("077 123 4567") and E.164; returns E.164,
- * or null when it is neither.
+ * Accepts local Sri Lankan numbers ("077 123 4567", "011 250 0000") and E.164;
+ * returns E.164, or null when it is neither.
  */
 export function toE164(input: string): string | null {
   const compact = input.replace(/[\s()-]/g, '');
-  const local = LK_LOCAL_MOBILE.exec(compact);
+  const local = LK_LOCAL.exec(compact);
   if (local) return `+94${local[1]}`;
   return isE164(compact) ? compact : null;
 }

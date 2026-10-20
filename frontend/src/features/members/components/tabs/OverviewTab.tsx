@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import { Badge, Card, CardBody, CardHeader, Skeleton } from '@/components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, Skeleton } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/utils/date';
 
+import { canManageMembers } from '../../access';
 import { useMemberQuery } from '../../api';
 import {
   GENDER_LABEL,
@@ -14,17 +16,33 @@ import {
 } from '../../display';
 import { formatPhone } from '../../fieldRules';
 import type { MemberProfileTabProps } from '../../profileTabs';
+import { EditDetailsDrawer } from '../edit/EditDetailsDrawer';
+import { EditEmergencyContactsDrawer, EditHealthWarningsDrawer } from '../edit/EditListsDrawers';
+
+type Editing = 'details' | 'contacts' | 'warnings' | null;
 
 export default function OverviewTab({ memberId }: MemberProfileTabProps) {
   const { data: member } = useMemberQuery(memberId);
+  const { user } = useAuth();
+  const [editing, setEditing] = useState<Editing>(null);
   if (!member) return <Skeleton className="h-64 w-full" />;
+
+  // Archived members are read-only (the server answers MEMBER_ARCHIVED).
+  const canEdit = canManageMembers(user?.role) && member.status !== 'ARCHIVED';
+  const editButton = (what: Exclude<Editing, null>, label: string) =>
+    canEdit ? (
+      <Button variant="tertiary" size="sm" aria-label={label} onClick={() => setEditing(what)}>
+        Edit
+      </Button>
+    ) : undefined;
+  const close = () => setEditing(null);
 
   const history = member.healthWarnings.filter((w) => !w.active);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader title="Personal" />
+        <CardHeader title="Personal" actions={editButton('details', 'Edit personal details')} />
         <CardBody>
           <Facts>
             <Fact term="Full name">
@@ -43,7 +61,7 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
       </Card>
 
       <Card>
-        <CardHeader title="Contact" />
+        <CardHeader title="Contact" actions={editButton('details', 'Edit contact details')} />
         <CardBody>
           <Facts>
             <Fact term="Mobile phone">
@@ -67,7 +85,10 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
       </Card>
 
       <Card>
-        <CardHeader title="Emergency contacts" />
+        <CardHeader
+          title="Emergency contacts"
+          actions={editButton('contacts', 'Edit emergency contacts')}
+        />
         <CardBody>
           <ul className="flex flex-col gap-3">
             {member.emergencyContacts.map((c) => (
@@ -88,7 +109,11 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
       </Card>
 
       <Card>
-        <CardHeader title="Health warnings" description="Active warnings are also shown above." />
+        <CardHeader
+          title="Health warnings"
+          description="Active warnings are also shown above."
+          actions={editButton('warnings', 'Edit health warnings')}
+        />
         <CardBody>
           {member.healthWarnings.length === 0 ? (
             <p className="text-sm text-muted">No health warnings recorded.</p>
@@ -118,6 +143,10 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
           )}
         </CardBody>
       </Card>
+
+      <EditDetailsDrawer member={member} open={editing === 'details'} onClose={close} />
+      <EditEmergencyContactsDrawer member={member} open={editing === 'contacts'} onClose={close} />
+      <EditHealthWarningsDrawer member={member} open={editing === 'warnings'} onClose={close} />
     </div>
   );
 }

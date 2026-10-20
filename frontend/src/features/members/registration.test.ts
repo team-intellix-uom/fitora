@@ -120,14 +120,18 @@ describe('registration schema', () => {
       /at least one/,
     );
     const errors = errorsOf(
-      validInput({ healthWarnings: [{ condition: '', severity: 'HIGH', notes: '' }] }),
+      validInput({
+        healthWarnings: [{ condition: '', severity: 'HIGH', notes: '', active: true }],
+      }),
     );
     expect(errors['healthWarnings.0.condition']).toMatch(/required/);
   });
 
-  it('sends health warnings as active', () => {
+  it('always registers health warnings as active', () => {
     const result = registrationSchema.parse(
-      validInput({ healthWarnings: [{ condition: 'Asthma', severity: 'MEDIUM', notes: '' }] }),
+      validInput({
+        healthWarnings: [{ condition: 'Asthma', severity: 'MEDIUM', notes: '', active: false }],
+      }),
     );
     expect(toRegisterRequest(result).healthWarnings).toEqual([
       { condition: 'Asthma', severity: 'MEDIUM', notes: null, active: true },

@@ -30,6 +30,7 @@ import {
   type RegistrationValues,
 } from '../registration';
 import type { Member } from '../types';
+import { useAllowedBranches } from '../useAllowedBranches';
 
 interface Registered {
   member: Member;
@@ -42,14 +43,8 @@ function firstStepWithError(errors: FieldErrors<RegistrationInput>): number {
 }
 
 export default function RegisterMemberPage() {
-  const { user } = useAuth();
-  const { branches, selectedBranchId } = useBranch();
-  // Staff may register members only in branches they can act in ([] = all, the owner).
-  const allowedBranches = user?.branchIds.length
-    ? branches.filter((b) => user.branchIds.includes(b.id))
-    : branches;
-  const defaultBranchId =
-    allowedBranches.find((b) => b.id === selectedBranchId)?.id ?? allowedBranches[0]?.id ?? '';
+  // Staff may register members only in branches they can act in.
+  const { branches: allowedBranches, defaultBranchId } = useAllowedBranches();
 
   const form = useForm<RegistrationInput, unknown, RegistrationValues>({
     // @hookform/resolvers 3.x types the resolver by the schema's input only; the

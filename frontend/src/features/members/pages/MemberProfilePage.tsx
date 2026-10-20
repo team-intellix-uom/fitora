@@ -1,5 +1,5 @@
-import { ArrowLeft, Archive, UserX } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowLeft, Archive, Camera, UserX } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { ROUTES } from '@/app/router/routes';
@@ -9,8 +9,11 @@ import { toApiError } from '@/lib/api/errors';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/utils/date';
 
+import { canManageMembers } from '../access';
 import { useMemberQuery } from '../api';
+import { ChangePhotoDrawer } from '../components/edit/ChangePhotoDrawer';
 import { MemberAvatar } from '../components/MemberAvatar';
+import { ProfileActions } from '../components/ProfileActions';
 import { ProfileTabs } from '../components/ProfileTabs';
 import { WarningBanner } from '../components/WarningBanner';
 import { MEMBER_STATUS_BADGE, PORTAL_ACCESS_LABEL, memberFullName } from '../display';
@@ -95,6 +98,7 @@ export default function MemberProfilePage() {
   }
 
   const m = member.data;
+  const canManage = canManageMembers(user?.role);
 
   return (
     <>
@@ -103,9 +107,10 @@ export default function MemberProfilePage() {
         title={memberFullName(m)}
         eyebrow={m.memberNumber}
         description={m.preferredName ? `Prefers to be called ${m.preferredName}` : undefined}
+        actions={canManage ? <ProfileActions member={m} /> : undefined}
       />
 
-      <ProfileHeader member={m} />
+      <ProfileHeader member={m} canEditPhoto={canManage && m.status !== 'ARCHIVED'} />
 
       {m.status === 'ARCHIVED' && (
         <div
@@ -128,11 +133,32 @@ export default function MemberProfilePage() {
   );
 }
 
-function ProfileHeader({ member }: { member: Member }) {
+function ProfileHeader({ member, canEditPhoto }: { member: Member; canEditPhoto: boolean }) {
   const status = MEMBER_STATUS_BADGE[member.status];
+  const [photoOpen, setPhotoOpen] = useState(false);
   return (
     <Card className="mb-4 flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
-      <MemberAvatar member={member} className="h-20 w-20 text-xl" />
+      <div className="relative shrink-0 self-start">
+        <MemberAvatar member={member} className="h-20 w-20 text-xl" />
+        {canEditPhoto && (
+          <>
+            <button
+              type="button"
+              aria-label={member.photoUrl ? 'Change photo' : 'Add photo'}
+              title={member.photoUrl ? 'Change photo' : 'Add photo'}
+              onClick={() => setPhotoOpen(true)}
+              className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-carbon-700 shadow-card hover:bg-carbon-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            >
+              <Camera aria-hidden="true" className="h-4 w-4" />
+            </button>
+            <ChangePhotoDrawer
+              member={member}
+              open={photoOpen}
+              onClose={() => setPhotoOpen(false)}
+            />
+          </>
+        )}
+      </div>
       <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-3 xl:grid-cols-6">
         <HeaderFact term="Status">
           <Badge variant={status.variant}>{status.label}</Badge>

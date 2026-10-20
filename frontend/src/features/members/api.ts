@@ -15,12 +15,17 @@ import { qk } from '@/lib/query/queryKeys';
 
 import type {
   DocumentCategory,
+  EmergencyContact,
+  EmergencyContactInput,
+  HealthWarning,
+  HealthWarningInput,
   Member,
   MemberDocument,
   MemberNote,
   MemberSearchParams,
   MemberSummary,
   RegisterMemberRequest,
+  UpdateMemberRequest,
 } from './types';
 
 /**
@@ -62,6 +67,43 @@ export async function uploadMemberPhoto(id: UUID, file: File) {
 
 export async function getMember(id: UUID) {
   const { data } = await apiClient.get<Member>(`/members/${id}`);
+  return data;
+}
+
+export async function updateMember(id: UUID, body: UpdateMemberRequest) {
+  const { data } = await apiClient.put<Member>(`/members/${id}`, body);
+  return data;
+}
+
+export async function replaceEmergencyContacts(id: UUID, body: EmergencyContactInput[]) {
+  const { data } = await apiClient.put<EmergencyContact[]>(
+    `/members/${id}/emergency-contacts`,
+    body,
+  );
+  return data;
+}
+
+export async function replaceHealthWarnings(id: UUID, body: HealthWarningInput[]) {
+  const { data } = await apiClient.put<HealthWarning[]>(`/members/${id}/health-warnings`, body);
+  return data;
+}
+
+export async function deleteMemberPhoto(id: UUID) {
+  await apiClient.delete(`/members/${id}/photo`);
+}
+
+export async function archiveMember(id: UUID, reason: string | null = null) {
+  const { data } = await apiClient.post<Member>(`/members/${id}/archive`, { reason });
+  return data;
+}
+
+export async function restoreMember(id: UUID) {
+  const { data } = await apiClient.post<Member>(`/members/${id}/restore`);
+  return data;
+}
+
+export async function regenerateQrToken(id: UUID) {
+  const { data } = await apiClient.post<{ qrToken: string }>(`/members/${id}/qr-token`);
   return data;
 }
 
@@ -215,5 +257,74 @@ export function useDeleteMemberDocumentMutation(id: UUID) {
   return useMutation({
     mutationFn: (docId: UUID) => deleteMemberDocument(id, docId),
     onSuccess: invalidate,
+  });
+}
+
+/** After a write that returns the member: show it at once and refresh the lists. */
+function useMemberSaved() {
+  const qc = useQueryClient();
+  return (member: Member) => {
+    qc.setQueryData(memberKeys.detail(member.id), member);
+    return qc.invalidateQueries({ queryKey: qk.members.lists() });
+  };
+}
+
+/** After a write to part of a member: refetch the member and the lists. */
+function useMemberChanged(id: UUID) {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: memberKeys.detail(id), exact: true }),
+      qc.invalidateQueries({ queryKey: qk.members.lists() }),
+    ]);
+}
+
+export function useUpdateMemberMutation(id: UUID) {
+  const saved = useMemberSaved();
+  return useMutation({
+    mutationFn: (body: UpdateMemberRequest) => updateMember(id, body),
+    // The drawer maps errors to fields itself.
+    meta: { silent: true },
+    onSuccess: saved,
+  });
+}
+
+export function useReplaceEmergencyContactsMutation(id: UUID) {
+  const changed = useMemberChanged(id);
+  return useMutation({
+    mutationFn: (body: EmergencyContactInput[]) => replaceEmergencyContacts(id, body),
+    onSuccess: changed,
+  });
+}
+
+export function useReplaceHealthWarningsMutation(id: UUID) {
+  const changed = useMemberChanged(id);
+  return useMutation({
+    mutationFn: (body: HealthWarningInput[]) => replaceHealthWarnings(id, body),
+    onSuccess: changed,
+  });
+}
+
+export function useDeleteMemberPhotoMutation(id: UUID) {
+  const changed = useMemberChanged(id);
+  return useMutation({ mutationFn: () => deleteMemberPhoto(id), onSuccess: changed });
+}
+
+export function useArchiveMemberMutation(id: UUID) {
+  const saved = useMemberSaved();
+  return useMutation({ mutationFn: () => archiveMember(id), onSuccess: saved });
+}
+
+export function useRestoreMemberMutation(id: UUID) {
+  const saved = useMemberSaved();
+  return useMutation({ mutationFn: () => restoreMember(id), onSuccess: saved });
+}
+
+export function useRegenerateQrMutation(id: UUID) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => regenerateQrToken(id),
+    onSuccess: ({ qrToken }) =>
+      qc.setQueryData<Member>(memberKeys.detail(id), (m) => (m ? { ...m, qrToken } : m)),
   });
 }

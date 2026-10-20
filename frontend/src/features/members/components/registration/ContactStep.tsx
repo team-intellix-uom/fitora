@@ -3,19 +3,23 @@ import { useFormContext, useWatch } from 'react-hook-form';
 
 import { FormField, Input } from '@/components/ui';
 
-import type { RegistrationInput } from '../../registration';
+import type { MemberDetailsFields, RegistrationInput } from '../../registration';
 
-export function ContactStep() {
+/** Phone, email and address; shared by the wizard and the "Edit details" drawer. */
+export function ContactFields({
+  emailRequired,
+  emailHint,
+}: {
+  emailRequired: boolean;
+  emailHint: string;
+}) {
   const {
     register,
-    control,
     formState: { errors },
-  } = useFormContext<RegistrationInput>();
-  const portal = useWatch({ control, name: 'createPortalAccess' });
-  const portalId = useId();
+  } = useFormContext<MemberDetailsFields>();
 
   return (
-    <div className="flex flex-col gap-6">
+    <>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField
           label="Mobile phone"
@@ -27,9 +31,9 @@ export function ContactStep() {
         </FormField>
         <FormField
           label="Email"
-          hint={portal ? 'The portal invitation is sent here.' : 'Optional.'}
+          hint={emailHint}
           error={errors.email?.message}
-          required={portal}
+          required={emailRequired}
         >
           <Input type="email" autoComplete="off" {...register('email')} />
         </FormField>
@@ -59,6 +63,21 @@ export function ContactStep() {
           <Input autoComplete="off" inputMode="numeric" {...register('address.postalCode')} />
         </FormField>
       </fieldset>
+    </>
+  );
+}
+
+export function ContactStep() {
+  const { register, control } = useFormContext<RegistrationInput>();
+  const portal = useWatch({ control, name: 'createPortalAccess' });
+  const portalId = useId();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <ContactFields
+        emailRequired={portal}
+        emailHint={portal ? 'The portal invitation is sent here.' : 'Optional.'}
+      />
 
       <div className="flex items-start gap-3 rounded-lg border border-border bg-carbon-50 p-4">
         <input
