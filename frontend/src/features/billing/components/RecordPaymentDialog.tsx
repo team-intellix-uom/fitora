@@ -20,8 +20,10 @@ import { formatLKR } from '@/lib/utils/format';
 
 import { useMemberOpenInvoicesQuery, useRecordPaymentMutation } from '../api';
 import { allocatePayment, totalBalance } from '../lib/allocation';
+import { BILLING_PATHS } from '../paths';
 import { PAYMENT_METHODS, type InvoiceSummary, type Payment } from '../types';
 
+import { NativeSelect } from './NativeSelect';
 import {
   createRecordPaymentSchema,
   PAYMENT_METHOD_LABEL,
@@ -39,16 +41,13 @@ export interface RecordPaymentDialogProps {
   onSuccess: (payment: Payment) => void;
 }
 
-const SELECT_CLASS =
-  'h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-carbon-900 focus-visible:border-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30';
-
 const IDEMPOTENCY_CONFLICT_MESSAGE =
   "This payment may already have been recorded with different details. Close the dialog and check the member's payments.";
 
 /** Where the toast's "Download receipt" link points. */
 export function receiptDownloadHref(paymentId: UUID): string {
   // TODO(billing): payment detail page (and ?download=receipt) is built in step (e).
-  return `/app/billing/payments/${paymentId}?download=receipt`;
+  return `${BILLING_PATHS.payment(paymentId)}?download=receipt`;
 }
 
 /**
@@ -258,13 +257,13 @@ function RecordPaymentForm({ memberId, invoices, idempotencyKey, onClose, onSucc
           />
         </FormField>
         <FormField label="Method" error={errors.method?.message} required>
-          <select className={SELECT_CLASS} {...register('method')}>
+          <NativeSelect {...register('method')}>
             {PAYMENT_METHODS.map((m) => (
               <option key={m} value={m}>
                 {PAYMENT_METHOD_LABEL[m]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </FormField>
         <FormField
           label={referenceField.label}

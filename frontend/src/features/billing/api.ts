@@ -3,25 +3,88 @@
  * Pattern: see docs/decisions/002-frontend-architecture.md and @/lib/api/health.ts.
  * CONTRACT: docs/api/billing.md.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '@/lib/api/client';
 import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
 
-import type { InvoiceSummary, Payment, RecordPaymentRequest } from './types';
+import { saveBlob } from './lib/download';
+import type {
+  CreateServiceInvoiceRequest,
+  Invoice,
+  InvoiceListParams,
+  InvoiceSummary,
+  MemberRef,
+  Payment,
+  RecordPaymentRequest,
+} from './types';
 
 /** Open invoices of one member are never paged in the UI; 100 is far above real counts. */
 const OPEN_INVOICES_PAGE_SIZE = 100;
+const MEMBER_SEARCH_SIZE = 10;
 
 export const billingKeys = {
   memberOpenInvoices: (memberId: UUID) =>
     [...qk.billing.all, 'member-invoices', memberId, 'open'] as const,
+  memberSearch: (search: string) => [...qk.billing.all, 'member-search', search] as const,
 };
 
 // ---------------------------------------------------------------------------
 // Invoices
 // ---------------------------------------------------------------------------
+
+export async function getInvoices(
+  params: InvoiceListParams,
+): Promise<PageResponse<InvoiceSummary>> {
+  const { data } = await apiClient.get<PageResponse<InvoiceSummary>>('/invoices', { params });
+  return data;
+}
+
+/** Silent: the list page renders its own error state. Keeps the old page while paging. */
+export function useInvoicesQuery(params: InvoiceListParams) {
+  return useQuery({
+    queryKey: qk.billing.list({ ...params }),
+    queryFn: () => getInvoices(params),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function getInvoice(id: UUID): Promise<Invoice> {
+  const { data } = await apiClient.get<Invoice>(`/invoices/${id}`);
+  return data;
+}
+
+/** Silent: the detail page renders its own error and not-found states. */
+export function useInvoiceQuery(id: UUID) {
+  return useQuery({
+    queryKey: qk.billing.detail(id),
+    queryFn: () => getInvoice(id),
+    meta: { silent: true },
+  });
+}
+
+/** Fetch the PDF through the API client (bearer token, tenant check) and save it. */
+export async function downloadInvoicePdf(invoice: Pick<Invoice, 'number' | 'pdfUrl'>) {
+  const { data } = await apiClient.get<Blob>(invoice.pdfUrl, { responseType: 'blob' });
+  saveBlob(data, `${invoice.number}.pdf`);
+}
+
+export async function createServiceInvoice(body: CreateServiceInvoiceRequest): Promise<Invoice> {
+  const { data } = await apiClient.post<Invoice>('/invoices', body);
+  return data;
+}
+
+/** Silent: the form maps field errors and shows the rest itself. */
+export function useCreateServiceInvoiceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createServiceInvoice,
+    meta: { silent: true },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.billing.all }),
+  });
+}
 
 /** ISSUED and PARTIALLY_PAID invoices of a member, oldest due date first. */
 export async function getMemberOpenInvoices(memberId: UUID): Promise<InvoiceSummary[]> {
@@ -72,5 +135,30 @@ export function useRecordPaymentMutation() {
     }) => recordPayment(body, idempotencyKey),
     meta: { silent: true },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.billing.all }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Members (Module 4)
+// ---------------------------------------------------------------------------
+
+/**
+ * CONTRACT(Module 4): GET /members?search&size, requested in docs/contracts.md and
+ * stubbed in billing/mocks.ts until the members module serves it.
+ */
+export async function searchMembers(search: string): Promise<MemberRef[]> {
+  const { data } = await apiClient.get<PageResponse<MemberRef>>('/members', {
+    params: { search, size: MEMBER_SEARCH_SIZE },
+  });
+  return data.content;
+}
+
+export function useMemberSearchQuery(search: string) {
+  const term = search.trim();
+  return useQuery({
+    queryKey: billingKeys.memberSearch(term),
+    queryFn: () => searchMembers(term),
+    enabled: term.length > 0,
+    meta: { silent: true },
   });
 }
