@@ -33,7 +33,7 @@ export function BrandPanel() {
           not your <span className="text-brand-primary">spreadsheets.</span>
         </p>
         <p className="mt-4 max-w-md text-base text-carbon-300 xl:text-lg">
-          Fitora makes gym management simple — so you can focus on what really matters.
+          Fitora makes gym management simple, so you can focus on what really matters.
         </p>
         <ul className="mt-8 grid max-w-xl grid-cols-3 divide-x divide-carbon-700">
           {FEATURES.map(({ icon: Icon, title, text }) => (
