@@ -1,17 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { ArrowRight, Landmark, Lock, Mail } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES, isSafeReturnTo } from '@/app/router/routes';
-import { Button, FormField, Input } from '@/components/ui';
+import { Button, FormField } from '@/components/ui';
 import { applyFieldErrors } from '@/lib/api/errors';
 import { ROLES, ROLE_HOME, ROLE_LABEL, useAuth, type AuthUser, type Role } from '@/lib/auth';
 
 import { AuthHeading } from '../components/AuthHeading';
 import { AuthLink } from '../components/AuthLink';
 import { FormAlert } from '../components/FormAlert';
+import { IconInput } from '../components/IconInput';
 import { PasswordInput } from '../components/PasswordInput';
 import { loginErrorMessage, type ErrorMessage } from '../loginErrors';
 import { PLATFORM_PARAM, readRememberedSlug, rememberSlug } from '../tenantSlug';
@@ -61,9 +63,20 @@ function usePlatformToggle() {
   return { platform, toggleHref: `${ROUTES.auth.login}${query ? `?${query}` : ''}` };
 }
 
+/** Thin rule with an optional centred label; decorative. */
+function Divider({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-3" aria-hidden>
+      <span className="h-px flex-1 bg-carbon-700" />
+      <span className="text-xs font-medium uppercase tracking-wide text-carbon-400">{label}</span>
+      <span className="h-px flex-1 bg-carbon-700" />
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const { isAuthenticated, user, isMockAuth } = useAuth();
-  const { platform } = usePlatformToggle();
+  const { platform, toggleHref } = usePlatformToggle();
   const destination = useDestination();
   const headingId = useId();
 
@@ -76,11 +89,18 @@ export default function LoginPage() {
       <AuthHeading
         id={headingId}
         title={platform ? 'Platform admin sign in' : 'Sign in to Fitora'}
+        srOnlyTitle={!platform}
         description={
           platform ? 'Fitora operators only.' : 'Welcome back — manage your gym in one place.'
         }
       />
       <LoginForm key={String(platform)} labelledBy={headingId} />
+      <Divider label="Or" />
+      <p className="-mt-2 text-center">
+        <AuthLink to={toggleHref}>
+          {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
+        </AuthLink>
+      </p>
       {isMockAuth && <DevSignIn />}
     </div>
   );
@@ -89,7 +109,7 @@ export default function LoginPage() {
 function LoginForm({ labelledBy }: { labelledBy: string }) {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
-  const { platform, toggleHref } = usePlatformToggle();
+  const { platform } = usePlatformToggle();
   const [formError, setFormError] = useState<ErrorMessage | null>(null);
   const schema = platform ? platformLoginSchema : gymLoginSchema;
   const defaultValues = useMemo(
@@ -136,26 +156,44 @@ function LoginForm({ labelledBy }: { labelledBy: string }) {
           error={errors.tenantSlug?.message}
           required
         >
-          <Input autoComplete="organization" spellCheck={false} {...register('tenantSlug')} />
+          <IconInput
+            icon={Landmark}
+            placeholder="Enter your gym ID"
+            autoComplete="organization"
+            spellCheck={false}
+            {...register('tenantSlug')}
+          />
         </FormField>
       )}
       <FormField label="Email" error={errors.email?.message} required>
-        <Input type="email" autoComplete="email" {...register('email')} />
+        <IconInput
+          icon={Mail}
+          type="email"
+          placeholder="you@domain.com"
+          autoComplete="email"
+          {...register('email')}
+        />
       </FormField>
       <FormField label="Password" error={errors.password?.message} required>
-        <PasswordInput autoComplete="current-password" {...register('password')} />
+        <PasswordInput
+          icon={Lock}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+          {...register('password')}
+        />
       </FormField>
-      <div className="flex justify-end">
+      <div className="-mt-1 flex justify-end">
         <AuthLink to={forgotHref}>Forgot password?</AuthLink>
       </div>
-      <Button type="submit" fullWidth loading={isSubmitting}>
+      <Button
+        type="submit"
+        size="lg"
+        fullWidth
+        loading={isSubmitting}
+        rightIcon={<ArrowRight className="h-4 w-4" aria-hidden />}
+      >
         Sign in
       </Button>
-      <p className="text-center">
-        <AuthLink to={toggleHref}>
-          {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
-        </AuthLink>
-      </p>
     </form>
   );
 }
@@ -172,15 +210,17 @@ function DevSignIn() {
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="sr-only">Dev sign-in</legend>
-      <div className="flex items-center gap-3" aria-hidden>
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-xs font-medium uppercase tracking-wide text-muted">Dev sign-in</span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      <p className="text-center text-xs text-warning">Mock auth, dev only: pick a role.</p>
+      <Divider label="Dev sign-in" />
+      <p className="text-center text-xs text-warning-subtle">Mock auth, dev only: pick a role.</p>
       <div className="grid grid-cols-2 gap-2">
         {ROLES.map((role) => (
-          <Button key={role} variant="secondary" size="sm" onClick={() => void pick(role)}>
+          <Button
+            key={role}
+            variant="secondary"
+            size="sm"
+            onClick={() => void pick(role)}
+            className="border-carbon-700 bg-transparent text-carbon-100 hover:bg-carbon-800"
+          >
             {ROLE_LABEL[role]}
           </Button>
         ))}

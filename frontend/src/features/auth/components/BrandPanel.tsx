@@ -1,32 +1,50 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CalendarCheck, ShieldCheck, UsersRound } from 'lucide-react';
 
-import { Logo } from '@/components/common';
+import { Wordmark } from './Wordmark';
 
-const BENEFITS = [
-  'Members, memberships and billing in one place',
-  'Fast front-desk check-ins for every branch',
-  'The right access for owners, staff, trainers and members',
+const FEATURES = [
+  {
+    icon: UsersRound,
+    title: 'Members',
+    text: 'Manage members, subscriptions and billing in one place.',
+  },
+  {
+    icon: CalendarCheck,
+    title: 'Fast check-ins',
+    text: 'Quick and easy front-desk check-ins for every branch.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Access control',
+    text: 'Give the right access to owners, staff, trainers and members.',
+  },
 ] as const;
 
 /** Left column of the auth layout on large screens. */
 export function BrandPanel() {
   return (
-    <aside className="hidden flex-col justify-between bg-brand-subtle p-10 lg:flex xl:p-16">
-      <Logo className="h-10" />
-      <div className="max-w-md">
-        <p className="font-display text-3xl font-semibold leading-tight text-carbon-900 xl:text-4xl">
-          Run your gym, not your spreadsheets.
+    <aside className="hidden flex-col justify-between gap-12 p-10 lg:flex xl:p-16">
+      <Wordmark />
+      <div className="max-w-2xl">
+        <p className="font-display text-5xl font-bold leading-tight text-white xl:text-6xl">
+          Run your gym,
+          <br />
+          not your <span className="text-brand-primary">spreadsheets.</span>
         </p>
-        <ul className="mt-8 flex flex-col gap-4">
-          {BENEFITS.map((benefit) => (
-            <li key={benefit} className="flex items-start gap-3 text-carbon-800">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-primary" aria-hidden />
-              <span>{benefit}</span>
+        <p className="mt-6 max-w-md text-lg text-carbon-300">
+          Fitora makes gym management simple — so you can focus on what really matters.
+        </p>
+        <ul className="mt-12 grid grid-cols-3 divide-x divide-carbon-700">
+          {FEATURES.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="px-6 first:pl-0">
+              <Icon className="h-8 w-8 text-brand-primary" aria-hidden />
+              <p className="mt-4 font-display font-semibold text-white">{title}</p>
+              <p className="mt-2 text-sm text-carbon-400">{text}</p>
             </li>
           ))}
         </ul>
       </div>
-      <p className="text-xs text-muted">© {new Date().getFullYear()} Fitora</p>
+      <p className="text-xs text-carbon-500">© {new Date().getFullYear()} Fitora</p>
     </aside>
   );
 }

@@ -1,12 +1,16 @@
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import { forwardRef, useId, useState } from 'react';
 
 import { Input, type InputProps } from '@/components/ui';
 import { cn } from '@/lib/utils/cn';
 
+import { LeadingIcon } from './IconInput';
+
 export interface PasswordInputProps extends Omit<InputProps, 'type'> {
   /** What the toggle reveals, for its accessible name: "Show <toggleLabel>". */
   toggleLabel?: string;
+  /** Optional decorative icon at the left edge. */
+  icon?: LucideIcon;
 }
 
 /**
@@ -14,18 +18,19 @@ export interface PasswordInputProps extends Omit<InputProps, 'type'> {
  * inside FormField: id, aria-* and `invalid` pass through to the input.
  */
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  function PasswordInput({ toggleLabel = 'password', className, id, ...rest }, ref) {
+  function PasswordInput({ toggleLabel = 'password', icon, className, id, ...rest }, ref) {
     const fallbackId = useId();
     const inputId = id ?? fallbackId;
     const [visible, setVisible] = useState(false);
 
     return (
       <div className="relative">
+        {icon && <LeadingIcon icon={icon} />}
         <Input
           ref={ref}
           id={inputId}
           type={visible ? 'text' : 'password'}
-          className={cn('pr-10', className)}
+          className={cn('pr-10', icon && 'h-11 pl-10', className)}
           {...rest}
         />
         {/* type="button" so Enter in the field still submits the form. */}
