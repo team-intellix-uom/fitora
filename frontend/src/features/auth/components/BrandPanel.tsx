@@ -23,9 +23,9 @@ const FEATURES = [
 /** Left column of the auth layout on large screens. */
 export function BrandPanel() {
   return (
-    <aside className="hidden flex-col justify-between gap-8 px-10 py-7 lg:flex xl:px-16">
+    <aside className="hidden flex-col gap-8 px-10 py-7 lg:flex xl:px-16">
       <Wordmark />
-      <div className="max-w-2xl">
+      <div className="my-auto max-w-2xl">
         {/* Scales with both width and height so the page fits short laptop screens. */}
         <p className="font-display text-[clamp(2rem,min(3.4vw,6.5dvh),3.5rem)] font-bold leading-[1.1] text-white">
           Run your gym,
@@ -45,7 +45,6 @@ export function BrandPanel() {
           ))}
         </ul>
       </div>
-      <p className="text-xs text-carbon-400">© {new Date().getFullYear()} Fitora</p>
     </aside>
   );
 }

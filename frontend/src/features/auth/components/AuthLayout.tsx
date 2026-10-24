@@ -1,5 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { Suspense, type CSSProperties } from 'react';
+import { Outlet, useMatch } from 'react-router-dom';
 
+import { ROUTES } from '@/app/router/routes';
+import { RouteLoader } from '@/components/common';
 import { cn } from '@/lib/utils/cn';
 
 import heroUrl from '../assets/login-hero.webp';
@@ -38,7 +41,13 @@ function HeroPhoto() {
   );
 }
 
-/** Page decoration: gradient (or the hero photo), orange glows and curved lines. */
+/**
+ * Page decoration: gradient (or the hero photo), orange glows and curved lines.
+ * The main SVG stretches with the viewport, so the curves keep clear of the
+ * bottom-centre footer at every width. On large screens the top-right curve is a
+ * fixed-size SVG pinned to the corner instead, so it always passes between the
+ * tagline and the card, whatever the viewport height.
+ */
 function Backdrop({ photo }: { photo: boolean }) {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
@@ -60,49 +69,79 @@ function Backdrop({ photo }: { photo: boolean }) {
           opacity="0.8"
         />
         <path
-          d="M700 930 C 900 760, 1150 700, 1620 640"
+          d="M1050 930 C 1220 780, 1400 700, 1620 640"
           stroke="currentColor"
           strokeWidth="3"
           opacity="0.55"
         />
-        <path d="M1380 -20 C 1480 60, 1560 120, 1620 140" stroke="currentColor" strokeWidth="2" />
+        <path
+          className="lg:hidden"
+          d="M1380 -20 C 1480 60, 1560 120, 1620 140"
+          stroke="currentColor"
+          strokeWidth="2"
+        />
+      </svg>
+      {/* Drawn in px: the tagline's text sits at y 38-58, the card starts at y 96+. */}
+      <svg
+        className="absolute right-0 top-0 hidden h-[130px] w-[760px] text-brand-primary lg:block"
+        viewBox="0 0 760 130"
+        fill="none"
+      >
+        <path
+          d="M40 -10 C 160 64, 300 76, 460 78 S 680 84, 770 90"
+          stroke="currentColor"
+          strokeWidth="2"
+        />
       </svg>
     </div>
   );
 }
 
 /**
- * Layout of the public auth screens: brand panel + form card (card only on mobile).
- * `photo` puts the hero photo behind it on large screens (login only).
- *
- * The router renders auth pages inside the app's narrow AuthLayout card (owned by
- * src/app), so this layout covers the viewport with a fixed layer instead of
- * replacing it. It deliberately renders no <main> or skip link: it sits inside the
- * app layout's <main id="main-content">, which already provides both.
+ * Layout route of the public auth screens: brand panel + form card (card only on
+ * mobile), with the skip link, <main> and footer. On large screens the login page
+ * gets the hero photo behind it.
  */
-export function AuthLayout({ children, photo = false }: { children: ReactNode; photo?: boolean }) {
+export function AuthLayout() {
+  const photo = useMatch(ROUTES.auth.login) !== null;
+
   return (
-    <div className="fixed inset-0 z-10 h-[100dvh] overflow-y-auto bg-carbon-950 text-carbon-100">
+    <div className="relative flex min-h-[100dvh] flex-col bg-carbon-950 text-carbon-100">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <Backdrop photo={photo} />
-      {/* Only on tall screens: on short ones the card reaches the top edge. */}
-      <p className="absolute right-10 top-7 hidden text-sm text-carbon-400 xl:right-16 lg:[@media(min-height:760px)]:block">
+      {/* Level with the BrandPanel's Wordmark (same top offset, h-10 line box). */}
+      <p className="absolute right-10 top-7 hidden text-sm leading-10 text-carbon-400 lg:block xl:right-16">
         Stronger <span className="mx-2 text-brand-primary">•</span> Healthier{' '}
         <span className="mx-2 text-brand-primary">•</span> Together
       </p>
-      {/* Sized to fit one screen down to ~1366x650; smaller viewports scroll. */}
-      <div className="relative grid min-h-[100dvh] lg:grid-cols-[1.2fr_1fr]">
+      {/*
+        Sized to fit one screen down to ~1366x650; smaller viewports scroll. On lg the
+        card column's top padding keeps the card below the tagline and its curve.
+      */}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="relative grid flex-1 focus:outline-none lg:grid-cols-[1.2fr_1fr]"
+      >
         <BrandPanel />
-        <div className="flex items-center justify-center px-4 py-6 sm:px-6 lg:py-4 lg:pr-10 xl:pr-16">
+        <div className="flex items-center justify-center px-4 pb-2 pt-6 sm:px-6 lg:pb-0 lg:pr-10 lg:pt-24 xl:pr-16">
           <div
             className={cn(
-              'w-full max-w-md rounded-2xl border border-carbon-700/60 bg-carbon-900/80 px-5 py-5 shadow-2xl backdrop-blur sm:px-7',
+              'w-full max-w-md rounded-2xl border border-carbon-700/60 bg-carbon-900/80 px-5 py-5 shadow-2xl backdrop-blur sm:px-7 lg:py-4',
               DARK_FORM,
             )}
           >
-            {children}
+            <Suspense fallback={<RouteLoader />}>
+              <Outlet />
+            </Suspense>
           </div>
         </div>
-      </div>
+      </main>
+      <footer className="relative py-3 text-center text-xs text-carbon-400 lg:py-2">
+        © {new Date().getFullYear()} Fitora
+      </footer>
     </div>
   );
 }

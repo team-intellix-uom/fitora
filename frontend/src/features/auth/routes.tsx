@@ -2,28 +2,7 @@ import { CircleUser, ScrollText, UsersRound } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
 import { STAFF_ROLES, type Role } from '@/lib/auth';
-import type { FeatureModule, PageLoader } from '@/lib/router';
-
-import { AuthLayout } from './components/AuthLayout';
-
-/**
- * Wraps an auth page in this feature's AuthLayout. Feature routes are leaves (the
- * router owns the layout routes), so the layout is applied per page instead.
- */
-function inAuthLayout(load: PageLoader, layout: { photo?: boolean } = {}): PageLoader {
-  return async () => {
-    const { default: Page } = await load();
-    return {
-      default: function AuthPage() {
-        return (
-          <AuthLayout photo={layout.photo}>
-            <Page />
-          </AuthLayout>
-        );
-      },
-    };
-  };
-}
+import type { FeatureModule } from '@/lib/router';
 
 const accountPage = () => import('./pages/AccountPage');
 
@@ -34,23 +13,23 @@ export const routes: FeatureModule['routes'] = {
   auth: [
     {
       path: ROUTES.auth.login,
-      page: inAuthLayout(() => import('./pages/LoginPage'), { photo: true }),
+      page: () => import('./pages/LoginPage'),
     },
     {
       path: ROUTES.auth.forgotPassword,
-      page: inAuthLayout(() => import('./pages/ForgotPasswordPage')),
+      page: () => import('./pages/ForgotPasswordPage'),
     },
     {
       path: ROUTES.auth.resetPassword,
-      page: inAuthLayout(() => import('./pages/ResetPasswordPage')),
+      page: () => import('./pages/ResetPasswordPage'),
     },
     {
       path: ROUTES.auth.acceptInvitation,
-      page: inAuthLayout(() => import('./pages/AcceptInvitationPage')),
+      page: () => import('./pages/AcceptInvitationPage'),
     },
     {
       path: ROUTES.auth.verifyEmail,
-      page: inAuthLayout(() => import('./pages/VerifyEmailPage')),
+      page: () => import('./pages/VerifyEmailPage'),
     },
   ],
   staff: [

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowRight, Landmark, Lock, Mail } from 'lucide-react';
+import { ArrowRight, ChevronDown, Landmark, Lock, Mail } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { ROUTES, isSafeReturnTo } from '@/app/router/routes';
 import { Button, FormField } from '@/components/ui';
 import { applyFieldErrors } from '@/lib/api/errors';
 import { ROLES, ROLE_HOME, ROLE_LABEL, useAuth, type AuthUser, type Role } from '@/lib/auth';
+import { cn } from '@/lib/utils/cn';
 
 import { AuthHeading } from '../components/AuthHeading';
 import { AuthLink } from '../components/AuthLink';
@@ -198,33 +199,55 @@ function LoginForm({ labelledBy }: { labelledBy: string }) {
   );
 }
 
-/** DEV ONLY (VITE_MOCK_AUTH=true): sign in as any role to preview each layout. */
+/**
+ * DEV ONLY (VITE_MOCK_AUTH=true): sign in as any role to preview each layout.
+ * Collapsed by default so the login card still fits one desktop screen.
+ */
 function DevSignIn() {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
 
   async function pick(role: Role) {
     afterLogin(await login({ mockRole: role }));
   }
 
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="sr-only">Dev sign-in</legend>
-      <Divider label="Dev sign-in" />
-      <p className="text-center text-xs text-warning-subtle">Mock auth, dev only: pick a role.</p>
-      <div className="grid grid-cols-3 gap-2">
-        {ROLES.map((role) => (
-          <Button
-            key={role}
-            variant="secondary"
-            size="sm"
-            onClick={() => void pick(role)}
-            className="border-carbon-700 bg-transparent text-carbon-100 hover:bg-carbon-800"
-          >
-            {ROLE_LABEL[role]}
-          </Button>
-        ))}
-      </div>
-    </fieldset>
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'mx-auto flex items-center gap-1 rounded text-xs font-medium text-carbon-400 hover:text-white',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2 focus-visible:ring-offset-carbon-900',
+        )}
+      >
+        Dev sign-in
+        <ChevronDown
+          className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
+          aria-hidden
+        />
+      </button>
+      <fieldset id={panelId} hidden={!open} className="flex-col gap-2 [&:not([hidden])]:flex">
+        <legend className="sr-only">Dev sign-in</legend>
+        <p className="text-center text-xs text-warning-subtle">Mock auth, dev only: pick a role.</p>
+        <div className="grid grid-cols-3 gap-2">
+          {ROLES.map((role) => (
+            <Button
+              key={role}
+              variant="secondary"
+              size="sm"
+              onClick={() => void pick(role)}
+              className="border-carbon-700 bg-transparent text-carbon-100 hover:bg-carbon-800"
+            >
+              {ROLE_LABEL[role]}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+    </div>
   );
 }
