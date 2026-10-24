@@ -10,13 +10,13 @@ import { AuthLayout } from './components/AuthLayout';
  * Wraps an auth page in this feature's AuthLayout. Feature routes are leaves (the
  * router owns the layout routes), so the layout is applied per page instead.
  */
-function inAuthLayout(load: PageLoader): PageLoader {
+function inAuthLayout(load: PageLoader, layout: { photo?: boolean } = {}): PageLoader {
   return async () => {
     const { default: Page } = await load();
     return {
       default: function AuthPage() {
         return (
-          <AuthLayout>
+          <AuthLayout photo={layout.photo}>
             <Page />
           </AuthLayout>
         );
@@ -34,7 +34,7 @@ export const routes: FeatureModule['routes'] = {
   auth: [
     {
       path: ROUTES.auth.login,
-      page: inAuthLayout(() => import('./pages/LoginPage')),
+      page: inAuthLayout(() => import('./pages/LoginPage'), { photo: true }),
     },
     {
       path: ROUTES.auth.forgotPassword,

@@ -45,7 +45,7 @@ export function BrandPanel() {
           ))}
         </ul>
       </div>
-      <p className="text-xs text-carbon-500">© {new Date().getFullYear()} Fitora</p>
+      <p className="text-xs text-carbon-400">© {new Date().getFullYear()} Fitora</p>
     </aside>
   );
 }

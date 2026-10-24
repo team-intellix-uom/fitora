@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { cn } from '@/lib/utils/cn';
+
+import heroUrl from '../assets/login-hero.webp';
 
 import { BrandPanel } from './BrandPanel';
 
@@ -17,11 +19,31 @@ const DARK_FORM = cn(
   '[&_button]:ring-offset-carbon-900',
 );
 
-/** Page decoration: gradient, orange glows and a curved line. */
-function Backdrop() {
+/**
+ * Decorative hero photo, lg+ only. The URL sits in a CSS variable and is used as
+ * background-image only inside the lg media query, so smaller screens never
+ * download it. The overlay keeps text over it at 4.5:1 or better even over the
+ * photo's brightest (window) pixels: ~92% carbon-950 under the brand copy, and
+ * ~82% under the card, whose own carbon-900/80 fill sits on top of that.
+ */
+function HeroPhoto() {
+  return (
+    <>
+      <div
+        className="absolute inset-0 hidden bg-cover bg-center lg:block lg:bg-[image:var(--auth-hero)]"
+        style={{ '--auth-hero': `url(${heroUrl})` } as CSSProperties}
+      />
+      <div className="absolute inset-0 hidden bg-[linear-gradient(to_right,#111214ed_0%,#111214eb_40%,#1112148c_50%,#1112148c_54%,#111214d1_60%,#111214d9_100%)] lg:block" />
+    </>
+  );
+}
+
+/** Page decoration: gradient (or the hero photo), orange glows and curved lines. */
+function Backdrop({ photo }: { photo: boolean }) {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
       <div className="absolute inset-0 bg-gradient-to-br from-carbon-900 via-carbon-950 to-carbon-950" />
+      {photo && <HeroPhoto />}
       <div className="absolute -bottom-48 -right-32 h-[36rem] w-[36rem] rounded-full bg-brand-primary/25 blur-3xl" />
       <div className="absolute -right-24 -top-32 h-80 w-80 rounded-full bg-brand-primary/15 blur-3xl" />
       <svg
@@ -51,16 +73,17 @@ function Backdrop() {
 
 /**
  * Layout of the public auth screens: brand panel + form card (card only on mobile).
+ * `photo` puts the hero photo behind it on large screens (login only).
  *
  * The router renders auth pages inside the app's narrow AuthLayout card (owned by
  * src/app), so this layout covers the viewport with a fixed layer instead of
  * replacing it. It deliberately renders no <main> or skip link: it sits inside the
  * app layout's <main id="main-content">, which already provides both.
  */
-export function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout({ children, photo = false }: { children: ReactNode; photo?: boolean }) {
   return (
     <div className="fixed inset-0 z-10 h-[100dvh] overflow-y-auto bg-carbon-950 text-carbon-100">
-      <Backdrop />
+      <Backdrop photo={photo} />
       {/* Only on tall screens: on short ones the card reaches the top edge. */}
       <p className="absolute right-10 top-7 hidden text-sm text-carbon-400 xl:right-16 lg:[@media(min-height:760px)]:block">
         Stronger <span className="mx-2 text-brand-primary">•</span> Healthier{' '}
