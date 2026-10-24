@@ -59,18 +59,20 @@ function Backdrop() {
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-10 overflow-y-auto bg-carbon-950 text-carbon-100">
+    <div className="fixed inset-0 z-10 h-[100dvh] overflow-y-auto bg-carbon-950 text-carbon-100">
       <Backdrop />
-      <p className="absolute right-10 top-8 hidden text-sm text-carbon-400 lg:block xl:right-16">
+      {/* Only on tall screens: on short ones the card reaches the top edge. */}
+      <p className="absolute right-10 top-7 hidden text-sm text-carbon-400 xl:right-16 lg:[@media(min-height:760px)]:block">
         Stronger <span className="mx-2 text-brand-primary">•</span> Healthier{' '}
         <span className="mx-2 text-brand-primary">•</span> Together
       </p>
-      <div className="relative grid min-h-full lg:grid-cols-[1.2fr_1fr]">
+      {/* Sized to fit one screen down to ~1366x650; smaller viewports scroll. */}
+      <div className="relative grid min-h-[100dvh] lg:grid-cols-[1.2fr_1fr]">
         <BrandPanel />
-        <div className="flex items-center justify-center px-4 py-10 sm:px-6 lg:py-20 lg:pr-10 xl:pr-16">
+        <div className="flex items-center justify-center px-4 py-6 sm:px-6 lg:py-4 lg:pr-10 xl:pr-16">
           <div
             className={cn(
-              'w-full max-w-md rounded-2xl border border-carbon-700/60 bg-carbon-900/80 p-6 shadow-2xl backdrop-blur sm:p-8',
+              'w-full max-w-md rounded-2xl border border-carbon-700/60 bg-carbon-900/80 px-5 py-5 shadow-2xl backdrop-blur sm:px-7',
               DARK_FORM,
             )}
           >

@@ -20,7 +20,8 @@ export function AuthHeading({
 }) {
   return (
     <div className="flex flex-col items-center text-center">
-      <Wordmark className="mb-4" />
+      {/* Phones only: from lg the BrandPanel shows the logo. */}
+      <Wordmark className="mb-4 lg:hidden" />
       <h1
         id={id}
         className={cn('font-display text-2xl font-semibold text-white', srOnlyTitle && 'sr-only')}

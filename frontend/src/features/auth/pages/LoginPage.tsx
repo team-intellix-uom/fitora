@@ -85,7 +85,7 @@ export default function LoginPage() {
   if (isAuthenticated && user) return <Navigate to={destination(user)} replace />;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <AuthHeading
         id={headingId}
         title={platform ? 'Platform admin sign in' : 'Sign in to Fitora'}
@@ -96,7 +96,7 @@ export default function LoginPage() {
       />
       <LoginForm key={String(platform)} labelledBy={headingId} />
       <Divider label="Or" />
-      <p className="-mt-2 text-center">
+      <p className="-mt-1 text-center">
         <AuthLink to={toggleHref}>
           {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
         </AuthLink>
@@ -146,7 +146,7 @@ function LoginForm({ labelledBy }: { labelledBy: string }) {
       onSubmit={(e) => void onSubmit(e)}
       noValidate
       aria-labelledby={labelledBy}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3"
     >
       {formError && <FormAlert title={formError.title}>{formError.detail}</FormAlert>}
       {!platform && (
@@ -187,7 +187,7 @@ function LoginForm({ labelledBy }: { labelledBy: string }) {
       </div>
       <Button
         type="submit"
-        size="lg"
+        className="h-11"
         fullWidth
         loading={isSubmitting}
         rightIcon={<ArrowRight className="h-4 w-4" aria-hidden />}
@@ -208,11 +208,11 @@ function DevSignIn() {
   }
 
   return (
-    <fieldset className="flex flex-col gap-3">
+    <fieldset className="flex flex-col gap-2">
       <legend className="sr-only">Dev sign-in</legend>
       <Divider label="Dev sign-in" />
       <p className="text-center text-xs text-warning-subtle">Mock auth, dev only: pick a role.</p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {ROLES.map((role) => (
           <Button
             key={role}
