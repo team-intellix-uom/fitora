@@ -26,7 +26,7 @@ export const colors = {
   brand: {
     /** brand/primary — burnt orange */
     primary: '#C4511F', // [figma] brand/primary
-    'primary-hover': '#A9461B', // derived: brand/primary × 0.86 lightness
+    'primary-hover': '#A64018', // [figma png] button.png, primary hover
     /** brand/subtle — pale orange */
     subtle: '#FFF0E8', // [figma] brand/subtle
   },
@@ -34,16 +34,25 @@ export const colors = {
   page: '#F5F5F3', // [figma] background/page
   /** background/surface — white */
   surface: '#FFFFFF', // [figma] background/surface
-  border: '#E3E3E0', // [figma] border/default
+  border: '#E3E3E0', // [figma] border/default — cards, dividers, secondary buttons
+  /** Form-control outline (Input, Select, SearchField, unchecked Checkbox, Switch off). */
+  'border-strong': '#85878B', // [figma png] search-field.png / select.png field outline (darkest edge pixel)
   /** Secondary text — same value as carbon-500. */
   muted: '#686B70', // [figma] text/secondary
   success: {
     DEFAULT: '#216746', // [figma] status/success
     subtle: '#EAF5EE', // [figma] status/success-bg
   },
-  warning: { DEFAULT: '#B26B00', subtle: '#FFF3DC' }, // TODO(figma): not in 3:2 / 3:95
-  danger: { DEFAULT: '#C62828', subtle: '#FDE7E7', hover: '#A51F1F' }, // TODO(figma): not in 3:2 / 3:95
-  info: { DEFAULT: '#1D63C9', subtle: '#E3EDFB' }, // TODO(figma): not in 3:2 / 3:95
+  warning: {
+    DEFAULT: '#81520A', // [figma png] badges.png, Pending text (darkest glyph pixel)
+    subtle: '#FFF5D9', // [figma png] badges.png, Pending background
+  },
+  danger: {
+    DEFAULT: '#B42318', // [figma png] button.png, destructive fill (also Expired badge text)
+    subtle: '#FEECEB', // [figma png] badges.png, Expired background
+    hover: '#9B1E15', // derived: danger × 0.86 (button.png shows no distinct destructive hover)
+  },
+  info: { DEFAULT: '#1D63C9', subtle: '#E3EDFB' }, // TODO(figma): no Info badge/frame exported yet
 } as const;
 
 /** Inter for all UI text (Figma "Fitora/*" text styles); Poppins ExtraBold only for the logo wordmark. */

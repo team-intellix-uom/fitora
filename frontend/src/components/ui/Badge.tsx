@@ -1,13 +1,14 @@
 import { variants } from './variants';
 
+/** Figma badges.png: radius-8 tint with coloured text, caption size, no dot. */
 export const badgeVariants = variants({
-  base: 'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium',
+  base: 'inline-flex items-center justify-center rounded-lg px-2.5 py-0.5 text-caption font-medium',
   variants: {
     variant: {
       active: 'bg-success-subtle text-success',
       pending: 'bg-warning-subtle text-warning',
       expired: 'bg-danger-subtle text-danger',
-      neutral: 'bg-carbon-100 text-carbon-700',
+      neutral: 'bg-page text-muted',
     },
   },
   defaultVariants: { variant: 'neutral' },
@@ -27,7 +28,6 @@ export interface BadgeProps {
 export function Badge({ variant = 'neutral', children, className }: BadgeProps) {
   return (
     <span className={badgeVariants({ variant, className })} data-variant={variant}>
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
       {children}
     </span>
   );

@@ -13,13 +13,21 @@ import {
   CardBody,
   CardFooter,
   CardHeader,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   FormField,
   Input,
   Modal,
+  SearchField,
+  Select,
   Skeleton,
   Spinner,
+  Switch,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
   toast,
 } from '@/components/ui';
 import { ApiError, applyFieldErrors } from '@/lib/api/errors';
@@ -39,7 +47,7 @@ const COLOR_TOKENS: [string, string][] = Object.entries(colors).flatMap(([group,
       ),
 );
 
-const BUTTON_VARIANTS =['primary', 'secondary', 'tertiary', 'destructive'] as const;
+const BUTTON_VARIANTS = ['primary', 'secondary', 'tertiary', 'destructive'] as const;
 const BUTTON_SIZES = ['sm', 'md', 'lg'] as const;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -113,6 +121,109 @@ function DemoForm() {
         <Button type="submit">Submit (simulates server field error)</Button>
       </div>
     </form>
+  );
+}
+
+const PLAN_OPTIONS = (
+  <>
+    <option value="monthly">Premium monthly</option>
+    <option value="annual">Premium annual</option>
+    <option value="day">Day pass</option>
+  </>
+);
+
+/** Step 2a controls — Figma frames select.png, search-field.png, checkbox.png, switch.png, tabs.png. */
+function FormControlsDemo() {
+  const [query, setQuery] = useState('');
+  const [notifications, setNotifications] = useState(true);
+  const [sms, setSms] = useState(false);
+
+  return (
+    <>
+      <Section title="Select">
+        <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
+          <FormField label="Membership plan">
+            <Select defaultValue="monthly">{PLAN_OPTIONS}</Select>
+          </FormField>
+          <FormField label="With placeholder" hint="Disabled first option">
+            <Select placeholder="Choose a plan">{PLAN_OPTIONS}</Select>
+          </FormField>
+          <FormField label="Error" error="Choose a plan">
+            <Select placeholder="Choose a plan">{PLAN_OPTIONS}</Select>
+          </FormField>
+          <FormField label="Disabled">
+            <Select disabled defaultValue="annual">
+              {PLAN_OPTIONS}
+            </Select>
+          </FormField>
+        </div>
+      </Section>
+
+      <Section title="SearchField">
+        <div className="grid max-w-3xl gap-4">
+          <SearchField
+            aria-label="Search everything"
+            placeholder="Search members, classes, invoices..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onClear={() => setQuery('')}
+          />
+          <SearchField aria-label="Disabled search" placeholder="Disabled" disabled />
+        </div>
+      </Section>
+
+      <Section title="Checkbox">
+        <div className="flex flex-wrap gap-8">
+          <Checkbox label="Enable reminders" defaultChecked />
+          <Checkbox label="Unchecked" />
+          <Checkbox label="Indeterminate" indeterminate />
+          <Checkbox label="With description" description="Sent 24 hours before a class" />
+          <Checkbox label="Error" invalid />
+          <Checkbox label="Disabled" disabled />
+          <Checkbox label="Disabled checked" disabled defaultChecked />
+        </div>
+      </Section>
+
+      <Section title="Switch">
+        <div className="flex flex-wrap gap-8">
+          <Switch
+            label="Notifications enabled"
+            checked={notifications}
+            onCheckedChange={setNotifications}
+          />
+          <Switch
+            label="SMS reminders"
+            description="Off state"
+            checked={sms}
+            onCheckedChange={setSms}
+          />
+          <Switch label="Disabled on" checked disabled onCheckedChange={() => undefined} />
+          <Switch label="Disabled off" checked={false} disabled onCheckedChange={() => undefined} />
+        </div>
+      </Section>
+
+      <Section title="Tabs">
+        <Tabs defaultValue="overview">
+          <TabList aria-label="Demo sections">
+            <Tab value="overview">Overview</Tab>
+            <Tab value="history">History</Tab>
+            <Tab value="settings">Settings</Tab>
+            <Tab value="archived" disabled>
+              Archived
+            </Tab>
+          </TabList>
+          <TabPanel value="overview" className="mt-4 text-sm">
+            Overview panel — use ←/→, Home and End on the tabs.
+          </TabPanel>
+          <TabPanel value="history" className="mt-4 text-sm">
+            History panel
+          </TabPanel>
+          <TabPanel value="settings" className="mt-4 text-sm">
+            Settings panel
+          </TabPanel>
+        </Tabs>
+      </Section>
+    </>
   );
 }
 
@@ -206,6 +317,8 @@ export default function DevComponentsPage() {
           </FormField>
         </div>
       </Section>
+
+      <FormControlsDemo />
 
       <Section title="Card">
         <Card className="max-w-md">
