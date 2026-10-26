@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { PageHeader } from '@/components/common';
 import { Button, EmptyState, Skeleton } from '@/components/ui';
+import { NotificationBell } from '@/features/notifications';
 
 import { useMyVisitsQuery } from '../api';
 import { LoadError } from '../components/LoadError';
@@ -27,7 +28,11 @@ export default function PortalHistoryPage() {
 
   return (
     <>
-      <PageHeader title="History" description="Your visits to the gym." />
+      <PageHeader
+        title="History"
+        description="Your visits to the gym."
+        actions={<NotificationBell />}
+      />
       {visits.isPending ? (
         <HistorySkeleton />
       ) : visits.isError ? (

@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/common';
 import { Card, CardBody, Skeleton } from '@/components/ui';
+import { NotificationBell } from '@/features/notifications';
 
 import { useMyDashboardQuery } from '../api';
 import { BalanceBanner } from '../components/BalanceBanner';
@@ -28,7 +29,11 @@ export default function PortalHomePage() {
 
   return (
     <>
-      <PageHeader title="Home" description="Your membership at a glance." />
+      <PageHeader
+        title="Home"
+        description="Your membership at a glance."
+        actions={<NotificationBell />}
+      />
       <div className="flex flex-col gap-4">
         {dashboard.isPending ? (
           <HomeSkeleton />
