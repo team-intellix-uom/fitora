@@ -20,6 +20,7 @@
  * Decisions are fixture-driven (not clock-dependent) so tests are stable;
  * dates are relative to today in Asia/Colombo. History: ~45 days of visits at
  * Colombo and Nugegoda. Role checks are left to the route guards.
+ * GET /me/attendance returns the portal demo member's 5 own visits.
  */
 import { http, HttpResponse, type HttpHandler } from 'msw';
 
@@ -75,6 +76,14 @@ export interface MockAttendanceMember {
 
 interface StoredVisit extends Visit {
   tenantId: UUID;
+}
+
+/** GET /me/attendance row (docs/api/portal.md). */
+interface MyVisit {
+  id: UUID;
+  checkInAt: string;
+  checkOutAt: string | null;
+  branchName: string;
 }
 
 const BRANCH_CAPACITY: Record<UUID, number> = {
@@ -345,6 +354,39 @@ function createAttendanceMocks() {
 
   const toVisit = ({ tenantId: _tenantId, ...visit }: StoredVisit): Visit => visit;
 
+  /**
+   * The portal demo member's own 5 visits, newest first: one open today, the
+   * rest closed over the last 10 days. Built per request so dates stay relative.
+   */
+  function myVisits(): MyVisit[] {
+    const today = colomboToday();
+    const now = Date.now();
+    const past = [
+      { day: 2, startMin: 6 * 60 + 30, length: 75, branchId: ATLAS_COLOMBO_BRANCH_ID },
+      { day: 4, startMin: 18 * 60, length: 60, branchId: ATLAS_NUGEGODA_BRANCH_ID },
+      { day: 7, startMin: 7 * 60 + 15, length: 90, branchId: ATLAS_COLOMBO_BRANCH_ID },
+      { day: 9, startMin: 17 * 60 + 45, length: 45, branchId: ATLAS_COLOMBO_BRANCH_ID },
+    ];
+    const openStart = Math.max(startOfColomboDay(today).getTime() + 60_000, now - 40 * 60_000);
+    return [
+      {
+        id: '77777777-2222-0000-0000-000000000001',
+        checkInAt: new Date(openStart).toISOString(),
+        checkOutAt: null,
+        branchName: branchName(ATLAS_COLOMBO_BRANCH_ID),
+      },
+      ...past.map((v, i) => {
+        const inAt = startOfColomboDay(addDays(today, -v.day)).getTime() + v.startMin * 60_000;
+        return {
+          id: `77777777-2222-0000-0000-${String(i + 2).padStart(12, '0')}`,
+          checkInAt: new Date(inAt).toISOString(),
+          checkOutAt: new Date(inAt + v.length * 60_000).toISOString(),
+          branchName: branchName(v.branchId),
+        };
+      }),
+    ];
+  }
+
   const csvCell = (value: string) =>
     /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
   const csvTime = (instant: string | null) =>
@@ -537,6 +579,12 @@ function createAttendanceMocks() {
         .sort((a, b) => a.fullName.localeCompare(b.fullName))
         .slice(0, 10);
       return HttpResponse.json(rows);
+    }),
+
+    // Member self-service (docs/api/portal.md). Only the Atlas demo member has visits.
+    http.get(apiUrl('/me/attendance'), ({ request }) => {
+      const rows = currentTenantId() === ATLAS_TENANT_ID ? myVisits() : [];
+      return HttpResponse.json(paginate(rows, request));
     }),
   ];
 

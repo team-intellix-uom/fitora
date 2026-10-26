@@ -78,3 +78,4 @@ own module until the owner delivers it.
 | ---- | ------------ | ----------- | -------------- | ------ |
 | 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
 | 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
+| 2026-10-26 | Member 5 | Member 4 (frontend architecture / app layouts) | Place `<NotificationBell />` from `@/features/notifications` in the StaffLayout and MemberPortalLayout top bars (it is shown in the portal pages' own headers until then) | Open |
