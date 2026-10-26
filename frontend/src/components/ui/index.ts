@@ -1,3 +1,4 @@
+export { Avatar, initialsOf, type AvatarProps } from './Avatar';
 export { Badge, badgeVariants, type BadgeProps, type BadgeVariant } from './Badge';
 export { Button, buttonVariants, type ButtonProps } from './Button';
 export { Card, CardBody, CardFooter, CardHeader, type CardHeaderProps } from './Card';
@@ -6,11 +7,13 @@ export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { FormField, type FormFieldProps } from './FormField';
 export { Input, type InputProps } from './Input';
+export { KpiCard, type KpiCardProps, type KpiDelta } from './KpiCard';
 export { Label, type LabelProps } from './Label';
 export { Modal, type ModalProps } from './Modal';
 export { SearchField, type SearchFieldProps } from './SearchField';
+export { SessionCard, type SessionCardProps } from './SessionCard';
 export { Select, type SelectProps } from './Select';
-export { Skeleton } from './Skeleton';
+export { Skeleton, SkeletonCard, type SkeletonCardProps } from './Skeleton';
 export { Spinner, type SpinnerProps } from './Spinner';
 export { Switch, type SwitchProps } from './Switch';
 export {
@@ -32,3 +35,4 @@ export {
 } from '@/lib/toast/toastStore';
 export { useToast } from './toast/useToast';
 export { variants, type VariantProps } from './variants';
+export { WarningBanner, type WarningBannerProps } from './WarningBanner';

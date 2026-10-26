@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Inbox, Plus } from 'lucide-react';
+import { Inbox, Plus, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { HealthStatus, Logo, PageHeader } from '@/components/common';
 import {
+  Avatar,
   Badge,
   Button,
   Card,
@@ -18,16 +19,20 @@ import {
   EmptyState,
   FormField,
   Input,
+  KpiCard,
   Modal,
   SearchField,
   Select,
+  SessionCard,
   Skeleton,
+  SkeletonCard,
   Spinner,
   Switch,
   Tab,
   TabList,
   TabPanel,
   Tabs,
+  WarningBanner,
   toast,
 } from '@/components/ui';
 import { ApiError, applyFieldErrors } from '@/lib/api/errors';
@@ -121,6 +126,104 @@ function DemoForm() {
         <Button type="submit">Submit (simulates server field error)</Button>
       </div>
     </form>
+  );
+}
+
+/** Step 2b — Figma kpi-card, avatar, session-card, warning-banner, skeleton PNGs. */
+function DisplayDemo() {
+  const [bannerVisible, setBannerVisible] = useState(true);
+  // 03:30 UTC = 09:00 in Asia/Colombo
+  const today = new Date();
+  const at = (utcHour: number, utcMinute = 0) =>
+    new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), utcHour, utcMinute),
+    );
+
+  return (
+    <>
+      <Section title="Avatar">
+        <div className="flex flex-wrap items-center gap-4">
+          <Avatar name="Ana Carter" size="sm" />
+          <Avatar name="Ana Carter" />
+          <Avatar name="Ana Carter" size="lg" />
+          <Avatar name="Kasun Perera" src="/does-not-exist.jpg" />
+          <span className="flex items-center gap-2 text-body">
+            <Avatar name="Jordan Lee" decorative size="sm" /> Jordan Lee (decorative)
+          </span>
+        </div>
+      </Section>
+
+      <Section title="KpiCard">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <KpiCard label="Active members" value="1,248" description="Across all membership plans" />
+          <KpiCard
+            label="Revenue this month"
+            value="LKR 1.24M"
+            icon={Users}
+            delta={{ value: '12%', trend: 'up', label: 'vs last month' }}
+          />
+          <KpiCard
+            label="Check-ins today"
+            value="310"
+            delta={{ value: '4%', trend: 'down', label: 'vs yesterday' }}
+          />
+          <KpiCard label="Loading" value="—" description="Fetching…" loading />
+        </div>
+      </Section>
+
+      <Section title="SessionCard">
+        <div className="grid max-w-3xl gap-3">
+          <SessionCard
+            title="Strength & conditioning"
+            start={at(3, 30)}
+            trainer="Jordan Lee"
+            location="Studio A"
+            capacity={{ booked: 18, total: 24 }}
+          />
+          <SessionCard
+            title="Spin"
+            start={at(12, 30)}
+            end={at(13, 15)}
+            trainer="Ana Carter"
+            capacity={{ booked: 20, total: 20 }}
+            status={{ label: 'Full', variant: 'expired' }}
+            actions={
+              <Button size="sm" variant="secondary">
+                Join waitlist
+              </Button>
+            }
+          />
+        </div>
+      </Section>
+
+      <Section title="WarningBanner">
+        <div className="grid max-w-3xl gap-3">
+          <WarningBanner title="Review required">
+            Check the details before continuing.
+          </WarningBanner>
+          <WarningBanner variant="danger" title="Payment failed">
+            The card was declined. Try another payment method.
+          </WarningBanner>
+          <WarningBanner variant="success" title="Import complete" />
+          {bannerVisible && (
+            <WarningBanner
+              variant="info"
+              title="Dismissible (info colour is still TODO(figma))"
+              onDismiss={() => setBannerVisible(false)}
+              action={
+                <Button size="sm" variant="secondary">
+                  Learn more
+                </Button>
+              }
+            />
+          )}
+        </div>
+      </Section>
+
+      <Section title="SkeletonCard">
+        <SkeletonCard title="Loading records…" className="max-w-3xl" />
+      </Section>
+    </>
   );
 }
 
@@ -320,6 +423,8 @@ export default function DevComponentsPage() {
 
       <FormControlsDemo />
 
+      <DisplayDemo />
+
       <Section title="Card">
         <Card className="max-w-md">
           <CardHeader
@@ -353,14 +458,20 @@ export default function DevComponentsPage() {
       </Section>
 
       <Section title="EmptyState">
-        <EmptyState
-          icon={Inbox}
-          title="No members yet"
-          description="Members you add will show up here."
-          action={
-            <Button leftIcon={<Plus aria-hidden="true" className="h-4 w-4" />}>Add member</Button>
-          }
-        />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <EmptyState
+            title="Nothing here yet"
+            description="Your records will appear here once you add them."
+          />
+          <EmptyState
+            icon={Inbox}
+            title="No members yet"
+            description="Members you add will show up here."
+            action={
+              <Button leftIcon={<Plus aria-hidden="true" className="h-4 w-4" />}>Add member</Button>
+            }
+          />
+        </div>
       </Section>
 
       <Section title="Toast">

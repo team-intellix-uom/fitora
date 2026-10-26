@@ -1,22 +1,23 @@
-import { AlertTriangle, CheckCircle2, Info, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Info, X, XCircle, type LucideIcon } from 'lucide-react';
 
 import type { ToastVariant } from '@/lib/toast/toastStore';
 import { cn } from '@/lib/utils/cn';
 
 import { useToast } from './useToast';
 
+// Figma toast.png shows success: plain tick on success-subtle. Other icons are derived.
 const ICONS: Record<ToastVariant, LucideIcon> = {
-  success: CheckCircle2,
+  success: Check,
   error: XCircle,
   warning: AlertTriangle,
   info: Info,
 };
 
 const STYLES: Record<ToastVariant, string> = {
-  success: 'text-success',
-  error: 'text-danger',
-  warning: 'text-warning',
-  info: 'text-info',
+  success: 'bg-success-subtle text-success',
+  error: 'bg-danger-subtle text-danger',
+  warning: 'bg-warning-subtle text-warning',
+  info: 'bg-info-subtle text-info',
 };
 
 /** Mounted once in AppProviders. Errors are announced assertively, others politely. */
@@ -36,17 +37,21 @@ export function Toaster() {
             key={t.id}
             role={t.variant === 'error' ? 'alert' : 'status'}
             aria-live={t.variant === 'error' ? 'assertive' : 'polite'}
-            className="pointer-events-auto flex w-full max-w-sm animate-fade-in items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-card"
+            className={cn(
+              // derived: radius 8 + overlay shadow (Figma radius unset, no shadow drawn)
+              'pointer-events-auto flex w-full max-w-sm animate-fade-in items-start gap-3 rounded-lg px-4 py-3 shadow-overlay',
+              STYLES[t.variant],
+            )}
           >
-            <Icon aria-hidden="true" className={cn('mt-0.5 h-5 w-5 shrink-0', STYLES[t.variant])} />
-            <div className="min-w-0 flex-1 text-sm">
-              {t.title && <p className="font-semibold text-carbon-900">{t.title}</p>}
-              <p className="text-carbon-700">{t.message}</p>
+            <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0 flex-1 text-body">
+              {t.title && <p className="font-semibold">{t.title}</p>}
+              <p>{t.message}</p>
             </div>
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="rounded p-0.5 text-muted hover:text-carbon-900"
+              className="-mr-1 rounded p-0.5 opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
               aria-label="Dismiss notification"
             >
               <X aria-hidden="true" className="h-4 w-4" />
