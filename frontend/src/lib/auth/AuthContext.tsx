@@ -14,9 +14,12 @@ import { refreshAccessToken, setAuthFailureHandler } from '@/lib/api/client';
 import {
   fetchCurrentUser,
   loginRequest,
+  logoutAllRequest,
   logoutRequest,
+  toAuthUser,
   type AuthUser,
   type LoginRequest,
+  type TokenResponse,
 } from './authApi';
 import {
   MOCK_ACCESS_TOKEN,
@@ -37,7 +40,13 @@ export interface AuthContextValue {
   isLoading: boolean;
   isMockAuth: boolean;
   login: (input: LoginInput) => Promise<AuthUser>;
+  /** Start a session from a token response (e.g. after accepting an invitation). */
+  startSession: (response: TokenResponse) => AuthUser;
   logout: () => Promise<void>;
+  /** Revoke every session of this user, then clear the local one. */
+  logoutAll: () => Promise<void>;
+  /** Patch the signed-in user locally (e.g. emailVerified after verification). */
+  updateUser: (patch: Partial<Omit<AuthUser, 'id' | 'role'>>) => void;
   /** hasRole('OWNER', 'FINANCE') — true if the user has ANY of the given roles */
   hasRole: (...roles: Role[]) => boolean;
 }
@@ -61,9 +70,9 @@ async function restoreSession(): Promise<AuthUser | null> {
     return createMockUser(role);
   }
   try {
-    // TODO(backend): works once /auth/refresh + /auth/me exist; until then it fails fast → logged out.
+    // Silent restore: the httpOnly refresh cookie yields a new access token.
     await refreshAccessToken();
-    return await fetchCurrentUser();
+    return toAuthUser(await fetchCurrentUser());
   } catch {
     tokenStore.clear();
     return null;
@@ -101,20 +110,27 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     return () => setAuthFailureHandler(null);
   }, [clearSession]);
 
-  const login = useCallback(async (input: LoginInput): Promise<AuthUser> => {
-    if ('mockRole' in input) {
-      if (!MOCK_AUTH_ENABLED) throw new Error('Mock login is disabled');
-      const mockUser = createMockUser(input.mockRole);
-      tokenStore.set(MOCK_ACCESS_TOKEN);
-      writeMockRole(input.mockRole);
-      setUser(mockUser);
-      return mockUser;
-    }
-    const { accessToken, user: loggedIn } = await loginRequest(input);
-    tokenStore.set(accessToken);
-    setUser(loggedIn);
-    return loggedIn;
+  const startSession = useCallback((response: TokenResponse): AuthUser => {
+    const signedIn = toAuthUser(response.user);
+    tokenStore.set(response.accessToken);
+    setUser(signedIn);
+    return signedIn;
   }, []);
+
+  const login = useCallback(
+    async (input: LoginInput): Promise<AuthUser> => {
+      if ('mockRole' in input) {
+        if (!MOCK_AUTH_ENABLED) throw new Error('Mock login is disabled');
+        const mockUser = createMockUser(input.mockRole);
+        tokenStore.set(MOCK_ACCESS_TOKEN);
+        writeMockRole(input.mockRole);
+        setUser(mockUser);
+        return mockUser;
+      }
+      return startSession(await loginRequest(input));
+    },
+    [startSession],
+  );
 
   const logout = useCallback(async () => {
     if (!MOCK_AUTH_ENABLED) {
@@ -126,6 +142,17 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     }
     clearSession();
   }, [clearSession]);
+
+  const logoutAll = useCallback(async () => {
+    if (!MOCK_AUTH_ENABLED) await logoutAllRequest();
+    clearSession();
+  }, [clearSession]);
+
+  const updateUser = useCallback((patch: Partial<Omit<AuthUser, 'id' | 'role'>>) => {
+    setUser((current) =>
+      current ? { ...current, ...patch, name: patch.fullName ?? current.name } : current,
+    );
+  }, []);
 
   const hasRole = useCallback(
     (...roles: Role[]) => (user ? roles.includes(user.role) : false),
@@ -139,10 +166,13 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       isLoading,
       isMockAuth: MOCK_AUTH_ENABLED,
       login,
+      startSession,
       logout,
+      logoutAll,
+      updateUser,
       hasRole,
     }),
-    [user, isLoading, login, logout, hasRole],
+    [user, isLoading, login, startSession, logout, logoutAll, updateUser, hasRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

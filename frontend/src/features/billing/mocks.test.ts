@@ -1,6 +1,8 @@
 import { apiClient } from '@/lib/api/client';
 import { isApiError, type ApiError } from '@/lib/api/errors';
 import type { PageResponse } from '@/lib/api/types';
+import { tokenStore } from '@/lib/auth';
+import { createMockUser } from '@/lib/auth/mockAuth';
 import { branchStore } from '@/lib/branch/branchStore';
 import {
   ATLAS_COLOMBO_BRANCH_ID,
@@ -11,7 +13,7 @@ import {
 
 import { addDays, todayBusinessDate } from './lib/dates';
 import { computeTotals, sumMoney } from './lib/money';
-import { ME_MEMBER_ID, MOCK_MEMBERS, agingBucket } from './mocks';
+import { ME_MEMBER_ID, MOCK_MEMBERS, MOCK_MEMBER_REFS, agingBucket } from './mocks';
 import type {
   DailyCollectionReport,
   Invoice,
@@ -95,12 +97,15 @@ describe('billing mocks: invoices', () => {
     expect(bySource.content.every((i) => i.source === 'PT')).toBe(true);
 
     const byMember = await get<PageResponse<InvoiceSummary>>('/invoices', {
-      memberId: MOCK_MEMBERS.kasun,
+      memberId: MOCK_MEMBERS.sanduni,
     });
-    expect(byMember.content.map((i) => i.member.fullName)).toEqual(['Kasun Silva', 'Kasun Silva']);
+    expect(byMember.content.map((i) => i.member.fullName)).toEqual([
+      'Sanduni Ekanayake',
+      'Sanduni Ekanayake',
+    ]);
 
-    const bySearch = await get<PageResponse<InvoiceSummary>>('/invoices', { search: 'mem-000004' });
-    expect(bySearch.content.every((i) => i.member.memberNumber === 'MEM-000004')).toBe(true);
+    const bySearch = await get<PageResponse<InvoiceSummary>>('/invoices', { search: 'mem-000034' });
+    expect(bySearch.content.every((i) => i.member.memberNumber === 'MEM-000034')).toBe(true);
   });
 
   it('404s for a branch of another tenant', async () => {
@@ -121,14 +126,33 @@ describe('billing mocks: invoices', () => {
       status: 404,
       code: 'PAYMENT_NOT_FOUND',
     });
-    expect(await apiErrorOf(get(`/members/${MOCK_MEMBERS.nimal}/balance`))).toMatchObject({
+    expect(await apiErrorOf(get(`/members/${MOCK_MEMBERS.piumi}/balance`))).toMatchObject({
       status: 404,
       code: 'MEMBER_NOT_FOUND',
     });
     expect((await allInvoices()).content.map((i) => i.member.fullName).sort()).toEqual([
-      'Chamath Bandara',
-      'Sanduni Herath',
+      'Dilhani Bandara',
+      'Sameera Gunawardena',
     ]);
+  });
+
+  it("bills the members feature's seeded members (GET /members comes from there)", async () => {
+    tokenStore.set(`mock.${createMockUser('OWNER').id}`);
+    type Row = { id: string; memberNumber: string; firstName: string; lastName: string };
+    const membersOf = async () =>
+      (await get<PageResponse<Row>>('/members', { branchId: 'ALL', size: 100 })).content.map(
+        (m) => ({
+          id: m.id,
+          memberNumber: m.memberNumber,
+          fullName: `${m.firstName} ${m.lastName}`,
+        }),
+      );
+
+    expect(await membersOf()).toEqual(expect.arrayContaining(MOCK_MEMBER_REFS.atlas));
+
+    setMockTenant(PULSE_TENANT_ID);
+    branchStore.set(PULSE_KANDY_BRANCH_ID);
+    expect(await membersOf()).toEqual(expect.arrayContaining(MOCK_MEMBER_REFS.pulse));
   });
 
   it('creates a service invoice whose totals match computeTotals', async () => {
@@ -152,7 +176,7 @@ describe('billing mocks: invoices', () => {
     ];
     const today = todayBusinessDate();
     const { status, data } = await apiClient.post<Invoice>('/invoices', {
-      memberId: MOCK_MEMBERS.kasun,
+      memberId: MOCK_MEMBERS.sanduni,
       issueDate: today,
       dueDate: addDays(today, 14),
       lines,
@@ -171,7 +195,7 @@ describe('billing mocks: invoices', () => {
   it('validates a service invoice like the contract says', async () => {
     const error = await apiErrorOf(
       apiClient.post('/invoices', {
-        memberId: MOCK_MEMBERS.kasun,
+        memberId: MOCK_MEMBERS.sanduni,
         issueDate: '2026-10-19',
         dueDate: '2026-10-01',
         lines: [
@@ -211,7 +235,7 @@ describe('billing mocks: invoices', () => {
     const today = todayBusinessDate();
     const error = await apiErrorOf(
       apiClient.post('/invoices', {
-        memberId: MOCK_MEMBERS.kasun,
+        memberId: MOCK_MEMBERS.sanduni,
         issueDate: today,
         dueDate: today,
         lines: [
@@ -236,7 +260,7 @@ describe('billing mocks: invoices', () => {
 
     const [other] = (
       await get<PageResponse<InvoiceSummary>>('/invoices', {
-        memberId: MOCK_MEMBERS.nimal,
+        memberId: MOCK_MEMBERS.piumi,
       })
     ).content;
     expect(await apiErrorOf(get(`/me/invoices/${other!.id}`))).toMatchObject({ status: 404 });
@@ -252,13 +276,13 @@ describe('billing mocks: invoices', () => {
 
 describe('billing mocks: payments', () => {
   it('records a partial payment across invoices, oldest first', async () => {
-    const [oldest, next] = await openInvoicesOf(MOCK_MEMBERS.ayesha);
+    const [oldest, next] = await openInvoicesOf(MOCK_MEMBERS.nadeesha);
     expect(oldest!.dueDate <= next!.dueDate).toBe(true);
-    const before = await get<MemberBalance>(`/members/${MOCK_MEMBERS.ayesha}/balance`);
+    const before = await get<MemberBalance>(`/members/${MOCK_MEMBERS.nadeesha}/balance`);
     const amount = sumMoney([oldest!.balanceDue, 1000]);
 
     const { status, data } = await postPayment({
-      memberId: MOCK_MEMBERS.ayesha,
+      memberId: MOCK_MEMBERS.nadeesha,
       method: 'CARD',
       amount,
       reference: 'AUTH 1',
@@ -272,14 +296,14 @@ describe('billing mocks: payments', () => {
     expect(data.number).toMatch(/^RCPT-\d{4}-\d{6}$/);
     expect((await invoice(oldest!.id)).status).toBe('PAID');
     expect((await invoice(next!.id)).status).toBe('PARTIALLY_PAID');
-    const after = await get<MemberBalance>(`/members/${MOCK_MEMBERS.ayesha}/balance`);
+    const after = await get<MemberBalance>(`/members/${MOCK_MEMBERS.nadeesha}/balance`);
     expect(after.outstanding).toBe(sumMoney([before.outstanding, -amount]));
   });
 
   it('replays the same Idempotency-Key without applying the payment twice', async () => {
-    const [open] = await openInvoicesOf(MOCK_MEMBERS.nimal);
+    const [open] = await openInvoicesOf(MOCK_MEMBERS.piumi);
     const body: RecordPaymentRequest = {
-      memberId: MOCK_MEMBERS.nimal,
+      memberId: MOCK_MEMBERS.piumi,
       method: 'CASH',
       amount: 1000,
       allocations: [{ invoiceId: open!.id, amount: 1000 }],
@@ -295,9 +319,9 @@ describe('billing mocks: payments', () => {
   });
 
   it('rejects the same key with a different body (409)', async () => {
-    const [open] = await openInvoicesOf(MOCK_MEMBERS.nimal);
+    const [open] = await openInvoicesOf(MOCK_MEMBERS.piumi);
     const body: RecordPaymentRequest = {
-      memberId: MOCK_MEMBERS.nimal,
+      memberId: MOCK_MEMBERS.piumi,
       method: 'CASH',
       amount: 1000,
       allocations: [{ invoiceId: open!.id, amount: 1000 }],
@@ -313,9 +337,9 @@ describe('billing mocks: payments', () => {
   });
 
   it('does not use up the key when the request fails', async () => {
-    const [open] = await openInvoicesOf(MOCK_MEMBERS.nimal);
+    const [open] = await openInvoicesOf(MOCK_MEMBERS.piumi);
     const body: RecordPaymentRequest = {
-      memberId: MOCK_MEMBERS.nimal,
+      memberId: MOCK_MEMBERS.piumi,
       method: 'CARD',
       amount: 1000,
       allocations: [{ invoiceId: open!.id, amount: 1000 }],
@@ -330,10 +354,10 @@ describe('billing mocks: payments', () => {
     ['ONLINE', true],
     ['CASH', false],
   ] as const)('requires a reference for %s: %s', async (method, required) => {
-    const [open] = await openInvoicesOf(MOCK_MEMBERS.nimal);
+    const [open] = await openInvoicesOf(MOCK_MEMBERS.piumi);
     const request = postPayment(
       {
-        memberId: MOCK_MEMBERS.nimal,
+        memberId: MOCK_MEMBERS.piumi,
         method,
         amount: 10,
         allocations: [{ invoiceId: open!.id, amount: 10 }],
@@ -350,9 +374,9 @@ describe('billing mocks: payments', () => {
   });
 
   it('enforces the payment rules', async () => {
-    const [open] = await openInvoicesOf(MOCK_MEMBERS.nimal);
-    const [kasunOpen] = await openInvoicesOf(MOCK_MEMBERS.kasun);
-    const base = { memberId: MOCK_MEMBERS.nimal, method: 'CASH' as const };
+    const [open] = await openInvoicesOf(MOCK_MEMBERS.piumi);
+    const [sanduniOpen] = await openInvoicesOf(MOCK_MEMBERS.sanduni);
+    const base = { memberId: MOCK_MEMBERS.piumi, method: 'CASH' as const };
 
     expect(
       await apiErrorOf(
@@ -385,7 +409,7 @@ describe('billing mocks: payments', () => {
     expect(
       await apiErrorOf(
         postPayment(
-          { ...base, amount: 10, allocations: [{ invoiceId: kasunOpen!.id, amount: 10 }] },
+          { ...base, amount: 10, allocations: [{ invoiceId: sanduniOpen!.id, amount: 10 }] },
           'c',
         ),
       ),
@@ -394,7 +418,7 @@ describe('billing mocks: payments', () => {
     const [paid] = (
       await get<PageResponse<InvoiceSummary>>('/invoices', {
         status: 'PAID',
-        memberId: MOCK_MEMBERS.dilani,
+        memberId: MOCK_MEMBERS.dinesh,
       })
     ).content;
     expect(
@@ -402,7 +426,7 @@ describe('billing mocks: payments', () => {
         postPayment(
           {
             ...base,
-            memberId: MOCK_MEMBERS.dilani,
+            memberId: MOCK_MEMBERS.dinesh,
             amount: 10,
             allocations: [{ invoiceId: paid!.id, amount: 10 }],
           },

@@ -68,53 +68,64 @@ import {
  */
 
 // ---------------------------------------------------------------------------
-// Members (stub until Module 4 delivers GET /members; see docs/contracts.md Requests)
+// Members (GET /members now comes from the members feature; these mirror its
+// seed in src/features/members/mocks.ts so invoices point at real mock members)
 // ---------------------------------------------------------------------------
 
 interface StoredMember extends MemberRef {
   tenantId: UUID;
 }
 
-const memberId = (tenant: 'a' | 'b', n: number) =>
-  `${tenant}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-
-/** Seeded member ids, for tests. */
+/** Seeded member ids (same as the members mocks), for tests. */
 export const MOCK_MEMBERS = {
-  nimal: memberId('a', 1),
-  kasun: memberId('a', 2),
-  dilani: memberId('a', 3),
-  tharindu: memberId('a', 4),
-  ayesha: memberId('a', 5),
-  ruwan: memberId('a', 6),
-  sanduni: memberId('b', 1),
-  chamath: memberId('b', 2),
+  dinesh: '22222222-0000-0000-0000-000000000001',
+  piumi: '33333333-0000-0000-0001-000000000001',
+  chathura: '33333333-0000-0000-0001-000000000002',
+  sanduni: '33333333-0000-0000-0001-000000000003',
+  nadeesha: '33333333-0000-0000-0001-000000000007',
+  isuru: '33333333-0000-0000-0001-000000000008',
+  sameera: '33333333-0000-0000-0002-000000000040',
+  dilhani: '33333333-0000-0000-0002-000000000041',
 } as const;
 
-/** The member the mock-auth MEMBER user is (mocks cannot see the JWT). */
-export const ME_MEMBER_ID = MOCK_MEMBERS.dilani;
+/**
+ * The member the mock-auth MEMBER user is (mocks cannot see the JWT): the members
+ * mocks' portal account, member@atlasfitness.lk.
+ */
+export const ME_MEMBER_ID = MOCK_MEMBERS.dinesh;
 
 function seedMembers(): StoredMember[] {
-  const atlas = (id: UUID, n: number, fullName: string): StoredMember => ({
+  const atlas = (id: UUID, memberNumber: string, fullName: string): StoredMember => ({
     tenantId: ATLAS_TENANT_ID,
     id,
-    memberNumber: `MEM-${String(n).padStart(6, '0')}`,
+    memberNumber,
     fullName,
   });
-  const pulse = (id: UUID, n: number, fullName: string): StoredMember => ({
-    ...atlas(id, n, fullName),
+  const pulse = (id: UUID, memberNumber: string, fullName: string): StoredMember => ({
+    ...atlas(id, memberNumber, fullName),
     tenantId: PULSE_TENANT_ID,
   });
   return [
-    atlas(MOCK_MEMBERS.nimal, 1, 'Nimal Perera'),
-    atlas(MOCK_MEMBERS.kasun, 2, 'Kasun Silva'),
-    atlas(MOCK_MEMBERS.dilani, 3, 'Dilani Fernando'),
-    atlas(MOCK_MEMBERS.tharindu, 4, 'Tharindu Jayasinghe'),
-    atlas(MOCK_MEMBERS.ayesha, 5, 'Ayesha Rahman'),
-    atlas(MOCK_MEMBERS.ruwan, 6, 'Ruwan Wickramasinghe'),
-    pulse(MOCK_MEMBERS.sanduni, 1, 'Sanduni Herath'),
-    pulse(MOCK_MEMBERS.chamath, 2, 'Chamath Bandara'),
+    atlas(MOCK_MEMBERS.dinesh, 'MEM-000036', 'Dinesh Perera'),
+    atlas(MOCK_MEMBERS.piumi, 'MEM-000035', 'Piumi Herath'),
+    atlas(MOCK_MEMBERS.chathura, 'MEM-000034', 'Chathura Silva'),
+    atlas(MOCK_MEMBERS.sanduni, 'MEM-000033', 'Sanduni Ekanayake'),
+    atlas(MOCK_MEMBERS.nadeesha, 'MEM-000029', 'Nadeesha Fernando'),
+    atlas(MOCK_MEMBERS.isuru, 'MEM-000028', 'Isuru Dissanayake'),
+    pulse(MOCK_MEMBERS.sameera, 'MEM-000004', 'Sameera Gunawardena'),
+    pulse(MOCK_MEMBERS.dilhani, 'MEM-000003', 'Dilhani Bandara'),
   ];
 }
+
+/** Billing's seeded members as MemberRefs per tenant, for the drift test. */
+export const MOCK_MEMBER_REFS = {
+  atlas: seedMembers()
+    .filter((m) => m.tenantId === ATLAS_TENANT_ID)
+    .map(memberRef),
+  pulse: seedMembers()
+    .filter((m) => m.tenantId === PULSE_TENANT_ID)
+    .map(memberRef),
+};
 
 // ---------------------------------------------------------------------------
 // Stored records (tenantId is internal; it never goes over the wire)
@@ -341,8 +352,8 @@ function seed(): void {
   const gold = { description: 'Monthly membership - Gold', unitPrice: 15000 };
 
   // Atlas Fitness
-  const i1 = inv(A, M.nimal, COL, 'MEMBERSHIP', -35, -21, [gold]); // partial, 0-30 days late
-  inv(A, M.nimal, COL, 'PT', -10, 4, [
+  const i1 = inv(A, M.piumi, COL, 'MEMBERSHIP', -35, -21, [gold]); // partial, 0-30 days late
+  inv(A, M.piumi, COL, 'PT', -10, 4, [
     {
       description: 'PT session pack (5)',
       unitPrice: 12500,
@@ -350,7 +361,7 @@ function seed(): void {
       discountValue: 10,
     },
   ]); // not yet due
-  inv(A, M.kasun, COL, 'SERVICE', -1, 13, [
+  inv(A, M.sanduni, COL, 'SERVICE', -1, 13, [
     {
       description: 'Locker rental (month)',
       unitPrice: 2500,
@@ -360,23 +371,23 @@ function seed(): void {
     },
     { description: 'Towel', quantity: 2, unitPrice: 300 },
   ]);
-  const i4 = inv(A, M.kasun, NUG, 'MEMBERSHIP', -80, -75, [
+  const i4 = inv(A, M.sanduni, NUG, 'MEMBERSHIP', -80, -75, [
     { description: 'Quarterly membership - Silver', unitPrice: 36000, discountValue: 1000 },
   ]); // paid
-  inv(A, M.tharindu, NUG, 'CLASS', -70, -65, [
+  inv(A, M.chathura, NUG, 'CLASS', -70, -65, [
     { description: 'Yoga class pass (10)', unitPrice: 4500 },
   ]); // 61-90
-  const i6 = inv(A, M.tharindu, COL, 'SERVICE', -120, -110, [
+  const i6 = inv(A, M.chathura, COL, 'SERVICE', -120, -110, [
     { description: 'Personal locker (annual)', unitPrice: 6000, taxRate: 15 },
   ]); // partial, 90+
-  const i7 = inv(A, M.ayesha, COL, 'MEMBERSHIP', -50, -45, [gold]); // partial, 31-60
-  const i8 = inv(A, M.dilani, COL, 'MEMBERSHIP', -30, -16, [gold]); // paid
-  inv(A, M.dilani, COL, 'CLASS', -2, 12, [{ description: 'Spin class pass (5)', unitPrice: 3000 }]);
-  const i10 = inv(A, M.ruwan, NUG, 'MEMBERSHIP', -5, 9, [gold]); // paid today
-  const i11 = inv(A, M.ruwan, NUG, 'SERVICE', 0, 14, [
+  const i7 = inv(A, M.nadeesha, COL, 'MEMBERSHIP', -50, -45, [gold]); // partial, 31-60
+  const i8 = inv(A, M.dinesh, COL, 'MEMBERSHIP', -30, -16, [gold]); // paid
+  inv(A, M.dinesh, COL, 'CLASS', -2, 12, [{ description: 'Spin class pass (5)', unitPrice: 3000 }]);
+  const i10 = inv(A, M.isuru, NUG, 'MEMBERSHIP', -5, 9, [gold]); // paid today
+  const i11 = inv(A, M.isuru, NUG, 'SERVICE', 0, 14, [
     { description: 'Protein shake', quantity: 3, unitPrice: 850 },
   ]); // paid today
-  const i12 = inv(A, M.ayesha, COL, 'PT', -40, -30, [
+  const i12 = inv(A, M.nadeesha, COL, 'PT', -40, -30, [
     { description: 'PT session pack (5)', unitPrice: 12000 },
   ]);
 
@@ -395,10 +406,10 @@ function seed(): void {
   // Pulse Studio
   const B = PULSE_TENANT_ID;
   const KDY = PULSE_KANDY_BRANCH_ID;
-  inv(B, M.sanduni, KDY, 'MEMBERSHIP', -20, -10, [
+  inv(B, M.sameera, KDY, 'MEMBERSHIP', -20, -10, [
     { description: 'Monthly membership', unitPrice: 9000 },
   ]);
-  const p2 = inv(B, M.chamath, KDY, 'SERVICE', -3, 11, [
+  const p2 = inv(B, M.dilhani, KDY, 'SERVICE', -3, 11, [
     { description: 'Water bottle', unitPrice: 1200 },
   ]);
   pay(-3, 'CASH', null, [[p2, 1200]]);
@@ -976,17 +987,6 @@ export const handlers: HttpHandler[] = [
       oldestDueDate: open.map((i) => i.dueDate).sort()[0] ?? null,
     };
     return HttpResponse.json(balance);
-  }),
-
-  // CONTRACT(Module 4): temporary member search for the billing member picker.
-  // TODO: remove when src/features/members/mocks.ts serves GET /members.
-  http.get(apiUrl('/members'), ({ request }) => {
-    const search = query(request).get('search');
-    const rows = mine(state.members)
-      .filter((m) => matches(search, m.fullName, m.memberNumber))
-      .sort((a, b) => a.fullName.localeCompare(b.fullName))
-      .map(memberRef);
-    return HttpResponse.json(paginate(rows, request));
   }),
 
   // --- Payments ------------------------------------------------------------
