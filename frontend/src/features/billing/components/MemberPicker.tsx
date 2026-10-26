@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { forwardRef, useId, useState, type KeyboardEvent } from 'react';
 
 import { Input } from '@/components/ui';
+import { isApiError } from '@/lib/api/errors';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { cn } from '@/lib/utils/cn';
 
@@ -26,9 +27,10 @@ const memberLabel = (m: MemberRef) =>
   m.memberNumber ? `${m.fullName} · ${m.memberNumber}` : m.fullName;
 
 /**
- * Member search combobox over GET /members?search (Module 4, stubbed in billing/mocks.ts).
+ * Member search combobox over GET /members?search (Module 4, docs/api/members.md).
  * Once a member is chosen it shows read-only with a clear button.
  */
+// TODO(billing): replace with Member 2's member picker once exported from @/features/members.
 export const MemberPicker = forwardRef<HTMLInputElement, MemberPickerProps>(function MemberPicker(
   { value, onChange, placeholder = 'Search name or member number', invalid, ...aria },
   ref,
@@ -113,7 +115,14 @@ export const MemberPicker = forwardRef<HTMLInputElement, MemberPickerProps>(func
           {query.isFetching && results.length === 0 && (
             <li className="px-3 py-2 text-muted">Searching…</li>
           )}
-          {!query.isFetching && results.length === 0 && (
+          {query.isError && (
+            <li className="px-3 py-2 text-muted">
+              {isApiError(query.error) && query.error.status === 403
+                ? "You don't have access to member search"
+                : 'Could not search members'}
+            </li>
+          )}
+          {!query.isFetching && !query.isError && results.length === 0 && (
             <li className="px-3 py-2 text-muted">No members found</li>
           )}
           {results.map((m, i) => (

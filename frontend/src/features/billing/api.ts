@@ -5,6 +5,7 @@
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { MemberSummary } from '@/features/members';
 import { apiClient } from '@/lib/api/client';
 import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
@@ -143,14 +144,18 @@ export function useRecordPaymentMutation() {
 // ---------------------------------------------------------------------------
 
 /**
- * CONTRACT(Module 4): GET /members?search&size, requested in docs/contracts.md and
- * stubbed in billing/mocks.ts until the members module serves it.
+ * CONTRACT(Module 4): GET /members?search&size (docs/api/members.md), scoped to the
+ * X-Branch-Id branch. FINANCE gets 403 until the Request in docs/contracts.md lands.
  */
 export async function searchMembers(search: string): Promise<MemberRef[]> {
-  const { data } = await apiClient.get<PageResponse<MemberRef>>('/members', {
+  const { data } = await apiClient.get<PageResponse<MemberSummary>>('/members', {
     params: { search, size: MEMBER_SEARCH_SIZE },
   });
-  return data.content;
+  return data.content.map((m) => ({
+    id: m.id,
+    memberNumber: m.memberNumber,
+    fullName: `${m.firstName} ${m.lastName}`,
+  }));
 }
 
 export function useMemberSearchQuery(search: string) {

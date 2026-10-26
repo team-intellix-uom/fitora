@@ -4,6 +4,8 @@ import { branchStore } from '@/lib/branch/branchStore';
 import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderApp } from '@/test/render';
 
+import { signInAs } from '../testUtils';
+
 beforeEach(() => {
   branchStore.set(ATLAS_COLOMBO_BRANCH_ID);
 });
@@ -12,12 +14,12 @@ describe('NewServiceInvoicePage', () => {
   it('creates a service invoice and opens it', async () => {
     const { user, router } = renderApp({
       route: '/app/billing/invoices/new',
-      user: 'RECEPTIONIST',
+      user: signInAs('RECEPTIONIST'),
     });
     await screen.findByRole('heading', { level: 1, name: 'New service invoice' });
 
-    await user.type(screen.getByLabelText(/^Member/), 'Kasun');
-    fireEvent.mouseDown(await screen.findByRole('option', { name: /Kasun Silva/ }));
+    await user.type(screen.getByLabelText(/^Member/), 'Sanduni');
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /Sanduni Ekanayake/ }));
 
     const line = within(screen.getByRole('group', { name: 'Line 1' }));
     await user.type(line.getByLabelText(/^Description/), 'Locker rental (Oct)');

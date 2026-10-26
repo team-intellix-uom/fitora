@@ -15,8 +15,8 @@ import type { Payment, RecordPaymentRequest } from '../types';
 
 import { RecordPaymentDialog } from './RecordPaymentDialog';
 
-// Nimal (seeded): MEMBERSHIP invoice 8,000 left (overdue) + PT invoice 11,250 (not yet due).
-const MEMBER = MOCK_MEMBERS.nimal;
+// Piumi (seeded): MEMBERSHIP invoice 8,000 left (overdue) + PT invoice 11,250 (not yet due).
+const MEMBER = MOCK_MEMBERS.piumi;
 const BALANCE = '19250';
 
 interface Sent {

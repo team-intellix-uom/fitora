@@ -3,6 +3,7 @@ import { http } from 'msw';
 
 import { apiClient } from '@/lib/api/client';
 import type { PageResponse } from '@/lib/api/types';
+import type { Role } from '@/lib/auth';
 import { branchStore } from '@/lib/branch/branchStore';
 import { ATLAS_COLOMBO_BRANCH_ID, ATLAS_NUGEGODA_BRANCH_ID } from '@/mocks/db';
 import { apiUrl } from '@/test/msw/handlers';
@@ -10,6 +11,7 @@ import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
 import { MOCK_MEMBERS } from '../mocks';
+import { signInAs } from '../testUtils';
 import type { CreateServiceInvoiceRequest, InvoiceSummary } from '../types';
 
 const ROUTE = '/app/billing/invoices';
@@ -29,9 +31,12 @@ function spyOnInvoiceList() {
   };
 }
 
-async function renderList(route = ROUTE, { waitForRows = true } = {}) {
+async function renderList(
+  route = ROUTE,
+  { waitForRows = true, role = 'FINANCE' }: { waitForRows?: boolean; role?: Role } = {},
+) {
   const spy = spyOnInvoiceList();
-  const result = renderApp({ route, user: 'FINANCE' });
+  const result = renderApp({ route, user: signInAs(role) });
   if (waitForRows) await screen.findAllByRole('link', { name: /^INV-/ });
   return { ...result, spy };
 }
@@ -78,19 +83,26 @@ describe('InvoicesPage filters update the query', () => {
 
   it('sends the search once typing pauses', async () => {
     const { user, spy } = await renderList();
-    await user.type(filters().getByLabelText('Search'), 'Nimal');
-    await waitFor(() => expect(spy.last()).toMatchObject({ search: 'Nimal' }));
-    expect(spy.last().search).toBe('Nimal');
+    await user.type(filters().getByLabelText('Search'), 'Piumi');
+    await waitFor(() => expect(spy.last()).toMatchObject({ search: 'Piumi' }));
+    expect(spy.last().search).toBe('Piumi');
   });
 
   it('sends the member picked, not their name', async () => {
-    const { user, spy } = await renderList();
-    await user.type(filters().getByLabelText('Member'), 'Kasun');
-    fireEvent.mouseDown(await screen.findByRole('option', { name: /Kasun Silva/ }));
+    // FINANCE cannot search members yet (docs/contracts.md, Requests).
+    const { user, spy } = await renderList(ROUTE, { role: 'OWNER' });
+    await user.type(filters().getByLabelText('Member'), 'Sanduni');
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /Sanduni Ekanayake/ }));
 
-    await waitFor(() => expect(spy.last()).toMatchObject({ memberId: MOCK_MEMBERS.kasun }));
+    await waitFor(() => expect(spy.last()).toMatchObject({ memberId: MOCK_MEMBERS.sanduni }));
     expect(spy.last()).not.toHaveProperty('memberName');
-    expect(filters().getByLabelText('Member')).toHaveValue('Kasun Silva · MEM-000002');
+    expect(filters().getByLabelText('Member')).toHaveValue('Sanduni Ekanayake · MEM-000033');
+  });
+
+  it('tells FINANCE it has no access to member search', async () => {
+    const { user } = await renderList();
+    await user.type(filters().getByLabelText('Member'), 'Sanduni');
+    expect(await screen.findByText("You don't have access to member search")).toBeInTheDocument();
   });
 
   it('restores filters from the URL and clears them', async () => {
@@ -125,7 +137,7 @@ describe('InvoicesPage filters update the query', () => {
 describe('InvoicesPage paging and navigation', () => {
   async function addServiceInvoices(count: number) {
     const body: CreateServiceInvoiceRequest = {
-      memberId: MOCK_MEMBERS.nimal,
+      memberId: MOCK_MEMBERS.piumi,
       issueDate: '2026-01-01',
       dueDate: '2026-01-15',
       lines: [

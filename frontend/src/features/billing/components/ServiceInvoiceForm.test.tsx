@@ -7,6 +7,7 @@ import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderWithProviders } from '@/test/render';
 
 import { computeTotals, type LineInput } from '../lib/money';
+import { signInAs } from '../testUtils';
 import type { Invoice } from '../types';
 
 import { ServiceInvoiceForm } from './ServiceInvoiceForm';
@@ -16,6 +17,7 @@ type TestLine = LineInput & { description: string };
 function renderForm(onCreated = vi.fn<(invoice: Invoice) => void>()) {
   const result = renderWithProviders(
     <ServiceInvoiceForm onCreated={onCreated} onCancel={vi.fn()} />,
+    { user: signInAs('RECEPTIONIST') },
   );
   return { ...result, onCreated };
 }
@@ -60,9 +62,9 @@ function expected(lines: TestLine[]) {
   };
 }
 
-async function chooseMember(user: UserEvent, name = 'Nimal') {
+async function chooseMember(user: UserEvent, name = 'Piumi') {
   await user.type(screen.getByLabelText(/^Member/), name);
-  const option = await screen.findByRole('option', { name: /Nimal Perera/ });
+  const option = await screen.findByRole('option', { name: /Piumi Herath/ });
   fireEvent.mouseDown(option);
 }
 
@@ -192,7 +194,7 @@ describe('ServiceInvoiceForm validation', () => {
     expect(invoice).toMatchObject({
       source: 'SERVICE',
       status: 'ISSUED',
-      member: { fullName: 'Nimal Perera' },
+      member: { fullName: 'Piumi Herath' },
       total: computeTotals(lines).total,
     });
   });

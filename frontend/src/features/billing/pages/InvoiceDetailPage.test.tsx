@@ -9,9 +9,9 @@ import { renderApp } from '@/test/render';
 import { MOCK_MEMBERS } from '../mocks';
 import type { InvoiceSummary } from '../types';
 
-async function nimalsOverdueInvoice(): Promise<InvoiceSummary> {
+async function piumisOverdueInvoice(): Promise<InvoiceSummary> {
   const { data } = await apiClient.get<PageResponse<InvoiceSummary>>(
-    `/members/${MOCK_MEMBERS.nimal}/invoices`,
+    `/members/${MOCK_MEMBERS.piumi}/invoices`,
     { params: { open: true } },
   );
   // Seed: membership invoice, 15,000 total, 7,000 paid in two payments.
@@ -35,13 +35,13 @@ beforeEach(() => {
 
 describe('InvoiceDetailPage', () => {
   it('shows the header, items, totals and payments', async () => {
-    const invoice = await nimalsOverdueInvoice();
+    const invoice = await piumisOverdueInvoice();
     await renderDetail(invoice.id);
 
     expect(screen.getByRole('heading', { level: 1, name: invoice.number })).toBeInTheDocument();
     expect(screen.getByText('Partially paid')).toBeInTheDocument();
     expect(screen.getByText('Overdue')).toBeInTheDocument();
-    expect(screen.getByText('Nimal Perera')).toBeInTheDocument();
+    expect(screen.getByText('Piumi Herath')).toBeInTheDocument();
 
     const items = within(screen.getByRole('table', { name: 'Invoice items' }));
     expect(items.getByText('Monthly membership - Gold')).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe('InvoiceDetailPage', () => {
   });
 
   it('downloads the PDF through the API client as a blob', async () => {
-    const invoice = await nimalsOverdueInvoice();
+    const invoice = await piumisOverdueInvoice();
     const createObjectURL = vi.fn((_blob: Blob) => 'blob:invoice');
     const revokeObjectURL = vi.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
@@ -80,14 +80,14 @@ describe('InvoiceDetailPage', () => {
   });
 
   it('records a payment for this invoice and refreshes', async () => {
-    const invoice = await nimalsOverdueInvoice();
+    const invoice = await piumisOverdueInvoice();
     const { user } = await renderDetail(invoice.id);
 
     await user.click(screen.getByRole('button', { name: 'Record payment' }));
     const dialog = within(await screen.findByRole('dialog'));
     const amount = await dialog.findByLabelText(/^Amount/);
     expect(amount).toHaveValue(8000);
-    // Only this invoice, not Nimal's other open one.
+    // Only this invoice, not Piumi's other open one.
     expect(dialog.getAllByText(/^INV-/)).toHaveLength(1);
 
     await user.clear(amount);
