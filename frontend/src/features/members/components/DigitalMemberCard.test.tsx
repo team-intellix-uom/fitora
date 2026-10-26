@@ -42,7 +42,7 @@ describe('DigitalMemberCard', () => {
     expect(card).toHaveTextContent('Member since 05 Jan 2026');
     expect(card).toHaveTextContent('SP'); // initials without a photo
     expect(screen.getByTitle('Check-in QR code for MEM-000042')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Fitora' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /fitora/i })).toBeInTheDocument();
   });
 
   it('defaults the gym name to the signed-in tenant', () => {

@@ -1,3 +1,10 @@
+export {
+  BrandLogo,
+  type BrandLogoProps,
+  type BrandLogoSize,
+  type BrandLogoTone,
+  type BrandLogoVariant,
+} from './BrandLogo';
 export { ErrorBoundary, ErrorFallback } from './ErrorBoundary';
 export { Forbidden } from './Forbidden';
 export { FullPageLoader, RouteLoader } from './FullPageLoader';
