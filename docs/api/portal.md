@@ -21,11 +21,11 @@ In short:
 
 Common codes for every endpoint below:
 
-| Status | code              | When                                   |
-| ------ | ----------------- | -------------------------------------- |
-| 400    | `VALIDATION_FAILED` | Invalid `page` or `size`             |
-| 401    | `UNAUTHENTICATED` | Missing/expired access token           |
-| 403    | `FORBIDDEN`       | Caller is not a `MEMBER`               |
+| Status | code                | When                         |
+| ------ | ------------------- | ---------------------------- |
+| 400    | `VALIDATION_FAILED` | Invalid `page` or `size`     |
+| 401    | `UNAUTHENTICATED`   | Missing/expired access token |
+| 403    | `FORBIDDEN`         | Caller is not a `MEMBER`     |
 
 ## Types
 
@@ -34,32 +34,32 @@ type MembershipStatus = 'ACTIVE' | 'EXPIRING' | 'EXPIRED' | 'FROZEN';
 
 interface MyMembership {
   status: MembershipStatus;
-  planName: string;      // "Gold Annual"
-  endDate: string;       // YYYY-MM-DD
-  daysLeft: number;      // whole days from today (Asia/Colombo) to endDate; 0 once expired
+  planName: string; // "Gold Annual"
+  endDate: string; // YYYY-MM-DD
+  daysLeft: number; // whole days from today (Asia/Colombo) to endDate; 0 once expired
 }
 
 interface MyDashboard {
   membership: MyMembership | null; // null = the member has no membership
-  outstandingBalance: number;      // LKR, 2 decimals; 0 = nothing owed
-  unreadCount: number;             // unread notifications
+  outstandingBalance: number; // LKR, 2 decimals; 0 = nothing owed
+  unreadCount: number; // unread notifications
 }
 
 interface MyVisit {
   id: string;
-  checkInAt: string;          // ISO-8601 UTC
-  checkOutAt: string | null;  // null = still in the gym
+  checkInAt: string; // ISO-8601 UTC
+  checkOutAt: string | null; // null = still in the gym
   branchName: string;
 }
 ```
 
 ### Membership status
 
-| Status     | Meaning                                                   |
-| ---------- | --------------------------------------------------------- |
-| `ACTIVE`   | Current membership with more than 14 days left            |
-| `EXPIRING` | Current membership with 14 days or fewer left             |
-| `EXPIRED`  | The latest membership ended before today                  |
+| Status     | Meaning                                                         |
+| ---------- | --------------------------------------------------------------- |
+| `ACTIVE`   | Current membership with more than 14 days left                  |
+| `EXPIRING` | Current membership with 14 days or fewer left                   |
+| `EXPIRED`  | The latest membership ended before today                        |
 | `FROZEN`   | The membership is frozen; `endDate` already includes the freeze |
 
 The status comes from Membership (Module 5). If the member has several memberships, it is the
@@ -111,8 +111,8 @@ The signed-in member's own visits, newest first, at every branch. Attendance (Mo
 
 ## Error code index
 
-| code                | Status | Endpoints |
-| ------------------- | ------ | --------- |
+| code                | Status | Endpoints         |
+| ------------------- | ------ | ----------------- |
 | `VALIDATION_FAILED` | 400    | `GET /attendance` |
-| `UNAUTHENTICATED`   | 401    | all       |
-| `FORBIDDEN`         | 403    | all       |
+| `UNAUTHENTICATED`   | 401    | all               |
+| `FORBIDDEN`         | 403    | all               |

@@ -21,21 +21,21 @@ In short:
 
 Common codes for every endpoint below:
 
-| Status | code                     | When                                         |
-| ------ | ------------------------ | -------------------------------------------- |
-| 400    | `VALIDATION_FAILED`      | Invalid `page`, `size` or `unreadOnly`       |
-| 401    | `UNAUTHENTICATED`        | Missing/expired access token                 |
-| 404    | `NOTIFICATION_NOT_FOUND` | No such notification **for this user**      |
+| Status | code                     | When                                   |
+| ------ | ------------------------ | -------------------------------------- |
+| 400    | `VALIDATION_FAILED`      | Invalid `page`, `size` or `unreadOnly` |
+| 401    | `UNAUTHENTICATED`        | Missing/expired access token           |
+| 404    | `NOTIFICATION_NOT_FOUND` | No such notification **for this user** |
 
 ## Types
 
 ```ts
 interface Notification {
   id: string;
-  title: string;          // "Membership renewal due"
-  message: string;        // one or two sentences
-  createdAt: string;      // ISO-8601 UTC
-  readAt: string | null;  // null = unread
+  title: string; // "Membership renewal due"
+  message: string; // one or two sentences
+  createdAt: string; // ISO-8601 UTC
+  readAt: string | null; // null = unread
 }
 
 interface UnreadCount {
@@ -70,8 +70,8 @@ Marks every unread notification of the caller read. Returns `204 No Content`. Af
 
 ## Error code index
 
-| code                     | Status | Endpoints     |
-| ------------------------ | ------ | ------------- |
-| `VALIDATION_FAILED`      | 400    | `GET /`       |
-| `UNAUTHENTICATED`        | 401    | all           |
+| code                     | Status | Endpoints         |
+| ------------------------ | ------ | ----------------- |
+| `VALIDATION_FAILED`      | 400    | `GET /`           |
+| `UNAUTHENTICATED`        | 401    | all               |
 | `NOTIFICATION_NOT_FOUND` | 404    | `POST /{id}/read` |
