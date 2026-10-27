@@ -1,28 +1,60 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
-import { Button, EmptyState, Skeleton } from '@/components/ui';
+import { ROUTES } from '@/app/router/routes';
+import { Button, buttonVariants, EmptyState } from '@/components/ui';
+import { useBranch } from '@/lib/branch';
+import { APP_TIME_ZONE } from '@/lib/utils/date';
 
 import { useDashboard } from '../../api';
 import { BranchFilter } from '../../components/BranchFilter';
 import { DateRangeFilter } from '../../components/DateRangeFilter';
 import { useDashboardFilters } from '../../useDashboardFilters';
 
-import { formatMetricValue, orderMetrics, warningFor } from './ownerMetrics';
+import { OwnerKpiRow, OwnerKpiRowSkeleton } from './OwnerKpiRow';
+
+/** "Tuesday, 27 October 2026" in Asia/Colombo. */
+const longDateFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: APP_TIME_ZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
 
 /** The owner's dashboard: filters, KPIs, charts and lists for one range and branch. */
 export function OwnerDashboard() {
   const { filters } = useDashboardFilters();
   const { data, isPending, isError, refetch } = useDashboard('owner', filters);
+  const { branches } = useBranch();
+
+  const branchName = filters.branchId
+    ? (branches.find((b) => b.id === filters.branchId)?.name ?? 'Selected branch')
+    : 'All branches';
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <DateRangeFilter />
-        <BranchFilter />
-      </div>
+      <header>
+        <h1 className="font-display text-3xl font-semibold text-carbon-900">
+          Your gym, at a glance.
+        </h1>
+        <p className="mt-2 text-sm text-muted">
+          {longDateFmt.format(new Date())} · {branchName}
+        </p>
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+          <Link to={ROUTES.app.memberNew} className={buttonVariants({ variant: 'primary' })}>
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            Add member
+          </Link>
+          <div className="flex flex-wrap items-end gap-3">
+            <DateRangeFilter />
+            <BranchFilter />
+          </div>
+        </div>
+      </header>
 
       {isPending ? (
-        <Skeleton className="h-32 w-full" />
+        <OwnerKpiRowSkeleton />
       ) : isError ? (
         <EmptyState
           icon={AlertTriangle}
@@ -35,19 +67,7 @@ export function OwnerDashboard() {
           }
         />
       ) : (
-        // TODO(M2-7 stage b): placeholder until the KPI row lands.
-        <dl className="grid grid-cols-2 gap-3">
-          {orderMetrics(data.metrics).map((m) => (
-            <div key={m.key}>
-              <dt>{m.label}</dt>
-              <dd>
-                {m.value === null
-                  ? `Unavailable${warningFor(m.key, data.warnings) ? `: ${warningFor(m.key, data.warnings)}` : ''}`
-                  : formatMetricValue(m.value, m.unit)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <OwnerKpiRow metrics={data.metrics} warnings={data.warnings} />
       )}
     </div>
   );

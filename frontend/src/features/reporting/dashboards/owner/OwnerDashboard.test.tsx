@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 
 import { ATLAS_NUGEGODA_BRANCH_ID } from '@/mocks/db';
@@ -7,7 +7,7 @@ import { server } from '@/test/msw/server';
 import { renderWithProviders } from '@/test/render';
 
 import { addDays, colomboToday, startOfMonth } from '../../dates';
-import type { DashboardResponse } from '../../types';
+import type { DashboardResponse, Metric } from '../../types';
 
 import { OwnerDashboard } from './OwnerDashboard';
 
@@ -51,11 +51,6 @@ describe('OwnerDashboard: data + filters', () => {
     );
   });
 
-  it('shows the mock numbers', async () => {
-    renderDashboard();
-    expect(await screen.findByText('Active members')).toBeInTheDocument();
-  });
-
   it('shows an error with Retry, and Retry refetches', async () => {
     let calls = 0;
     server.use(
@@ -73,5 +68,79 @@ describe('OwnerDashboard: data + filters', () => {
     await waitFor(() =>
       expect(screen.queryByText('Could not load the dashboard')).not.toBeInTheDocument(),
     );
+  });
+});
+
+/** Replies with these metrics (and their warnings) for every owner request. */
+function serveOwner(metrics: Metric[], warnings: DashboardResponse['warnings'] = []) {
+  server.use(
+    http.get(apiUrl('/dashboards/owner'), () =>
+      HttpResponse.json({ metrics, series: [], warnings } satisfies DashboardResponse),
+    ),
+  );
+}
+
+describe('OwnerDashboard: KPI row', () => {
+  it('renders every owner KPI from the mock, in README order', async () => {
+    renderDashboard();
+
+    const row = await screen.findByRole('list', { name: 'Key figures' });
+    const cards = within(row).getAllByRole('listitem');
+    expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual([
+      'Active members',
+      'New members',
+      'Revenue',
+      'Visits',
+      'Expiring in 30 days',
+      'Lead conversion rate',
+    ]);
+    expect(within(row).getByRole('listitem', { name: 'Revenue' })).toHaveTextContent(
+      /LKR [\d,]+\.00/,
+    );
+  });
+
+  it('shows "Unavailable" with the warning for a null metric, never 0', async () => {
+    renderDashboard();
+
+    const card = await screen.findByRole('listitem', { name: 'Lead conversion rate' });
+    expect(card).toHaveTextContent('Unavailable');
+    expect(card).toHaveTextContent(
+      'Lead conversion rate is unavailable: lead data could not be loaded.',
+    );
+    // A missing number must never read as zero.
+    expect(card).not.toHaveTextContent(/\b0\b/);
+    expect(card).not.toHaveTextContent('vs previous period');
+  });
+
+  it('shows the change vs the previous period', async () => {
+    serveOwner([
+      {
+        key: 'active_members',
+        label: 'Active members',
+        unit: 'count',
+        value: 110,
+        previousValue: 100,
+      },
+      { key: 'revenue', label: 'Revenue', unit: 'LKR', value: 75_000, previousValue: 100_000 },
+      { key: 'new_members', label: 'New members', unit: 'count', value: 5, previousValue: 0 },
+    ]);
+    renderDashboard();
+
+    expect(await screen.findByRole('listitem', { name: 'Active members' })).toHaveTextContent(
+      '10% vs previous period',
+    );
+    expect(screen.getByRole('listitem', { name: 'Revenue' })).toHaveTextContent(
+      '25% vs previous period',
+    );
+    // No sensible percentage from 0.
+    expect(screen.getByRole('listitem', { name: 'New members' })).not.toHaveTextContent(
+      'vs previous period',
+    );
+  });
+
+  it('shows skeleton cards while loading', () => {
+    spyOnOwnerDashboard();
+    renderDashboard();
+    expect(screen.getByLabelText('Loading key figures')).toBeInTheDocument();
   });
 });

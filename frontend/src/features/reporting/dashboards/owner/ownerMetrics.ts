@@ -37,7 +37,10 @@ export interface MetricChange {
 }
 
 /** Change vs the previous period, or null when it cannot be worked out. */
-export function metricChange(value: number | null, previousValue: number | null): MetricChange | null {
+export function metricChange(
+  value: number | null,
+  previousValue: number | null,
+): MetricChange | null {
   if (value === null || previousValue === null || previousValue === 0) return null;
   const diff = value - previousValue;
   return {
