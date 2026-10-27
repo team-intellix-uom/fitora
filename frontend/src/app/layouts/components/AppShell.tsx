@@ -2,7 +2,7 @@ import { Bell, Menu, X } from 'lucide-react';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigation } from 'react-router-dom';
 
-import { Logo, RouteLoader } from '@/components/common';
+import { BrandLogo, RouteLoader } from '@/components/common';
 import { useAuth } from '@/lib/auth';
 import type { NavItem } from '@/lib/router';
 import { cn } from '@/lib/utils/cn';
@@ -60,12 +60,9 @@ export function AppShell({ navItems, navLabel, areaLabel, topbarStart, banner }:
 
   const sidebarBody = (
     <>
-      <div className="flex h-16 items-center gap-3 px-6">
-        <Logo variant="mark" />
-        <div>
-          <p className="font-display text-lg font-semibold leading-tight text-white">Fitora</p>
-          {areaLabel && <p className="text-xs leading-tight text-carbon-400">{areaLabel}</p>}
-        </div>
+      <div className="flex h-16 flex-col justify-center gap-1 px-6">
+        <BrandLogo tone="light" />
+        {areaLabel && <p className="text-xs leading-tight text-carbon-400">{areaLabel}</p>}
       </div>
       <NavList items={visibleItems} label={navLabel} />
     </>
@@ -124,6 +121,7 @@ export function AppShell({ navItems, navLabel, areaLabel, topbarStart, banner }:
           >
             <Menu aria-hidden="true" className="h-5 w-5" />
           </button>
+          <BrandLogo variant="icon" size="sm" className="lg:hidden" />
           <div className="flex min-w-0 flex-1 items-center gap-3">{topbarStart}</div>
           <div className="flex items-center gap-1 sm:gap-3">
             <MockDataBadge />

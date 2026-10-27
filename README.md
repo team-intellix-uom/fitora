@@ -45,6 +45,29 @@ Team INTELLIX. Leader: Member 4.
 | Member 4 | 7 Billing, 8 Classes                      | Frontend architecture, `/me/invoices`, `/me/classes`, Finance dashboard |
 | Member 5 | 9 Attendance, 10 Portal & Notifications   | Shared backend utilities, reporting UI framework, notification infrastructure, `/me/attendance`, `/me/dashboard`, Reception dashboard |
 
+## Backend
+
+Spring Boot 3.5 (Java 21, Maven) modular monolith: one package per module,
+`com.fitora.<module>`. Modules talk only through `api` packages and events
+([docs/contracts.md](docs/contracts.md)). Flyway migrations live in
+`backend/src/main/resources/db/migration/`.
+
+```bash
+docker compose up -d            # PostgreSQL 16 (localhost:5432, db/user/password: fitora) + Mailpit
+cd backend
+./mvnw spring-boot:run          # API at http://localhost:8080, health: GET /api/v1/health
+./mvnw verify                   # build + tests (Testcontainers tests need Docker; skipped without it)
+```
+
+| Variable      | Default                                   | Purpose |
+| ------------- | ----------------------------------------- | ------- |
+| `DB_URL`      | `jdbc:postgresql://localhost:5432/fitora` | JDBC URL |
+| `DB_USERNAME` | `fitora`                                  | Database user |
+| `DB_PASSWORD` | `fitora`                                  | Database password |
+| `PORT`        | `8080`                                    | HTTP port |
+
+Mailpit catches outgoing email: SMTP `localhost:1025`, inbox at http://localhost:8025.
+
 ## Frontend
 
 React 18 + TypeScript + Vite, Tailwind, React Router, TanStack Query.

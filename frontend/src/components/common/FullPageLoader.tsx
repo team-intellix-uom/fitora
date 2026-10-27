@@ -1,6 +1,6 @@
 import { Spinner } from '@/components/ui/Spinner';
 
-export function FullPageLoader({ label = 'Loading Fitora' }: { label?: string }) {
+export function FullPageLoader({ label = 'Loading fitora' }: { label?: string }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-page text-brand-primary">
       <Spinner size="lg" label={label} />

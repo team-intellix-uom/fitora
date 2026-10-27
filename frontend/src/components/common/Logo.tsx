@@ -1,8 +1,6 @@
-import logoMarkUrl from '@/assets/logo-mark.svg';
-import logoUrl from '@/assets/logo.svg';
-import { cn } from '@/lib/utils/cn';
+import { BrandLogo } from './BrandLogo';
 
-/** PLACEHOLDER artwork in src/assets — swap the SVGs when the Figma export lands. */
+/** @deprecated Use BrandLogo. Kept so existing feature imports keep working. */
 export function Logo({
   variant = 'full',
   className,
@@ -11,10 +9,6 @@ export function Logo({
   className?: string;
 }) {
   return (
-    <img
-      src={variant === 'full' ? logoUrl : logoMarkUrl}
-      alt="Fitora"
-      className={cn(variant === 'full' ? 'h-8 w-auto' : 'h-8 w-8', className)}
-    />
+    <BrandLogo variant={variant === 'mark' ? 'icon' : 'full'} size="sm" className={className} />
   );
 }

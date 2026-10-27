@@ -37,7 +37,7 @@ describe('ProtectedRoute', () => {
     );
 
     renderGuarded({ route: '/app/billing', restoreSession: true });
-    expect(await screen.findByRole('status')).toHaveTextContent('Loading Fitora');
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading fitora');
 
     release();
     expect(await screen.findByText(/login page/)).toBeInTheDocument();

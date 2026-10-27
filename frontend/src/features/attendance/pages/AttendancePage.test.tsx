@@ -10,6 +10,8 @@ beforeAll(async () => {
 }, 30_000);
 
 const PAGE_READY_TIMEOUT_MS = 5_000;
+/** The search box debounces (300 ms) before refetching; under a full parallel run that can exceed 1 s. */
+const SEARCH_RESULTS_TIMEOUT_MS = 5_000;
 
 async function renderAttendance(route = '/app/attendance') {
   const ui = renderApp({ route, user: 'RECEPTIONIST' });
@@ -50,8 +52,9 @@ describe('AttendancePage — history', () => {
     await screen.findByRole('table', { name: 'Attendance history' });
 
     await user.type(screen.getByLabelText('Search'), 'Hasini');
-    await waitFor(() =>
-      bodyRows().forEach((row) => expect(row).toHaveTextContent('Hasini Weerasinghe')),
+    await waitFor(
+      () => bodyRows().forEach((row) => expect(row).toHaveTextContent('Hasini Weerasinghe')),
+      { timeout: SEARCH_RESULTS_TIMEOUT_MS },
     );
   });
 
