@@ -78,4 +78,6 @@ own module until the owner delivers it.
 | ---- | ------------ | ----------- | -------------- | ------ |
 | 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
 | 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
+| 2026-10-27 | Member 4 | Member 2 (members) | GET /members search readable by FINANCE (read-only; id, member number and name are enough), for the billing member picker and invoice filter | Open |
+| 2026-10-27 | Member 4 | Member 2 (members) | Export a reusable MemberPicker (search by name, number or phone; returns id, member number and name) from '@/features/members', so billing, memberships and attendance stop building their own | Open |
 | 2026-10-26 | Member 5 | Member 4 (frontend architecture / app layouts) | Place `<NotificationBell />` from `@/features/notifications` in the StaffLayout and MemberPortalLayout top bars (it is shown in the portal pages' own headers until then) | Open |

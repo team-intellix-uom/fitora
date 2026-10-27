@@ -9,3 +9,7 @@ import { nav, routes } from './routes';
 
 export const billingFeature = defineFeature({ meta: featureMeta, routes, nav });
 export { handlers as mockHandlers } from './mocks';
+export {
+  RecordPaymentDialog,
+  type RecordPaymentDialogProps,
+} from './components/RecordPaymentDialog';
