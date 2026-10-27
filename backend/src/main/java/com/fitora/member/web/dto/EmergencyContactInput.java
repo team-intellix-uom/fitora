@@ -11,4 +11,11 @@ public record EmergencyContactInput(
         @NotBlank(message = "REQUIRED")
         @Pattern(regexp = Patterns.E164, message = "INVALID_PHONE") String phone,
         @Pattern(regexp = Patterns.E164, message = "INVALID_PHONE") String alternatePhone) {
+
+    /** Trims the name and phones before validation. */
+    public EmergencyContactInput {
+        name = Trim.strip(name);
+        phone = Trim.strip(phone);
+        alternatePhone = Trim.strip(alternatePhone);
+    }
 }

@@ -170,6 +170,12 @@ interface MemberDocument {
 
 Applied on register and update. The frontend runs the same checks in its Zod schemas.
 
+Before validating, the server trims leading and trailing whitespace from `firstName`, `lastName`,
+`preferredName`, `phone`, `email`, `emergencyContacts[].name`, `emergencyContacts[].phone` and
+`emergencyContacts[].alternatePhone`. Length limits apply to the trimmed value. A value that is
+only whitespace counts as missing: `REQUIRED` for a required field, and no value for an optional
+one.
+
 | Field | Rule | `fieldErrors[].code` |
 | ----- | ---- | -------------------- |
 | `firstName`, `lastName` | required, trimmed, 1–60 chars | `REQUIRED`, `TOO_LONG` |
@@ -189,6 +195,14 @@ Applied on register and update. The frontend runs the same checks in its Zod sch
 | `emergencyContacts[].name`, `.relationship` | required, ≤ 60 chars | `REQUIRED`, `TOO_LONG` |
 | `healthWarnings[].condition` | required, ≤ 120 chars | `REQUIRED`, `TOO_LONG` |
 | `healthWarnings[].notes` | optional, ≤ 1000 chars | `TOO_LONG` |
+
+Two more field codes are not tied to a single rule. Both come in a `400 VALIDATION_FAILED`
+response, like the codes above.
+
+| `fieldErrors[].code` | Status | When |
+| -------------------- | ------ | ---- |
+| `INVALID_FORMAT` | 400 | A value cannot be parsed into its type: an unknown enum value (`gender`, `idType`, `severity`, `status`, …), a malformed date or UUID in the body, an unknown `status` on search, or an `X-Branch-Id` header that is not a UUID. `field` is the property path (e.g. `gender`, `healthWarnings[0].severity`), the query parameter or the header name. A body that is not valid JSON at all returns `VALIDATION_FAILED` with an empty `fieldErrors`. |
+| `INVALID_SORT` | 400 | Search `sort` names a field that is not sortable (see [Search](#get---search)). `field` is `sort`. |
 
 ## Members — `/api/v1/members`
 

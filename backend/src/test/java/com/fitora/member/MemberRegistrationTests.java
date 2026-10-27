@@ -30,7 +30,8 @@ class MemberRegistrationTests extends MemberApiTestBase {
 
         ResponseEntity<JsonNode> response = register(body);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(response.getStatusCode()).as("body: %s", response.getBody())
+                .isEqualTo(HttpStatus.CREATED);
         JsonNode member = response.getBody();
         assertThat(response.getHeaders().getLocation()).isNotNull();
         assertThat(response.getHeaders().getLocation().getPath())
@@ -53,6 +54,46 @@ class MemberRegistrationTests extends MemberApiTestBase {
         assertThat(member.has("tenantId")).isFalse();
 
         assertThat(registered(validRegisterBody()).get("memberNumber").asText()).isEqualTo("MEM-000002");
+    }
+
+    @Test
+    void trimsNamesPhonesAndEmailBeforeValidating() {
+        Map<String, Object> body = validRegisterBody();
+        // 60 characters once trimmed: valid, although the raw value is longer.
+        body.put("firstName", "  " + "N".repeat(60) + " ");
+        body.put("lastName", "\tPerera ");
+        body.put("preferredName", " Nim ");
+        body.put("phone", " +94771234567  ");
+        body.put("email", " nimal@example.com ");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> contact = ((List<Map<String, Object>>) body.get("emergencyContacts")).get(0);
+        contact.put("name", " Kamala Perera ");
+        contact.put("phone", " +94711234567 ");
+        contact.put("alternatePhone", " +94712222222 ");
+
+        JsonNode member = registered(body);
+
+        assertThat(member.get("firstName").asText()).isEqualTo("N".repeat(60));
+        assertThat(member.get("lastName").asText()).isEqualTo("Perera");
+        assertThat(member.get("preferredName").asText()).isEqualTo("Nim");
+        assertThat(member.get("phone").asText()).isEqualTo("+94771234567");
+        assertThat(member.get("email").asText()).isEqualTo("nimal@example.com");
+        JsonNode savedContact = member.get("emergencyContacts").get(0);
+        assertThat(savedContact.get("name").asText()).isEqualTo("Kamala Perera");
+        assertThat(savedContact.get("phone").asText()).isEqualTo("+94711234567");
+        assertThat(savedContact.get("alternatePhone").asText()).isEqualTo("+94712222222");
+    }
+
+    @Test
+    void whitespaceOnlyValuesAreStillMissing() {
+        Map<String, Object> body = validRegisterBody();
+        body.put("lastName", "   ");
+        body.put("phone", "  ");
+        body.put("email", "   ");
+
+        JsonNode problem = assertProblem(register(body), HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+
+        assertThat(fieldErrors(problem)).containsExactlyInAnyOrder("lastName:REQUIRED", "phone:REQUIRED");
     }
 
     @Test

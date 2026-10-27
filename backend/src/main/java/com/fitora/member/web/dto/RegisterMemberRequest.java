@@ -38,4 +38,13 @@ public record RegisterMemberRequest(
         List<@NotNull(message = "REQUIRED") @Valid EmergencyContactInput> emergencyContacts,
         List<@NotNull(message = "REQUIRED") @Valid HealthWarningInput> healthWarnings,
         Boolean createPortalAccess) implements MemberFieldsInput {
+
+    /** Trims names, phone and email before validation. */
+    public RegisterMemberRequest {
+        firstName = Trim.strip(firstName);
+        lastName = Trim.strip(lastName);
+        preferredName = Trim.strip(preferredName);
+        phone = Trim.strip(phone);
+        email = Trim.strip(email);
+    }
 }

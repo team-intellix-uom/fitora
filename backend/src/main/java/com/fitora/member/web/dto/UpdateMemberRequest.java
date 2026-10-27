@@ -38,4 +38,13 @@ public record UpdateMemberRequest(
         UUID homeBranchId,
         LocalDate joinedOn,
         @NotNull(message = "REQUIRED") MemberStatus status) implements MemberFieldsInput {
+
+    /** Trims names, phone and email before validation. */
+    public UpdateMemberRequest {
+        firstName = Trim.strip(firstName);
+        lastName = Trim.strip(lastName);
+        preferredName = Trim.strip(preferredName);
+        phone = Trim.strip(phone);
+        email = Trim.strip(email);
+    }
 }
