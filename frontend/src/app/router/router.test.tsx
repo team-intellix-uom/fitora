@@ -6,7 +6,7 @@ import { renderApp } from '@/test/render';
 /** Each role lands on its home, in the right layout, with a role-filtered menu. */
 describe('app routing by role', () => {
   it.each<[Role, string, string]>([
-    ['OWNER', 'Dashboard', 'Main'],
+    ['OWNER', 'Your gym, at a glance.', 'Main'],
     ['RECEPTIONIST', 'Reception', 'Main'],
     ['FINANCE', 'Finance', 'Main'],
     ['TRAINER', 'Trainer home', 'Main'],
