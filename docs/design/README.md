@@ -65,6 +65,7 @@ Status always needs a **text label + colour** (`<Badge>`). Colour alone never ca
 | `skeleton.png` | 32:74 Loading skeleton | card with a heading and 3 rows |
 | `confirm-dialog.png` | 32:52 Confirmation dialog | large title, muted description, Confirm stacked above Cancel, no dividers or close button |
 | `32-43-data-table.png` | 32:43 Data table (MCP screenshot; raw code is in `tokens.json`) | section title, regular-weight header row, 1px `border` dividers, plain-text cells |
+| `icons.png` | 27:3–27:24 Icons | 8 outline icons, mapped to lucide-react in [`icons.md`](./icons.md) |
 
 `inputs.png` (32:68) is also the reference for **FilterDrawer**: title, fields, then
 "Apply filters" (primary) above "Reset" (secondary).
@@ -147,6 +148,19 @@ Follow-ups outside the design-system files (owners' call):
 - Feature-local inputs (`features/*/components/Select.tsx`, `Textarea.tsx`, `StaffUserFormModal`,
   `ContactStep`, `PhotoPicker`, the members pages) still use the old `ring-brand-primary/30`
   focus; moving them to the shared `Select`/`Input` fixes this.
+
+## Checking `/dev/components`
+
+The gallery (`frontend/src/app/dev/`, one file per section in `sections/`) shows every
+component in every state it supports, each with a caption. Before merging a UI change:
+
+1. Open `/dev/components` (`npm run dev`) at **1440**, **768** and **375 px** wide.
+   Nothing should make the page scroll sideways. The DataTable scrolls inside its own
+   wrapper, and its `hideBelow` columns drop out at the smaller widths.
+2. Tab through each section. Every stop must show the focus ring (see Contrast and focus).
+3. Open the overlays (Modal, ConfirmDialog, FilterDrawer) and close them with Esc.
+
+Hover and focus are left live rather than faked, so point at and Tab to the buttons.
 
 ## Typography
 
