@@ -21,6 +21,8 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import org.hibernate.annotations.BatchSize;
+
 /**
  * A gym member of one tenant (docs/api/members.md). Members are never deleted, only archived, so
  * a member number is never reused.
@@ -117,10 +119,12 @@ public class Member {
 
     @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position ASC")
+    @BatchSize(size = 100)
     private List<EmergencyContact> emergencyContacts = new ArrayList<>();
 
     @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("active DESC, createdAt ASC")
+    @BatchSize(size = 100)
     private List<HealthWarning> healthWarnings = new ArrayList<>();
 
     protected Member() {

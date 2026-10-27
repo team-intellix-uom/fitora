@@ -1,0 +1,308 @@
+package com.fitora.member.service;
+
+import static com.fitora.member.repository.MemberSpecifications.hasStatusIn;
+import static com.fitora.member.repository.MemberSpecifications.inHomeBranch;
+import static com.fitora.member.repository.MemberSpecifications.inTenant;
+import static com.fitora.member.repository.MemberSpecifications.matches;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fitora.member.domain.Address;
+import com.fitora.member.domain.IdType;
+import com.fitora.member.domain.Member;
+import com.fitora.member.domain.MemberStatus;
+import com.fitora.member.domain.PortalAccess;
+import com.fitora.member.repository.MemberRepository;
+import com.fitora.member.service.MemberValidationException.FieldProblem;
+import com.fitora.member.support.MemberBranchDirectory;
+import com.fitora.member.support.MemberTenantProvider;
+import com.fitora.member.support.PageResponse;
+import com.fitora.member.web.dto.AddressDto;
+import com.fitora.member.web.dto.ArchiveMemberRequest;
+import com.fitora.member.web.dto.EmergencyContactInput;
+import com.fitora.member.web.dto.HealthWarningInput;
+import com.fitora.member.web.dto.MemberResponse;
+import com.fitora.member.web.dto.MemberSummaryResponse;
+import com.fitora.member.web.dto.RegisterMemberRequest;
+import com.fitora.member.web.dto.UpdateMemberRequest;
+
+/**
+ * Member records (docs/api/members.md). The tenant always comes from {@link MemberTenantProvider},
+ * and every query filters by it: a member of another tenant is simply not found.
+ */
+@Service
+public class MemberService {
+
+    public static final int MAX_PAGE_SIZE = 100;
+
+    /** Sortable request fields and the entity properties behind them. */
+    private static final Map<String, String> SORTABLE = Map.of(
+            "memberNumber", "memberSeq",
+            "lastName", "lastName",
+            "joinedOn", "joinedOn",
+            "createdAt", "createdAt");
+
+    private static final Set<MemberStatus> DEFAULT_STATUSES =
+            EnumSet.of(MemberStatus.ACTIVE, MemberStatus.INACTIVE);
+
+    private final MemberRepository members;
+    private final MemberNumberGenerator numbers;
+    private final MemberTenantLock tenantLock;
+    private final QrTokenGenerator qrTokens;
+    private final MemberMapper mapper;
+    private final MemberTenantProvider tenants;
+    private final MemberBranchDirectory branches;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    public MemberService(MemberRepository members, MemberNumberGenerator numbers,
+            MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
+            MemberTenantProvider tenants, MemberBranchDirectory branches, Clock clock, ZoneId zone) {
+        this.members = members;
+        this.numbers = numbers;
+        this.tenantLock = tenantLock;
+        this.qrTokens = qrTokens;
+        this.mapper = mapper;
+        this.tenants = tenants;
+        this.branches = branches;
+        this.clock = clock;
+        this.zone = zone;
+    }
+
+    /**
+     * Registers an ACTIVE member in {@code homeBranchId}, or in the current branch when the body
+     * names none.
+     */
+    @Transactional
+    public MemberResponse register(RegisterMemberRequest request, UUID currentBranchId) {
+        UUID tenantId = tenants.currentTenantId();
+        UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : currentBranchId;
+        requireBranchOfTenant(tenantId, homeBranchId);
+        String idNumber = normaliseIdNumber(request.idNumber());
+
+        // The number generator takes the tenant lock, which also serialises the duplicate check.
+        MemberNumberGenerator.MemberNumber number = numbers.next(tenantId);
+        rejectDuplicateId(tenantId, request.idType(), idNumber, null);
+
+        Instant now = now();
+        Member member = new Member(tenantId, number.seq(), number.value(), qrTokens.newToken(), now);
+        applyPersonalDetails(member, request.firstName(), request.lastName(), request.preferredName(),
+                request.phone(), request.email(), request.address());
+        member.setGender(request.gender());
+        member.setDateOfBirth(request.dateOfBirth());
+        member.setIdentity(request.idType(), idNumber);
+        member.setHomeBranchId(homeBranchId);
+        member.setJoinedOn(request.joinedOn() != null ? request.joinedOn() : today());
+        for (EmergencyContactInput c : request.emergencyContacts()) {
+            member.addEmergencyContact(c.name().strip(), c.relationship().strip(), c.phone(),
+                    blankToNull(c.alternatePhone()));
+        }
+        if (request.healthWarnings() != null) {
+            for (HealthWarningInput w : request.healthWarnings()) {
+                member.addHealthWarning(w.condition().strip(), w.severity(), blankToNull(w.notes()),
+                        w.active() == null || w.active(), now);
+            }
+        }
+        // TODO(M2-auth): when createPortalAccess is true, ask the auth module to invite a MEMBER
+        // user (409 EMAIL_ALREADY_EXISTS) and set portalAccess to INVITED. Until then it stays NONE.
+        // TODO(F6): AuditService.record(MEMBER_REGISTERED).
+        return mapper.toResponse(members.saveAndFlush(member));
+    }
+
+    /** Members whose home branch is {@code branchId}. Archived only when asked for. */
+    @Transactional(readOnly = true)
+    public PageResponse<MemberSummaryResponse> search(UUID branchId, String search,
+            List<MemberStatus> statuses, Pageable pageable) {
+        UUID tenantId = tenants.currentTenantId();
+        Set<MemberStatus> wanted = statuses == null || statuses.isEmpty()
+                ? DEFAULT_STATUSES
+                : EnumSet.copyOf(statuses);
+        Page<Member> page = members.findAll(
+                inTenant(tenantId).and(inHomeBranch(branchId)).and(hasStatusIn(wanted))
+                        .and(matches(search)),
+                toEntityPageable(pageable));
+        return PageResponse.of(page, mapper::toSummary);
+    }
+
+    @Transactional(readOnly = true)
+    public MemberResponse get(UUID id) {
+        return mapper.toResponse(find(id));
+    }
+
+    @Transactional
+    public MemberResponse update(UUID id, UpdateMemberRequest request) {
+        UUID tenantId = tenants.currentTenantId();
+        Member member = find(id);
+        requireNotArchived(member);
+        UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : member.getHomeBranchId();
+        requireBranchOfTenant(tenantId, homeBranchId);
+        String email = normaliseEmail(request.email());
+        if (email == null && member.getPortalAccess() != PortalAccess.NONE) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "EMAIL_REQUIRED_FOR_PORTAL",
+                    "Email required for portal access",
+                    "This member has portal access, so the email can't be cleared.");
+        }
+        String idNumber = normaliseIdNumber(request.idNumber());
+        tenantLock.lock(tenantId);
+        rejectDuplicateId(tenantId, request.idType(), idNumber, member.getId());
+
+        applyPersonalDetails(member, request.firstName(), request.lastName(), request.preferredName(),
+                request.phone(), request.email(), request.address());
+        member.setGender(request.gender());
+        member.setDateOfBirth(request.dateOfBirth());
+        member.setIdentity(request.idType(), idNumber);
+        member.setHomeBranchId(homeBranchId);
+        if (request.joinedOn() != null) {
+            member.setJoinedOn(request.joinedOn());
+        }
+        member.changeStatus(request.status());
+        member.touch(now());
+        // TODO(F6): AuditService.record(MEMBER_UPDATED, { before, after }).
+        return mapper.toResponse(members.saveAndFlush(member));
+    }
+
+    @Transactional
+    public MemberResponse archive(UUID id, ArchiveMemberRequest request) {
+        Member member = find(id);
+        if (member.isArchived()) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ALREADY_ARCHIVED",
+                    "Member already archived", "This member is already archived.");
+        }
+        // TODO(M2-auth): disable the member's portal user and revoke their sessions.
+        // TODO(M3): 422 MEMBER_HAS_ACTIVE_MEMBERSHIP once the membership module exposes it.
+        // TODO(F6): AuditService.record(MEMBER_ARCHIVED).
+        member.archive(request != null ? blankToNull(request.reason()) : null, now());
+        return mapper.toResponse(members.saveAndFlush(member));
+    }
+
+    @Transactional
+    public MemberResponse restore(UUID id) {
+        UUID tenantId = tenants.currentTenantId();
+        Member member = find(id);
+        if (!member.isArchived()) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_NOT_ARCHIVED",
+                    "Member not archived", "Only an archived member can be restored.");
+        }
+        tenantLock.lock(tenantId);
+        rejectDuplicateId(tenantId, member.getIdType(), member.getIdNumber(), member.getId());
+        // TODO(M2-auth): re-enable the member's portal user (without signing them in).
+        // TODO(F6): AuditService.record(MEMBER_RESTORED).
+        member.restore(now());
+        return mapper.toResponse(members.saveAndFlush(member));
+    }
+
+    private Member find(UUID id) {
+        return members.findByIdAndTenantId(id, tenants.currentTenantId())
+                .orElseThrow(MemberNotFoundException::new);
+    }
+
+    private static void requireNotArchived(Member member) {
+        if (member.isArchived()) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ARCHIVED",
+                    "Member archived", "Restore the member before changing it.");
+        }
+    }
+
+    // TODO(F5): also check that the caller may act in this branch (403 FORBIDDEN otherwise).
+    private void requireBranchOfTenant(UUID tenantId, UUID branchId) {
+        if (!branches.isBranchOfTenant(tenantId, branchId)) {
+            throw new MemberValidationException("BRANCH_NOT_IN_TENANT",
+                    "The home branch is not a branch of this gym.",
+                    List.of(new FieldProblem("homeBranchId", "BRANCH_NOT_IN_TENANT")));
+        }
+    }
+
+    /** {@code 409} when another non-archived member of the tenant has this ID document. */
+    private void rejectDuplicateId(UUID tenantId, IdType idType, String idNumber, UUID excludedId) {
+        Optional<Member> existing = excludedId == null
+                ? members.findFirstByTenantIdAndIdTypeAndIdNumberAndStatusNot(
+                        tenantId, idType, idNumber, MemberStatus.ARCHIVED)
+                : members.findFirstByTenantIdAndIdTypeAndIdNumberAndStatusNotAndIdNot(
+                        tenantId, idType, idNumber, MemberStatus.ARCHIVED, excludedId);
+        existing.ifPresent(other -> {
+            throw duplicateId(other.getId(), other.getMemberNumber());
+        });
+    }
+
+    static MemberRuleException duplicateId(UUID existingId, String existingNumber) {
+        Map<String, Object> extensions = existingId == null
+                ? Map.of()
+                : Map.of("existingMemberId", existingId, "existingMemberNumber", existingNumber);
+        return new MemberRuleException(HttpStatus.CONFLICT, "ID_NUMBER_ALREADY_EXISTS",
+                "ID number already registered",
+                "Another member of this gym is registered with the same ID.", extensions);
+    }
+
+    private static void applyPersonalDetails(Member member, String firstName, String lastName,
+            String preferredName, String phone, String email, AddressDto address) {
+        member.setFirstName(firstName.strip());
+        member.setLastName(lastName.strip());
+        member.setPreferredName(blankToNull(preferredName));
+        member.setPhone(phone);
+        member.setEmail(normaliseEmail(email));
+        member.setAddress(new Address(address.line1().strip(), blankToNull(address.line2()),
+                address.city().strip(), blankToNull(address.postalCode())));
+    }
+
+    /** Clamps the size, maps sort fields to entity properties and adds a stable tie-breaker. */
+    private static Pageable toEntityPageable(Pageable requested) {
+        List<Sort.Order> orders = new ArrayList<>();
+        for (Sort.Order order : requested.getSort()) {
+            String property = SORTABLE.get(order.getProperty());
+            if (property == null) {
+                throw new MemberValidationException("VALIDATION_FAILED",
+                        "Sort by memberNumber, lastName, joinedOn or createdAt.",
+                        List.of(new FieldProblem("sort", "INVALID_SORT")));
+            }
+            orders.add(new Sort.Order(order.getDirection(), property));
+        }
+        if (orders.isEmpty()) {
+            orders.add(Sort.Order.desc("createdAt"));
+        }
+        orders.add(Sort.Order.asc("id"));
+        int size = Math.min(Math.max(requested.getPageSize(), 1), MAX_PAGE_SIZE);
+        return PageRequest.of(requested.getPageNumber(), size, Sort.by(orders));
+    }
+
+    private static String normaliseIdNumber(String idNumber) {
+        return idNumber.strip().toUpperCase(Locale.ROOT);
+    }
+
+    private static String normaliseEmail(String email) {
+        String value = blankToNull(email);
+        return value == null ? null : value.toLowerCase(Locale.ROOT);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private Instant now() {
+        // PostgreSQL keeps microseconds; truncating keeps responses equal to what a reload returns.
+        return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(zone));
+    }
+}
