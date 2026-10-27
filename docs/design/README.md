@@ -24,7 +24,7 @@ standalone logo/favicon SVG files, which are artwork.
 | `carbon` / `carbon-900` | `#202124` | `neutral/carbon`, `text/primary` |
 | `muted` / `carbon-500` | `#686B70` | `text/secondary` |
 | `brand-primary` | `#C4511F` | `brand/primary` (burnt orange) |
-| `brand-primary-hover` | `#A64018` | *png:* `button.png` primary hover |
+| `brand-primary-hover` | `#A64018` | *png:* `button.png` primary hover; also all small brand-coloured text (contrast) |
 | `brand-subtle` | `#FFF0E8` | `brand/subtle` (pale orange) |
 | `page` | `#F5F5F3` | `background/page` (off-white) |
 | `surface` | `#FFFFFF` | `background/surface` |
@@ -105,9 +105,48 @@ square corners. That reads as "radius not set", not a design decision, so the co
 | Pagination | everything | not drawn: "Showing 21–40 of 312", "Page 2 of 16", secondary Prev/Next buttons, optional "Rows per page" select |
 | FilterDrawer | overlay, close button, slide-in, mobile | slides in from the right (`max-w-sm`); full width on mobile; Esc, overlay click or × closes it |
 | ConfirmDialog | destructive, loading, mobile | red Confirm button / spinner + Cancel disabled / buttons full width under 640px |
-| All of the above | keyboard focus | `focus-visible` brand ring (step 3 checks this against `button.png`'s focus style) |
+| All of the above | keyboard focus | 2px `carbon-900` ring, as in `button.png` focus column (see Contrast and focus) |
 
 Disabled = 50% opacity follows the disabled column of `button.png`.
+
+## Contrast and focus
+
+`frontend/src/styles/tokens.test.ts` computes WCAG 2 contrast ratios straight from `tokens.ts`,
+so a token change that breaks contrast fails CI. Body-size text must reach **4.5:1**;
+control outlines, focus rings and icons must reach **3:1**.
+
+| Pair | Ratio |
+| ---- | ----- |
+| `carbon-900` on `page` / `surface` | 14.75 / 16.10 |
+| `muted` on `page` / `surface` / `carbon-50` | 4.90 / 5.35 / 4.95 |
+| white on `brand-primary` / `brand-primary-hover` | 4.62 / 6.24 |
+| white on `danger` / `danger-hover` | 6.57 / 8.11 |
+| `brand-primary-hover` on `page` / `surface` / `brand-subtle` | 5.71 / 6.24 / 5.61 |
+| status text on its `-subtle` (success / warning / danger / info) | 6.08 / 6.14 / 5.76 / 4.83 |
+| `border-strong` on `surface` / `page` (non-text) | 3.60 / 3.30 |
+| focus ring `carbon-900` on `page` / `surface` (non-text) | 14.75 / 16.10 |
+
+**Brand-coloured text uses `brand-primary-hover`.** Figma's `brand/primary` (`#C4511F`) is
+only 4.23:1 on `page` and 4.16:1 on `brand-subtle`, so it fails as small text. The token is
+unchanged and is still used for fills, checked controls and icons (≥ 3:1). Small brand text
+uses `text-brand-primary-hover` (`#A64018`): the active Tab (`tabs.png` draws `brand/primary`)
+and the tertiary Button.
+
+**Focus ring = `button.png` focus column.** Every keyboard stop in `ui/` draws a 2px
+`carbon-900` ring with a 2px offset (Figma draws it on the edge; the offset keeps it at 14:1+
+next to the page even around the red destructive button, where carbon on red is only 2.45:1).
+Fields use a 2px carbon outline (border + 1px ring), or `danger` when invalid. Toast and
+WarningBanner close buttons use the text colour (`ring-current`). `components/ui/focusRing.test.tsx`
+tabs through every component and fails if a stop has no ring.
+
+Follow-ups outside the design-system files (owners' call):
+- `styles/globals.css` still has the global `:focus-visible` rule in `brand-primary`. It
+  should be `ring-carbon-900` to match; it only affects elements without their own ring.
+- `text-brand-primary` as small text on `page` in `NavList`, `MemberPortalLayout`, `UserMenu`,
+  `NotFound`, `ProfileTabs` and the auth page links should become `text-brand-primary-hover`.
+- Feature-local inputs (`features/*/components/Select.tsx`, `Textarea.tsx`, `StaffUserFormModal`,
+  `ContactStep`, `PhotoPicker`, the members pages) still use the old `ring-brand-primary/30`
+  focus; moving them to the shared `Select`/`Input` fixes this.
 
 ## Typography
 

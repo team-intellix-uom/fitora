@@ -179,8 +179,8 @@ export function DataTable<T>({
                           type="button"
                           onClick={() => toggleSort(column.id)}
                           className={cn(
-                            '-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-brand-primary',
-                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary',
+                            '-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-brand-primary-hover',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900',
                             sorted && 'font-semibold',
                           )}
                         >

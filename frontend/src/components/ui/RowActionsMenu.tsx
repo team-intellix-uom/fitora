@@ -122,7 +122,7 @@ export function RowActionsMenu({ actions, label }: RowActionsMenuProps) {
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close(false) : setOpen('first'))}
         onKeyDown={onTriggerKeyDown}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-carbon-50 hover:text-carbon-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-carbon-50 hover:text-carbon-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900 focus-visible:ring-offset-2"
       >
         <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
       </button>
@@ -151,7 +151,7 @@ export function RowActionsMenu({ actions, label }: RowActionsMenuProps) {
                 }}
                 className={cn(
                   'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-body',
-                  'hover:bg-carbon-50 focus-visible:bg-carbon-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary',
+                  'hover:bg-carbon-50 focus-visible:bg-carbon-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-carbon-900',
                   'disabled:cursor-not-allowed disabled:opacity-50',
                   action.destructive ? 'text-danger' : 'text-carbon-900',
                 )}

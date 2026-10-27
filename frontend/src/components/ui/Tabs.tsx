@@ -130,10 +130,10 @@ export function Tab({ value, disabled, className, children, ...rest }: TabProps)
       onKeyDown={onKeyDown}
       className={cn(
         'shrink-0 whitespace-nowrap rounded-md py-2 text-base transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900 focus-visible:ring-offset-2',
         'disabled:cursor-not-allowed disabled:opacity-50',
         selected
-          ? 'font-semibold text-brand-primary'
+          ? 'font-semibold text-brand-primary-hover'
           : // derived: hover = carbon text
             'font-medium text-muted hover:text-carbon-900',
         className,
@@ -159,7 +159,10 @@ export function TabPanel({ value, className, ...rest }: TabPanelProps) {
       id={panelId(baseId, value)}
       aria-labelledby={tabId(baseId, value)}
       tabIndex={0}
-      className={className}
+      className={cn(
+        'rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900 focus-visible:ring-offset-2',
+        className,
+      )}
       {...rest}
     />
   );

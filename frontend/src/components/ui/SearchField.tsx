@@ -50,7 +50,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
             onClear?.();
             inputRef.current?.focus();
           }}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-carbon-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-carbon-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900"
         >
           <X aria-hidden="true" className="h-4 w-4" />
         </button>

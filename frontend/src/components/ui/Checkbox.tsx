@@ -61,7 +61,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
             'border-border-strong',
             'checked:border-brand-primary checked:bg-brand-primary',
             'indeterminate:border-brand-primary indeterminate:bg-brand-primary',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900 focus-visible:ring-offset-2',
             'disabled:cursor-not-allowed',
             invalid && 'border-danger',
           )}

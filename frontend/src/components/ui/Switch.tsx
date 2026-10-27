@@ -43,7 +43,7 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch
         }}
         className={cn(
           'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900 focus-visible:ring-offset-2',
           'disabled:cursor-not-allowed',
           checked
             ? 'border-brand-primary bg-brand-primary'

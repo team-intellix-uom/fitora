@@ -61,7 +61,7 @@ export function FilterDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close filters"
-            className="-mr-1 rounded-md p-1 text-muted hover:bg-carbon-50 hover:text-carbon-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            className="-mr-1 rounded-md p-1 text-muted hover:bg-carbon-50 hover:text-carbon-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900"
           >
             <X aria-hidden="true" className="h-5 w-5" />
           </button>

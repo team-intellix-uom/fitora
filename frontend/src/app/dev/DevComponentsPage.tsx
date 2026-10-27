@@ -340,12 +340,12 @@ export default function DevComponentsPage() {
     <main id="main-content" className="mx-auto max-w-content px-4 py-8 sm:px-8">
       <PageHeader
         title="Component gallery"
-        eyebrow="Dev only · Phase 0 · Member 5"
+        eyebrow="Dev only · Phase 0 · Member 3"
         description="Every design-system primitive and variant. Not bundled in production."
         actions={
           <>
             <HealthStatus />
-            <Link to={ROUTES.root} className="text-sm font-medium text-brand-primary underline">
+            <Link to={ROUTES.root} className="text-sm font-medium text-brand-primary-hover underline">
               Back to app
             </Link>
           </>
