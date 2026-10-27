@@ -42,6 +42,8 @@ import { colors } from '@/styles/tokens';
 
 import { ROUTES } from '../router/routes';
 
+import { DataTableDemo } from './DataTableDemo';
+
 /** Every colour token, flattened to Tailwind names (`carbon-500`, `brand-primary`, `success-subtle`, …). */
 const COLOR_TOKENS: [string, string][] = Object.entries(colors).flatMap(([group, value]) =>
   typeof value === 'string'
@@ -424,6 +426,10 @@ export default function DevComponentsPage() {
       <FormControlsDemo />
 
       <DisplayDemo />
+
+      <Section title="DataTable · Pagination · FilterDrawer · ConfirmDialog">
+        <DataTableDemo />
+      </Section>
 
       <Section title="Card">
         <Card className="max-w-md">

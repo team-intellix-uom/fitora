@@ -16,10 +16,12 @@ export default {
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
         'slide-in-left': { from: { transform: 'translateX(-100%)' }, to: { transform: 'none' } },
+        'slide-in-right': { from: { transform: 'translateX(100%)' }, to: { transform: 'none' } },
       },
       animation: {
         'fade-in': 'fade-in 150ms ease-out',
         'slide-in-left': 'slide-in-left 200ms ease-out',
+        'slide-in-right': 'slide-in-right 200ms ease-out',
       },
     },
   },

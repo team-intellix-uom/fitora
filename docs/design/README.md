@@ -5,6 +5,7 @@ Source: Figma file `pbi3CGmDFdC4E1tv29oFtP`, page **01 Foundations & Components*
 **Don't call Figma for these values.** Our plan has a very small MCP call limit. The raw
 responses are saved in [`tokens.json`](./tokens.json); read them there. If you do make a new
 call, append its raw result under `calls` and update `callBudget.used`.
+Calls used so far: **4 of ~6** (3:2 ×2, 3:95, 32:43).
 
 | Folder / file | Contents |
 | ------------- | -------- |
@@ -23,16 +24,90 @@ standalone logo/favicon SVG files, which are artwork.
 | `carbon` / `carbon-900` | `#202124` | `neutral/carbon`, `text/primary` |
 | `muted` / `carbon-500` | `#686B70` | `text/secondary` |
 | `brand-primary` | `#C4511F` | `brand/primary` (burnt orange) |
-| `brand-primary-hover` | `#A9461B` | *derived:* primary × 0.86 |
+| `brand-primary-hover` | `#A64018` | *png:* `button.png` primary hover |
 | `brand-subtle` | `#FFF0E8` | `brand/subtle` (pale orange) |
 | `page` | `#F5F5F3` | `background/page` (off-white) |
 | `surface` | `#FFFFFF` | `background/surface` |
-| `border` | `#E3E3E0` | `border/default` |
-| `success` / `success-subtle` | `#216746` / `#EAF5EE` | `status/success`, `status/success-bg` |
-| `warning`, `danger`, `info` (+ `-subtle`, `danger-hover`) | unchanged | **TODO(figma):** not in any frame fetched yet |
+| `border` | `#E3E3E0` | `border/default` (cards, dividers, secondary buttons) |
+| `border-strong` | `#85878B` | *png:* form-field outline in `search-field.png` / `select.png` |
+| `success` / `success-subtle` | `#216746` / `#EAF5EE` | `status/success`, `status/success-bg` (matches `badges.png`) |
+| `warning` / `warning-subtle` | `#81520A` / `#FFF5D9` | *png:* `badges.png` Pending |
+| `danger` / `danger-subtle` | `#B42318` / `#FEECEB` | *png:* `button.png` destructive fill / `badges.png` Expired |
+| `danger-hover` | `#9B1E15` | *derived:* danger × 0.86 (no distinct destructive hover in `button.png`) |
+| `info` / `info-subtle` | unchanged | **TODO(figma):** no Info badge or frame exported yet |
 | `carbon-50…950` (except 500/900) | see tokens.ts | *derived* neutral scale around carbon |
 
+*png* means the colour was sampled from an exported frame PNG (the darkest solid pixel for
+text and outlines). Sampling `badges.png` for the Active badge returned exactly `#216746`, the
+Figma variable, which shows the method is reliable.
+
 Status always needs a **text label + colour** (`<Badge>`). Colour alone never carries meaning.
+
+## Frame PNGs (`frames/`)
+
+| File | Figma frame | States drawn |
+| ---- | ----------- | ------------ |
+| `3-2-brand-foundations.png` | 3:2 Brand foundations | — |
+| `badges.png` | Badge / Active, Pending, Expired, Neutral | 4 variants (no Info) |
+| `button.png` | Button | primary, secondary, tertiary, destructive × default, hover, focus, disabled, loading |
+| `select.png` | 32:25 Select field | default |
+| `search-field.png` | 32:77 Search field | default (the yellow "Search" is a Figma find highlight, not design) |
+| `checkbox.png`, `checkbox-2.png` | 32:10 / 32:15 Checkbox / Checked | checked (the two files are identical) |
+| `switch.png` | 32:20 Switch / On | on (the thumb is drawn on the left, which looks like a Figma slip; the code puts it on the right when on) |
+| `tabs.png` | 5:30 Tabs | selected + unselected |
+| `inputs.png` | **32:68 Filter drawer**, not the input frames 3:78–3:91 | fields, primary + secondary buttons |
+| `kpi-card.png` | 5:10 KPI card | label, value, caption (no delta or icon) |
+| `toast.png` | 5:14 Toast | success only |
+| `avatar.png` | 5:17 Avatar | initials (`brand-subtle` / `brand-primary-hover`) |
+| `session-card.png` | 5:21 Session card | time • title, then trainer · room · capacity |
+| `empty-state.png` | 5:25 Empty state | title + description, left-aligned, no icon or action |
+| `warning-banner.png` | 5:34 Warning banner | warning only (title + body) |
+| `skeleton.png` | 32:74 Loading skeleton | card with a heading and 3 rows |
+| `confirm-dialog.png` | 32:52 Confirmation dialog | large title, muted description, Confirm stacked above Cancel, no dividers or close button |
+| `32-43-data-table.png` | 32:43 Data table (MCP screenshot; raw code is in `tokens.json`) | section title, regular-weight header row, 1px `border` dividers, plain-text cells |
+
+`inputs.png` (32:68) is also the reference for **FilterDrawer**: title, fields, then
+"Apply filters" (primary) above "Reset" (secondary).
+
+Every colour sampled from the 2b PNGs matched an existing token, so they added no new tokens.
+
+**PageHeader has no Figma reference.** Its title uses Fitora/Heading on tablet and up, and
+Fitora/Section on mobile. Its description uses Fitora/Body muted, and its spacing comes from
+the space tokens.
+
+### Corner radius where Figma leaves it unset
+
+Avatar, Toast, Warning banner, Empty state and the Loading skeleton card are drawn with sharp,
+square corners. That reads as "radius not set", not a design decision, so the code uses:
+
+| Component | Radius | Why |
+| --------- | ------ | --- |
+| KpiCard, SessionCard | 12 (`rounded-xl`) | drawn rounded in Figma; same as `Card` |
+| EmptyState, SkeletonCard | 12 (`rounded-xl`) | *derived*: surface card, same as `Card` |
+| Toast, WarningBanner | 8 (`rounded-lg`) | *derived*: thin bar, same as Badge/inputs |
+| Avatar | circle | *derived*: same as the members feature's `MemberAvatar` |
+
+### States not drawn in Figma (derived in code, marked `// derived:`)
+
+| Component | Derived state | Rule |
+| --------- | ------------- | ---- |
+| Input, Select, SearchField | focus / disabled / error | brand border + soft brand ring / `carbon-50` fill + muted text / `danger` border |
+| Checkbox | unchecked, indeterminate, error, disabled | surface + `border-strong` / brand fill + minus / `danger` border / 50% opacity |
+| Switch | off, disabled | surface track, `border-strong` outline + thumb / 50% opacity |
+| Tabs | hover, disabled | carbon-900 text / 50% opacity |
+| KpiCard | change vs last period, icon, loading | arrow + text in `success` / `danger` / `muted` (the trend is spelled out, e.g. "up 12%", or "No change"); icon in a brand-subtle chip; skeletons + `aria-busy` |
+| SessionCard | end time, status, actions | "09:00–10:00"; Badge and actions on the right |
+| WarningBanner | danger / info / success, action, dismiss | same layout with that variant's colours (`info` is still TODO); a close (×) button |
+| Toast | error / warning / info, title, dismiss | same layout with that variant's colours and their existing icons; dismiss button kept for accessibility |
+| EmptyState | icon, action | icon in a brand-subtle chip above the title; action below |
+| Skeleton (bar) | colour | stays `carbon-100`, so it shows up on the page background too; `SkeletonCard` uses Figma's `page` grey on white |
+| DataTable | sorting, paging, row actions, loading, empty, error, toolbar, radius | header button with an arrow icon (`aria-sort`); `Pagination` below the table; "More actions" menu button; skeleton rows; the empty-state copy from `empty-state.png`; a danger `WarningBanner` with "Try again"; a search/filter slot above the table; radius 12 like `Card`. Status cells use `Badge` (Figma shows plain text). |
+| Pagination | everything | not drawn: "Showing 21–40 of 312", "Page 2 of 16", secondary Prev/Next buttons, optional "Rows per page" select |
+| FilterDrawer | overlay, close button, slide-in, mobile | slides in from the right (`max-w-sm`); full width on mobile; Esc, overlay click or × closes it |
+| ConfirmDialog | destructive, loading, mobile | red Confirm button / spinner + Cancel disabled / buttons full width under 640px |
+| All of the above | keyboard focus | `focus-visible` brand ring (step 3 checks this against `button.png`'s focus style) |
+
+Disabled = 50% opacity follows the disabled column of `button.png`.
 
 ## Typography
 
