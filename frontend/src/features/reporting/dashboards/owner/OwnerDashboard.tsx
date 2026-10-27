@@ -1,9 +1,10 @@
-import { AlertTriangle, Plus } from 'lucide-react';
+import { AlertTriangle, BarChart3, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { ROUTES } from '@/app/router/routes';
 import { Button, buttonVariants, EmptyState } from '@/components/ui';
 import { useBranch } from '@/lib/branch';
+import { cn } from '@/lib/utils/cn';
 import { APP_TIME_ZONE } from '@/lib/utils/date';
 
 import { useDashboard } from '../../api';
@@ -13,6 +14,7 @@ import { useDashboardFilters } from '../../useDashboardFilters';
 
 import { OwnerCharts } from './OwnerCharts';
 import { OwnerKpiRow, OwnerKpiRowSkeleton } from './OwnerKpiRow';
+import { OwnerLists, UpcomingSessionsCard } from './OwnerLists';
 
 /** Charts and lists: wide cards span 2 of 3 columns on desktop (Figma). */
 const SECTION_GRID = 'grid grid-cols-1 gap-4 lg:grid-cols-3';
@@ -29,7 +31,9 @@ const longDateFmt = new Intl.DateTimeFormat('en-GB', {
 /** The owner's dashboard: filters, KPIs, charts and lists for one range and branch. */
 export function OwnerDashboard() {
   const { filters } = useDashboardFilters();
-  const { data, isPending, isError, refetch } = useDashboard('owner', filters);
+  const { data, isPending, isError, isPlaceholderData, refetch } = useDashboard('owner', filters);
+  // Another tenant (or a branch with no activity) gets an empty response.
+  const isEmpty = !!data && data.metrics.length === 0 && data.series.length === 0;
   const { branches } = useBranch();
 
   const branchName = filters.branchId
@@ -57,14 +61,7 @@ export function OwnerDashboard() {
         </div>
       </header>
 
-      {isPending ? (
-        <>
-          <OwnerKpiRowSkeleton />
-          <div className={SECTION_GRID}>
-            <OwnerCharts series={[]} isLoading />
-          </div>
-        </>
-      ) : isError ? (
+      {isError ? (
         <EmptyState
           icon={AlertTriangle}
           title="Could not load the dashboard"
@@ -76,12 +73,46 @@ export function OwnerDashboard() {
           }
         />
       ) : (
-        <>
-          <OwnerKpiRow metrics={data.metrics} warnings={data.warnings} />
-          <div className={SECTION_GRID}>
-            <OwnerCharts series={data.series} isLoading={false} />
-          </div>
-        </>
+        <div
+          aria-busy={isPending || isPlaceholderData}
+          className={cn(
+            'flex flex-col gap-6 transition-opacity',
+            // Old numbers stay on screen while a new filter loads; dim them.
+            isPlaceholderData && 'opacity-60',
+          )}
+        >
+          {isPending ? (
+            <OwnerKpiRowSkeleton />
+          ) : isEmpty ? (
+            <EmptyState
+              icon={BarChart3}
+              title="No numbers for this range yet"
+              description="Once members check in and payments are recorded, they show up here. Try a longer date range or another branch."
+            />
+          ) : (
+            <OwnerKpiRow metrics={data.metrics} warnings={data.warnings} />
+          )}
+
+          {isEmpty ? (
+            <div className={SECTION_GRID}>
+              <UpcomingSessionsCard isLoading={false} />
+              <OwnerLists isLoading={false} metrics={[]} />
+            </div>
+          ) : (
+            <>
+              <div className={SECTION_GRID}>
+                <OwnerCharts
+                  series={data?.series ?? []}
+                  isLoading={isPending}
+                  besideRevenue={<UpcomingSessionsCard isLoading={isPending} />}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <OwnerLists isLoading={isPending} metrics={data?.metrics ?? []} />
+              </div>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { formatLKR, formatNumber } from '@/lib/utils/format';
 
 import type { Series } from '../../types';
@@ -19,13 +21,15 @@ function rangeOf(series: Series): string {
 interface OwnerChartsProps {
   series: Series[];
   isLoading: boolean;
+  /** One-column card placed right of the revenue chart (Upcoming sessions in the Figma). */
+  besideRevenue?: ReactNode;
 }
 
 /**
  * Revenue trend (wide), then check-ins by hour and new members vs conversions.
  * A series the response does not have shows "No data yet", never made-up bars.
  */
-export function OwnerCharts({ series, isLoading }: OwnerChartsProps) {
+export function OwnerCharts({ series, isLoading, besideRevenue }: OwnerChartsProps) {
   const revenue = findSeries(OWNER_SERIES.revenue, series);
   const checkins = findSeries(OWNER_SERIES.checkinsByHour, series);
   const growth = [
@@ -52,6 +56,8 @@ export function OwnerCharts({ series, isLoading }: OwnerChartsProps) {
           />
         )}
       </OwnerChartCard>
+
+      {besideRevenue}
 
       <OwnerChartCard
         title="Check-ins by hour"

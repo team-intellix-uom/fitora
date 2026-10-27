@@ -209,3 +209,39 @@ describe('OwnerDashboard: charts', () => {
     expect(rows[2]).toHaveTextContent('27 Oct52');
   });
 });
+
+describe('OwnerDashboard: lists + states', () => {
+  it('links each list to the module that owns it', async () => {
+    renderDashboard();
+    await waitForData();
+
+    const links = {
+      'Upcoming sessions': ['View schedule', '/app/classes'],
+      'Expiring memberships': ['View memberships', '/app/memberships'],
+      'Overdue follow-ups': ['View leads', '/app/leads'],
+    } as const;
+    for (const [title, [label, href]] of Object.entries(links)) {
+      const card = screen.getByRole('region', { name: title });
+      expect(within(card).getByRole('link', { name: label })).toHaveAttribute('href', href);
+    }
+  });
+
+  it('uses the expiring_30d count while the expiring list is missing', async () => {
+    renderDashboard();
+    await waitForData();
+
+    expect(screen.getByRole('region', { name: 'Expiring memberships' })).toHaveTextContent(
+      /[\d,]+ memberships expire in the next 30 days/,
+    );
+  });
+
+  it('shows an empty dashboard when there are no numbers, but keeps the module links', async () => {
+    spyOnOwnerDashboard();
+    renderDashboard();
+
+    expect(await screen.findByText('No numbers for this range yet')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Key figures' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Revenue' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View memberships' })).toBeInTheDocument();
+  });
+});
