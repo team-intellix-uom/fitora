@@ -1,6 +1,13 @@
 import type { Metric } from '../../types';
 
-import { formatMetricValue, metricChange, orderMetrics, warningFor } from './ownerMetrics';
+import { niceMax } from './charts/BarChart';
+import {
+  formatMetricValue,
+  formatSeriesX,
+  metricChange,
+  orderMetrics,
+  warningFor,
+} from './ownerMetrics';
 
 const metric = (key: string): Metric => ({
   key,
@@ -52,5 +59,21 @@ describe('warningFor', () => {
     const warnings = [{ key: 'a', message: 'A is down' }];
     expect(warningFor('a', warnings)).toBe('A is down');
     expect(warningFor('b', warnings)).toBeUndefined();
+  });
+});
+
+describe('formatSeriesX', () => {
+  it('shortens business dates and leaves other labels alone', () => {
+    expect(formatSeriesX('2026-10-12')).toBe('12 Oct');
+    expect(formatSeriesX('06:00')).toBe('06:00');
+  });
+});
+
+describe('niceMax', () => {
+  it('rounds the top of the axis up to a round number', () => {
+    expect(niceMax(0)).toBe(1);
+    expect(niceMax(87)).toBe(100);
+    expect(niceMax(96_000)).toBe(100_000);
+    expect(niceMax(1_240_000)).toBe(1_500_000);
   });
 });

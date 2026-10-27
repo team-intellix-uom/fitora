@@ -57,3 +57,33 @@ export function warningFor(key: string, warnings: DashboardWarning[]): string | 
 export function findSeries(key: string, series: Series[]): Series | undefined {
   return series.find((s) => s.key === key);
 }
+
+/** Series the owner charts read. Only revenue_daily is in the mocks so far. */
+export const OWNER_SERIES = {
+  revenue: 'revenue_daily',
+  checkinsByHour: 'checkins_by_hour',
+  newMembers: 'new_members_daily',
+  conversions: 'conversions_daily',
+} as const;
+
+// A business date is already a Colombo day, so format it in UTC to avoid shifting it.
+const shortDayFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+});
+
+/** "2026-10-12" → "12 Oct"; anything else (e.g. "06:00") is returned as is. */
+export function formatSeriesX(x: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(x) ? shortDayFmt.format(new Date(`${x}T00:00:00Z`)) : x;
+}
+
+const compactFmt = new Intl.NumberFormat('en-LK', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+/** Axis ticks: 96000 → "LKR 96K". */
+export function formatCompactLKR(amount: number): string {
+  return `LKR ${compactFmt.format(amount)}`;
+}

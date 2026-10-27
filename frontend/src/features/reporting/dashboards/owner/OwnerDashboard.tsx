@@ -11,7 +11,11 @@ import { BranchFilter } from '../../components/BranchFilter';
 import { DateRangeFilter } from '../../components/DateRangeFilter';
 import { useDashboardFilters } from '../../useDashboardFilters';
 
+import { OwnerCharts } from './OwnerCharts';
 import { OwnerKpiRow, OwnerKpiRowSkeleton } from './OwnerKpiRow';
+
+/** Charts and lists: wide cards span 2 of 3 columns on desktop (Figma). */
+const SECTION_GRID = 'grid grid-cols-1 gap-4 lg:grid-cols-3';
 
 /** "Tuesday, 27 October 2026" in Asia/Colombo. */
 const longDateFmt = new Intl.DateTimeFormat('en-GB', {
@@ -54,7 +58,12 @@ export function OwnerDashboard() {
       </header>
 
       {isPending ? (
-        <OwnerKpiRowSkeleton />
+        <>
+          <OwnerKpiRowSkeleton />
+          <div className={SECTION_GRID}>
+            <OwnerCharts series={[]} isLoading />
+          </div>
+        </>
       ) : isError ? (
         <EmptyState
           icon={AlertTriangle}
@@ -67,7 +76,12 @@ export function OwnerDashboard() {
           }
         />
       ) : (
-        <OwnerKpiRow metrics={data.metrics} warnings={data.warnings} />
+        <>
+          <OwnerKpiRow metrics={data.metrics} warnings={data.warnings} />
+          <div className={SECTION_GRID}>
+            <OwnerCharts series={data.series} isLoading={false} />
+          </div>
+        </>
       )}
     </div>
   );

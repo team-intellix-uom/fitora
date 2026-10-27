@@ -144,3 +144,68 @@ describe('OwnerDashboard: KPI row', () => {
     expect(screen.getByLabelText('Loading key figures')).toBeInTheDocument();
   });
 });
+
+/** The chart cards exist (as skeletons) before the data arrives; wait for the KPI row. */
+const waitForData = () => screen.findByRole('list', { name: 'Key figures' });
+
+describe('OwnerDashboard: charts', () => {
+  it('draws the revenue trend from revenue_daily, one bar per day', async () => {
+    renderDashboard('/app/dashboard?range=7d');
+    await waitForData();
+
+    const card = await screen.findByRole('region', { name: 'Revenue' });
+    const table = within(card).getByRole('table', { name: 'Revenue per day' });
+    // Header row + one row per day of the last 7 days.
+    expect(within(table).getAllByRole('row')).toHaveLength(8);
+    expect(table).toHaveTextContent(/LKR [\d,]+\.00/);
+  });
+
+  it('shows "No data yet" for series the response does not have', async () => {
+    renderDashboard();
+    await waitForData();
+
+    for (const title of ['Check-ins by hour', 'New members vs conversions']) {
+      const card = await screen.findByRole('region', { name: title });
+      expect(card).toHaveTextContent('No data yet');
+      expect(within(card).queryByRole('table')).not.toBeInTheDocument();
+    }
+  });
+
+  it('draws new members and conversions together, with a legend', async () => {
+    server.use(
+      http.get(apiUrl('/dashboards/owner'), () =>
+        HttpResponse.json({
+          metrics: [],
+          warnings: [],
+          series: [
+            {
+              key: 'new_members_daily',
+              label: 'New members',
+              points: [
+                { x: '2026-10-26', y: 3 },
+                { x: '2026-10-27', y: 5 },
+              ],
+            },
+            {
+              key: 'conversions_daily',
+              label: 'Conversions',
+              points: [
+                { x: '2026-10-26', y: 1 },
+                { x: '2026-10-27', y: 2 },
+              ],
+            },
+          ],
+        } satisfies DashboardResponse),
+      ),
+    );
+    renderDashboard();
+    await waitForData();
+
+    const card = screen.getByRole('region', { name: 'New members vs conversions' });
+    expect(within(card).getByRole('list', { name: 'Legend' })).toHaveTextContent(
+      'New membersConversions',
+    );
+    const rows = within(within(card).getByRole('table')).getAllByRole('row');
+    expect(rows[2]).toHaveTextContent('27 Oct52');
+  });
+});
