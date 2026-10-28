@@ -17,7 +17,7 @@ member portal with notifications.
 | Tool    | Version |
 | ------- | ------- |
 | Java    | 21 (JDK) |
-| Node.js | 22 (with npm 10+), same as CI |
+| Node.js | 24 (with npm 10+), same as CI |
 | Docker  | Docker Desktop / Engine with Compose (PostgreSQL 16 + Mailpit) |
 
 ## Git workflow
@@ -130,7 +130,7 @@ Both must pass before merging.
 | Job        | Runs |
 | ---------- | ---- |
 | `backend`  | `./mvnw -B verify` on Temurin JDK 21: unit tests, Testcontainers tests (PostgreSQL 16), ArchUnit rules, JaCoCo coverage report, Checkstyle report |
-| `frontend` | Node 22: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
+| `frontend` | Node 24: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 
 What `verify` checks besides your tests:
 
