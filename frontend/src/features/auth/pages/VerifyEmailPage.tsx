@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import { ROUTES } from '@/app/router/routes';
 import { Spinner } from '@/components/ui';
@@ -8,6 +8,7 @@ import { ROLE_HOME, useAuth } from '@/lib/auth';
 
 import { useVerifyEmailQuery } from '../api';
 import { AuthHeading } from '../components/AuthHeading';
+import { AuthLink } from '../components/AuthLink';
 import { FormAlert } from '../components/FormAlert';
 import { tokenErrorMessage } from '../loginErrors';
 import { accountPathFor } from '../paths';
@@ -27,12 +28,9 @@ export default function VerifyEmailPage() {
   }, [verifiedEmail, user, updateUser]);
 
   const continueLink = (
-    <Link
-      to={user ? ROLE_HOME[user.role] : ROUTES.auth.login}
-      className="text-center text-sm font-medium text-brand-primary hover:underline"
-    >
+    <AuthLink to={user ? ROLE_HOME[user.role] : ROUTES.auth.login} className="self-center">
       {user ? 'Continue to Fitora' : 'Go to sign in'}
-    </Link>
+    </AuthLink>
   );
 
   if (token && verification.isPending) {
@@ -73,12 +71,9 @@ export default function VerifyEmailPage() {
           : 'Sign in to send a new verification email.'}
       </FormAlert>
       {user ? (
-        <Link
-          to={accountPathFor(user.role)}
-          className="text-center text-sm font-medium text-brand-primary hover:underline"
-        >
+        <AuthLink to={accountPathFor(user.role)} className="self-center">
           Go to my account
-        </Link>
+        </AuthLink>
       ) : (
         continueLink
       )}

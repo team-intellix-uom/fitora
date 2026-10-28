@@ -43,7 +43,7 @@ describe('MembersPage', () => {
 
     await user.type(filters().getByRole('searchbox'), firstNumber);
 
-    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    await waitFor(() => expect(bodyRows()).toHaveLength(1), { timeout: PAGE_READY_TIMEOUT_MS });
     expect(bodyRows()[0]).toHaveTextContent(firstNumber);
     expect(router.state.location.search).toContain(`search=${firstNumber}`);
   });

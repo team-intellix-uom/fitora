@@ -2,16 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import {
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  FormField,
-  Input,
-  toast,
-} from '@/components/ui';
+import { Button, Card, CardBody, CardFooter, CardHeader, FormField, toast } from '@/components/ui';
 import { applyFieldErrors, getErrorMessage, toApiError } from '@/lib/api/errors';
 import { useAuth } from '@/lib/auth';
 
@@ -19,6 +10,7 @@ import { useChangePasswordMutation } from '../api';
 import { CHANGE_PASSWORD_ERROR } from '../types';
 
 import { NewPasswordFields, newPasswordShape, passwordsMatch } from './NewPasswordFields';
+import { PasswordInput } from './PasswordInput';
 
 function changePasswordSchema(email: string) {
   return z
@@ -90,9 +82,9 @@ export function ChangePasswordCard() {
       <form onSubmit={(e) => void onSubmit(e)} noValidate>
         <CardBody className="flex max-w-md flex-col gap-4">
           <FormField label="Current password" error={errors.currentPassword?.message} required>
-            <Input
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
+              toggleLabel="current password"
               {...register('currentPassword')}
             />
           </FormField>

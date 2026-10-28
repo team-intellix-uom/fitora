@@ -9,5 +9,6 @@ import { nav, routes } from './routes';
 
 export const authFeature = defineFeature({ meta: featureMeta, routes, nav });
 
+export { AuthLayout } from './components/AuthLayout';
 export { EmailVerificationBanner } from './components/EmailVerificationBanner';
 export { handlers as mockHandlers } from './mocks';

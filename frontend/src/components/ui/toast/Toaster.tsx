@@ -47,6 +47,17 @@ export function Toaster() {
             <div className="min-w-0 flex-1 text-body">
               {t.title && <p className="font-semibold">{t.title}</p>}
               <p>{t.message}</p>
+              {/* Plain <a>: the Toaster is mounted outside the router.
+                  derived: in the toast's own colour, underlined so it isn't colour-only. */}
+              {t.action && (
+                <a
+                  href={t.action.href}
+                  onClick={() => dismiss(t.id)}
+                  className="mt-1 inline-block rounded font-semibold underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+                >
+                  {t.action.label}
+                </a>
+              )}
             </div>
             <button
               type="button"

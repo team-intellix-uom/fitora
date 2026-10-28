@@ -9,3 +9,4 @@ import { nav, routes } from './routes';
 
 export const notificationsFeature = defineFeature({ meta: featureMeta, routes, nav });
 export { handlers as mockHandlers } from './mocks';
+export { NotificationBell } from './components/NotificationBell';

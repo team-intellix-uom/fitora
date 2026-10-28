@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES } from '@/app/router/routes';
@@ -10,6 +9,7 @@ import { applyFieldErrors, getErrorMessage } from '@/lib/api/errors';
 
 import { tokenErrorMessage } from '../loginErrors';
 
+import { AuthLink } from './AuthLink';
 import { FormAlert } from './FormAlert';
 import { NewPasswordFields, newPasswordShape, passwordsMatch } from './NewPasswordFields';
 
@@ -26,6 +26,8 @@ interface SetPasswordFormProps {
   onSubmit: (newPassword: string, onError: (error: unknown) => void) => void;
   /** Link under a token error, e.g. "Request a new link". */
   tokenErrorAction?: ReactNode;
+  /** Id of the heading that names the form. */
+  labelledBy?: string;
 }
 
 /** New password + confirm with the live policy checklist, for token links. */
@@ -35,6 +37,7 @@ export function SetPasswordForm({
   error,
   onSubmit,
   tokenErrorAction,
+  labelledBy,
 }: SetPasswordFormProps) {
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -55,7 +58,12 @@ export function SetPasswordForm({
   const showGenericError = !!error && !tokenError && !errors.newPassword;
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+    <form
+      onSubmit={(e) => void submit(e)}
+      noValidate
+      aria-labelledby={labelledBy}
+      className="flex flex-col gap-4"
+    >
       {tokenError && (
         <FormAlert title={tokenError.title}>
           {tokenError.detail} {tokenErrorAction}
@@ -71,12 +79,9 @@ export function SetPasswordForm({
       <Button type="submit" fullWidth loading={pending}>
         {submitLabel}
       </Button>
-      <Link
-        to={ROUTES.auth.login}
-        className="text-center text-sm font-medium text-brand-primary hover:underline"
-      >
+      <AuthLink to={ROUTES.auth.login} className="self-center">
         Back to sign in
-      </Link>
+      </AuthLink>
     </form>
   );
 }

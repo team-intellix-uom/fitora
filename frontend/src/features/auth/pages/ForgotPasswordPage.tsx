@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useId } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES } from '@/app/router/routes';
@@ -9,6 +10,7 @@ import { applyFieldErrors, getErrorMessage } from '@/lib/api/errors';
 
 import { useForgotPasswordMutation } from '../api';
 import { AuthHeading } from '../components/AuthHeading';
+import { AuthLink } from '../components/AuthLink';
 import { FormAlert } from '../components/FormAlert';
 import { PLATFORM_PARAM, readRememberedSlug } from '../tenantSlug';
 
@@ -22,6 +24,7 @@ type Values = z.infer<typeof schema>;
 export default function ForgotPasswordPage() {
   const [params] = useSearchParams();
   const platform = params.get(PLATFORM_PARAM) === '1';
+  const headingId = useId();
   const request = useForgotPasswordMutation();
   const form = useForm<Values>({
     resolver: zodResolver(
@@ -52,12 +55,9 @@ export default function ForgotPasswordPage() {
           If an account exists for <strong>{request.variables.email}</strong>, we&apos;ve sent a
           link to reset your password. The link expires in 1 hour.
         </FormAlert>
-        <Link
-          to={loginHref}
-          className="text-center text-sm font-medium text-brand-primary hover:underline"
-        >
+        <AuthLink to={loginHref} className="self-center">
           Back to sign in
-        </Link>
+        </AuthLink>
       </div>
     );
   }
@@ -65,10 +65,16 @@ export default function ForgotPasswordPage() {
   return (
     <div className="flex flex-col gap-6">
       <AuthHeading
+        id={headingId}
         title="Forgot your password?"
         description="Enter your email and we'll send you a link to set a new one."
       />
-      <form onSubmit={(e) => void onSubmit(e)} noValidate className="flex flex-col gap-4">
+      <form
+        onSubmit={(e) => void onSubmit(e)}
+        noValidate
+        aria-labelledby={headingId}
+        className="flex flex-col gap-4"
+      >
         {request.isError && !errors.email && (
           <FormAlert title="Couldn't send the email">{getErrorMessage(request.error)}</FormAlert>
         )}
@@ -83,12 +89,9 @@ export default function ForgotPasswordPage() {
         <Button type="submit" fullWidth loading={request.isPending}>
           Send reset link
         </Button>
-        <Link
-          to={loginHref}
-          className="text-center text-sm font-medium text-brand-primary hover:underline"
-        >
+        <AuthLink to={loginHref} className="self-center">
           Back to sign in
-        </Link>
+        </AuthLink>
       </form>
     </div>
   );

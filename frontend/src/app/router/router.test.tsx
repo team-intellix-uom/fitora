@@ -6,7 +6,7 @@ import { renderApp } from '@/test/render';
 /** Each role lands on its home, in the right layout, with a role-filtered menu. */
 describe('app routing by role', () => {
   it.each<[Role, string, string]>([
-    ['OWNER', 'Dashboard', 'Main'],
+    ['OWNER', 'Your gym, at a glance.', 'Main'],
     ['RECEPTIONIST', 'Reception', 'Main'],
     ['FINANCE', 'Finance', 'Main'],
     ['TRAINER', 'Trainer home', 'Main'],
@@ -48,9 +48,16 @@ describe('app routing by role', () => {
   });
 
   it('labels placeholder pages with their owning module', async () => {
-    renderApp({ route: '/app/billing', user: 'OWNER' });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Billing' })).toBeInTheDocument();
-    expect(screen.getByText('Module 7 · Billing · Member 4')).toBeInTheDocument();
+    renderApp({ route: '/app/classes', user: 'OWNER' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Classes' })).toBeInTheDocument();
+    expect(screen.getByText('Module 8 · Group Classes · Member 4')).toBeInTheDocument();
+  });
+
+  it('opens the real invoices page from /app/billing', async () => {
+    const { router } = renderApp({ route: '/app/billing', user: 'OWNER' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Invoices' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/app/billing/invoices');
+    expect(screen.getByRole('table', { name: 'Invoices' })).toBeInTheDocument();
   });
 
   it('sends signed-out visitors to the login page', async () => {

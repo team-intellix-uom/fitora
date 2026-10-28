@@ -1,11 +1,11 @@
 import { createBrowserRouter, Outlet, type RouteObject } from 'react-router-dom';
 
 import { NotFound } from '@/components/common';
+import { AuthLayout } from '@/features/auth';
 import { STAFF_ROLES } from '@/lib/auth';
 import type { FeatureRoute, Shell } from '@/lib/router';
 
 import { featureRoutes } from '../features';
-import { AuthLayout } from '../layouts/AuthLayout';
 import { MemberPortalLayout } from '../layouts/MemberPortalLayout';
 import { PlatformLayout } from '../layouts/PlatformLayout';
 import { StaffLayout } from '../layouts/StaffLayout';

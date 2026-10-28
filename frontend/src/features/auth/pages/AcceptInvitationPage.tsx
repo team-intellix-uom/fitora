@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ROUTES } from '@/app/router/routes';
@@ -11,6 +12,7 @@ import { SetPasswordForm } from '../components/SetPasswordForm';
 export default function AcceptInvitationPage() {
   const [params] = useSearchParams();
   const token = params.get('token');
+  const headingId = useId();
   const navigate = useNavigate();
   const { startSession } = useAuth();
   const accept = useAcceptInvitationMutation();
@@ -29,10 +31,12 @@ export default function AcceptInvitationPage() {
   return (
     <div className="flex flex-col gap-6">
       <AuthHeading
+        id={headingId}
         title="Welcome to Fitora"
         description="Set a password to activate your account."
       />
       <SetPasswordForm
+        labelledBy={headingId}
         submitLabel="Activate account"
         pending={accept.isPending}
         error={accept.error}
