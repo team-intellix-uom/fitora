@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { tokenStore } from '@/lib/auth/tokenStore';
@@ -54,6 +54,10 @@ if (dom) {
     }
   }
 }
+
+// CI runners are slower than dev machines: give findBy*/waitFor more time there.
+// Locally keep Testing Library's 1000 ms default so slow tests still show up.
+if (process.env.CI) configure({ asyncUtilTimeout: 5000 });
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 
