@@ -17,7 +17,7 @@ member portal with notifications.
 | Tool    | Version |
 | ------- | ------- |
 | Java    | 21 (JDK) |
-| Node.js | 20+ (with npm 10+) |
+| Node.js | 22 (with npm 10+), same as CI |
 | Docker  | Docker Desktop / Engine with Compose (PostgreSQL 16 + Mailpit) |
 
 ## Git workflow
@@ -99,6 +99,7 @@ cp .env.example .env.local     # then edit as needed
 | `npm run typecheck`  | TypeScript, no emit |
 | `npm test`           | Run all tests once (Vitest) |
 | `npm run test:watch` | Tests in watch mode |
+| `npm run test:e2e`   | Playwright end-to-end tests in `e2e/` (starts the dev server itself) |
 
 ### Try every layout without a backend
 
@@ -120,3 +121,65 @@ Run `npm run dev`, open http://localhost:5173 and pick a role on the login page:
 
 The staff layout shows a dev banner with the backend health check (`GET /api/v1/health`),
 and `/dev/components` previews every UI primitive.
+
+## Checks and CI
+
+Every pull request into `dev` or `main` runs `.github/workflows/ci.yml` with two jobs.
+Both must pass before merging.
+
+| Job        | Runs |
+| ---------- | ---- |
+| `backend`  | `./mvnw -B verify` on Temurin JDK 21: unit tests, Testcontainers tests (PostgreSQL 16), ArchUnit rules, JaCoCo coverage report, Checkstyle report |
+| `frontend` | Node 22: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
+
+What `verify` checks besides your tests:
+
+- **ArchUnit** (`backend/src/test/java/com/fitora/ArchitectureTest.java`):
+  - A module may use another module only through its `api` package or events, never its
+    `repository` or `service`.
+  - Every `@Entity` extends `com.fitora.common.domain.TenantScopedEntity`, except the platform
+    entities listed in `PLATFORM_ENTITIES` in that test. Add new platform tables there.
+- **Checkstyle** (Google style): warnings only, never fails the build. Report at
+  `backend/target/checkstyle-result.xml`.
+- **JaCoCo**: coverage report at `backend/target/site/jacoco/index.html`, no threshold.
+
+In CI, both reports are uploaded as the `backend-reports` artifact of the run.
+
+### Run all checks locally
+
+Start Docker first: without it the Testcontainers tests are skipped, so a local pass can
+still fail in CI. Playwright needs a browser once: `npx playwright install chromium` in
+`frontend/`.
+
+**Windows (PowerShell)**
+
+```powershell
+# Backend: tests, ArchUnit, Checkstyle, JaCoCo
+cd backend
+.\mvnw.cmd -B verify
+cd ..
+
+# Frontend: same steps as CI
+cd frontend
+npm ci
+npm run lint; if ($?) { npm run typecheck }; if ($?) { npm test }; if ($?) { npm run build }
+
+# End-to-end smoke test (not in CI yet)
+npm run test:e2e
+cd ..
+```
+
+**macOS / Linux**
+
+```bash
+# Backend: tests, ArchUnit, Checkstyle, JaCoCo
+(cd backend && ./mvnw -B verify)
+
+# Frontend: same steps as CI
+(cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
+
+# End-to-end smoke test (not in CI yet)
+(cd frontend && npm run test:e2e)
+```
+
+If `./mvnw` says "Permission denied", run `chmod +x backend/mvnw` once.
