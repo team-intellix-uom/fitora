@@ -11,6 +11,8 @@ import { MEMBERSHIPS_PATHS } from './paths';
 const MEMBERSHIPS_ROLES = ['OWNER', 'RECEPTIONIST', 'FINANCE'] as const satisfies readonly Role[];
 const PLAN_ADMIN_ROLES = ['OWNER'] as const satisfies readonly Role[];
 const SELL_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
+/** Member profile tab: the roles that open profiles and may read memberships. */
+export const MEMBERSHIP_TAB_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
 
 export const routes: FeatureModule['routes'] = {
   staff: [

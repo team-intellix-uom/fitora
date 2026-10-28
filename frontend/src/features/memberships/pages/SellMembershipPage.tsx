@@ -24,7 +24,7 @@ import {
 } from '@/components/ui';
 import { RecordPaymentDialog } from '@/features/billing';
 import { memberProfilePath } from '@/features/members';
-import { applyFieldErrors, getErrorMessage, isApiError } from '@/lib/api/errors';
+import { getErrorMessage } from '@/lib/api/errors';
 import { useBranch } from '@/lib/branch';
 import { formatDate } from '@/lib/utils/date';
 import { formatLKR } from '@/lib/utils/format';
@@ -36,18 +36,18 @@ import {
   useSellMembershipMutation,
 } from '../api';
 import { MemberPicker, type MemberPickerProps } from '../components/MemberPicker';
+import { applySaleError } from '../components/saleErrors';
 import { SaleSummary } from '../components/SaleSummary';
 import {
   createSellSchema,
   MAX_START_DAYS_AHEAD,
-  START_DATE_IN_PAST_MESSAGE,
   toSellRequest,
   type SellFormValues,
 } from '../components/sellSchema';
 import { addDays, formatDuration, todayBusinessDate } from '../lib/dates';
 import { hasTwoDecimals } from '../lib/pricing';
 import { featureMeta } from '../meta';
-import { MEMBERSHIP_ERROR_CODES, type Membership, type MembershipPlan } from '../types';
+import type { Membership, MembershipPlan } from '../types';
 
 /** Statuses that block a new term over the same dates (docs: Overlap). */
 const BLOCKING = new Set(['PENDING', 'ACTIVE', 'FROZEN']);
@@ -126,7 +126,6 @@ function SellForm({
     register,
     watch,
     setValue,
-    setError,
     trigger,
     getFieldState,
     handleSubmit,
@@ -176,23 +175,7 @@ function SellForm({
     setFormError(null);
     sell.mutate(toSellRequest(values), {
       onSuccess: onSold,
-      onError: (error) => {
-        if (isApiError(error)) {
-          if (error.code === MEMBERSHIP_ERROR_CODES.startDateInPast) {
-            setError('startDate', { message: START_DATE_IN_PAST_MESSAGE }, { shouldFocus: true });
-            return;
-          }
-          if (error.code === MEMBERSHIP_ERROR_CODES.discountAboveMax) {
-            setError(
-              'discountPercent',
-              { message: error.detail ?? 'The discount is above the max for this plan' },
-              { shouldFocus: true },
-            );
-            return;
-          }
-        }
-        if (!applyFieldErrors(form, error)) setFormError(getErrorMessage(error));
-      },
+      onError: (error) => setFormError(applySaleError(form, error)),
     });
   });
 

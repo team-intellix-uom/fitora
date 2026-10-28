@@ -18,45 +18,66 @@ const memberRefSchema = z.object({
   fullName: z.string(),
 });
 
+interface TermsContext {
+  plan: Pick<MembershipPlan, 'maxDiscountPercent'> | null;
+  today: string;
+}
+
+const discountSchema = z
+  .number({ invalid_type_error: 'Enter a discount (0 for none)' })
+  .min(0, 'The discount cannot be negative')
+  .max(100, 'The discount cannot be more than 100%')
+  .refine(hasTwoDecimals, 'At most 2 decimal places');
+
+/** Start date and discount rules shared by selling and renewing. */
+function checkTerms(
+  v: { planId: string; startDate: string; discountPercent: number },
+  { plan, today }: TermsContext,
+  issue: (path: string, message: string) => void,
+) {
+  if (!v.planId) issue('planId', 'Choose a plan');
+
+  if (!isBusinessDate(v.startDate)) issue('startDate', 'Enter a start date');
+  else if (v.startDate < today) issue('startDate', START_DATE_IN_PAST_MESSAGE);
+  else if (v.startDate > addDays(today, MAX_START_DAYS_AHEAD))
+    issue('startDate', `Start within the next ${MAX_START_DAYS_AHEAD} days`);
+
+  if (plan && Number.isFinite(v.discountPercent) && v.discountPercent > plan.maxDiscountPercent)
+    issue('discountPercent', discountAboveMaxMessage(plan.maxDiscountPercent));
+}
+
+const issuer =
+  (ctx: z.RefinementCtx) =>
+  (path: string, message: string): void =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+
 /**
  * Sell-form rules. Built per render because the discount cap depends on the chosen
  * plan and "today" is the Colombo business date (lib/dates.ts).
  */
-export function createSellSchema({
-  plan,
-  today,
-}: {
-  plan: Pick<MembershipPlan, 'maxDiscountPercent'> | null;
-  today: string;
-}) {
-  const lastStart = addDays(today, MAX_START_DAYS_AHEAD);
+export function createSellSchema(context: TermsContext) {
   return z
     .object({
       member: memberRefSchema.nullable(),
       planId: z.string(),
       startDate: z.string(),
-      discountPercent: z
-        .number({ invalid_type_error: 'Enter a discount (0 for none)' })
-        .min(0, 'The discount cannot be negative')
-        .max(100, 'The discount cannot be more than 100%')
-        .refine(hasTwoDecimals, 'At most 2 decimal places'),
+      discountPercent: discountSchema,
     })
     .superRefine((v, ctx) => {
-      const issue = (path: string, message: string) =>
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
-
+      const issue = issuer(ctx);
       if (!v.member) issue('member', 'Choose a member');
-      if (!v.planId) issue('planId', 'Choose a plan');
-
-      if (!isBusinessDate(v.startDate)) issue('startDate', 'Enter a start date');
-      else if (v.startDate < today) issue('startDate', START_DATE_IN_PAST_MESSAGE);
-      else if (v.startDate > lastStart)
-        issue('startDate', `Start within the next ${MAX_START_DAYS_AHEAD} days`);
-
-      if (plan && Number.isFinite(v.discountPercent) && v.discountPercent > plan.maxDiscountPercent)
-        issue('discountPercent', discountAboveMaxMessage(plan.maxDiscountPercent));
+      checkTerms(v, context, issue);
     });
 }
+
+/** Renew-dialog rules: the same terms as a sale, the member is fixed. */
+export function createRenewSchema(context: TermsContext) {
+  return z
+    .object({ planId: z.string(), startDate: z.string(), discountPercent: discountSchema })
+    .superRefine((v, ctx) => checkTerms(v, context, issuer(ctx)));
+}
+
+export type RenewFormValues = z.input<ReturnType<typeof createRenewSchema>>;
 
 export type SellFormValues = z.input<ReturnType<typeof createSellSchema>>;
 

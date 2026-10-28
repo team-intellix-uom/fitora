@@ -1,4 +1,15 @@
-import type { AccessRules, AccessScope, DayOfWeek, DurationUnit, PlanStatus } from './types';
+import type { BadgeVariant } from '@/components/ui';
+
+import type {
+  AccessRules,
+  AccessScope,
+  DayOfWeek,
+  DurationUnit,
+  MembershipEventType,
+  MembershipStatus,
+  MembershipTransactionType,
+  PlanStatus,
+} from './types';
 
 export const DURATION_UNIT_LABEL: Record<DurationUnit, string> = {
   DAYS: 'Days',
@@ -78,3 +89,30 @@ function dayRange(days: DayOfWeek[]): string {
   }
   return sorted.map((d) => DAY_SHORT_LABEL[d]).join(', ');
 }
+
+/** Status in words + Badge colour; the label always carries the meaning. */
+export const MEMBERSHIP_STATUS_DISPLAY: Record<
+  MembershipStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  PENDING: { label: 'Pending', variant: 'pending' },
+  ACTIVE: { label: 'Active', variant: 'active' },
+  FROZEN: { label: 'Frozen', variant: 'neutral' },
+  EXPIRED: { label: 'Expired', variant: 'expired' },
+  CANCELLED: { label: 'Cancelled', variant: 'expired' },
+};
+
+export const MEMBERSHIP_EVENT_LABEL: Record<MembershipEventType, string> = {
+  SOLD: 'Sold',
+  RENEWED: 'Renewed',
+  ACTIVATED: 'Started',
+  FROZEN: 'Frozen',
+  UNFROZEN: 'Freeze ended',
+  CANCELLED: 'Cancelled',
+  EXPIRED: 'Expired',
+};
+
+export const MEMBERSHIP_TRANSACTION_LABEL: Record<MembershipTransactionType, string> = {
+  SALE: 'Sale',
+  RENEWAL: 'Renewal',
+};

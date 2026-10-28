@@ -5,7 +5,14 @@
 import { defineFeature } from '@/lib/router';
 
 import { featureMeta } from './meta';
+import { registerMembershipsTab } from './profileTab';
 import { nav, routes } from './routes';
 
 export const membershipsFeature = defineFeature({ meta: featureMeta, routes, nav });
+
+// TODO(memberships): enable once Member 2 updates MemberProfilePage.test.tsx
+// (docs/contracts.md request, 2026-10-29). Enabling is uncommenting this line:
+// registerMembershipsTab();
+export { registerMembershipsTab };
+
 export { handlers as mockHandlers } from './mocks';

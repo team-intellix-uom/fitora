@@ -11,10 +11,15 @@ import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
 
 import type {
+  CancelMembershipRequest,
+  FreezeMembershipRequest,
   MemberMemberships,
   MemberRef,
   Membership,
+  MembershipEvent,
   MembershipPlan,
+  MembershipTransaction,
+  RenewMembershipRequest,
   PlanCategory,
   PlanListParams,
   PlanRequest,
@@ -249,5 +254,127 @@ export function useSellMembershipMutation() {
         // The sale created an invoice.
         queryClient.invalidateQueries({ queryKey: qk.billing.all }),
       ]),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Member profile tab: history, transactions, lifecycle actions
+// ---------------------------------------------------------------------------
+
+export const MEMBER_TAB_PAGE_SIZE = 10;
+
+export async function getMembershipHistory(
+  memberId: UUID,
+  page: number,
+): Promise<PageResponse<MembershipEvent>> {
+  const { data } = await apiClient.get<PageResponse<MembershipEvent>>(
+    `/members/${memberId}/membership-history`,
+    { params: { page, size: MEMBER_TAB_PAGE_SIZE } },
+  );
+  return data;
+}
+
+/** Silent: the tab renders its own error state. */
+export function useMembershipHistoryQuery(memberId: UUID, page: number) {
+  return useQuery({
+    queryKey: [...membershipKeys.member(memberId), 'history', page] as const,
+    queryFn: () => getMembershipHistory(memberId, page),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function getMembershipTransactions(
+  memberId: UUID,
+  page: number,
+): Promise<PageResponse<MembershipTransaction>> {
+  const { data } = await apiClient.get<PageResponse<MembershipTransaction>>(
+    `/members/${memberId}/membership-transactions`,
+    { params: { page, size: MEMBER_TAB_PAGE_SIZE } },
+  );
+  return data;
+}
+
+/** Silent: the tab renders its own error state. */
+export function useMembershipTransactionsQuery(memberId: UUID, page: number) {
+  return useQuery({
+    queryKey: [...membershipKeys.member(memberId), 'transactions', page] as const,
+    queryFn: () => getMembershipTransactions(memberId, page),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function renewMembership(id: UUID, body: RenewMembershipRequest): Promise<Membership> {
+  const { data } = await apiClient.post<Membership>(`/memberships/${id}/renew`, body);
+  return data;
+}
+
+export async function freezeMembership(
+  id: UUID,
+  body: FreezeMembershipRequest,
+): Promise<Membership> {
+  const { data } = await apiClient.post<Membership>(`/memberships/${id}/freeze`, body);
+  return data;
+}
+
+export async function unfreezeMembership(id: UUID): Promise<Membership> {
+  const { data } = await apiClient.post<Membership>(`/memberships/${id}/unfreeze`);
+  return data;
+}
+
+export async function cancelMembership(
+  id: UUID,
+  body: CancelMembershipRequest,
+): Promise<Membership> {
+  const { data } = await apiClient.post<Membership>(`/memberships/${id}/cancel`, body);
+  return data;
+}
+
+function useInvalidateMemberships(alsoBilling = false) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: qk.memberships.all }),
+      alsoBilling && queryClient.invalidateQueries({ queryKey: qk.billing.all }),
+    ]);
+}
+
+/** Silent: the renew dialog maps errors itself. Creates an invoice, so billing refetches too. */
+export function useRenewMembershipMutation() {
+  const invalidate = useInvalidateMemberships(true);
+  return useMutation({
+    mutationFn: ({ id, body }: { id: UUID; body: RenewMembershipRequest }) =>
+      renewMembership(id, body),
+    meta: { silent: true },
+    onSuccess: invalidate,
+  });
+}
+
+/** Silent: the freeze dialog maps errors itself. */
+export function useFreezeMembershipMutation() {
+  const invalidate = useInvalidateMemberships();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: UUID; body: FreezeMembershipRequest }) =>
+      freezeMembership(id, body),
+    meta: { silent: true },
+    onSuccess: invalidate,
+  });
+}
+
+/** Errors use the global toast (a confirm dialog has nowhere else to show them). */
+export function useUnfreezeMembershipMutation() {
+  const invalidate = useInvalidateMemberships();
+  return useMutation({ mutationFn: unfreezeMembership, onSuccess: invalidate });
+}
+
+/** Silent: the cancel dialog shows its own error. */
+export function useCancelMembershipMutation() {
+  const invalidate = useInvalidateMemberships();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: UUID; body: CancelMembershipRequest }) =>
+      cancelMembership(id, body),
+    meta: { silent: true },
+    onSuccess: invalidate,
   });
 }
