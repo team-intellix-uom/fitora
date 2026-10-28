@@ -7,6 +7,7 @@ import { BILLING_PATHS } from '../paths';
 const TABS = [
   { label: 'Invoices', to: BILLING_PATHS.invoices },
   { label: 'Payments', to: BILLING_PATHS.payments },
+  { label: 'Reports', to: BILLING_PATHS.reports },
 ] as const;
 
 /** Switches between the billing list pages. */

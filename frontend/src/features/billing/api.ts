@@ -13,13 +13,19 @@ import { qk } from '@/lib/query/queryKeys';
 import { saveBlob } from './lib/download';
 import type {
   CreateServiceInvoiceRequest,
+  DailyCollectionReport,
   Invoice,
   InvoiceListParams,
   InvoiceSummary,
   MemberRef,
+  OutstandingReport,
   Payment,
   PaymentListParams,
+  PaymentMethodReport,
   RecordPaymentRequest,
+  ReportRangeParams,
+  RevenueGroupBy,
+  RevenueReport,
 } from './types';
 
 /** Open invoices of one member are never paged in the UI; 100 is far above real counts. */
@@ -32,6 +38,8 @@ export const billingKeys = {
   memberSearch: (search: string) => [...qk.billing.all, 'member-search', search] as const,
   payments: (params: PaymentListParams) => [...qk.billing.all, 'payments', { ...params }] as const,
   payment: (id: UUID) => [...qk.billing.all, 'payment', id] as const,
+  report: (name: string, params: object) =>
+    [...qk.billing.all, 'report', name, { ...params }] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -202,6 +210,106 @@ export function useMemberSearchQuery(search: string) {
     queryKey: billingKeys.memberSearch(term),
     queryFn: () => searchMembers(term),
     enabled: term.length > 0,
+    meta: { silent: true },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Reports (docs/api/billing.md#reports)
+// ---------------------------------------------------------------------------
+
+export interface DailyCollectionParams {
+  date: string;
+  branchId?: UUID;
+}
+
+export interface RevenueReportParams extends ReportRangeParams {
+  groupBy: RevenueGroupBy;
+}
+
+export interface OutstandingParams {
+  asOf: string;
+  branchId?: UUID;
+  page?: number;
+  size?: number;
+}
+
+export async function getDailyCollection(
+  params: DailyCollectionParams,
+): Promise<DailyCollectionReport> {
+  const { data } = await apiClient.get<DailyCollectionReport>('/billing/reports/daily-collection', {
+    params,
+  });
+  return data;
+}
+
+/** Silent: report pages render their own error state. */
+export function useDailyCollectionQuery(params: DailyCollectionParams) {
+  return useQuery({
+    queryKey: billingKeys.report('daily-collection', params),
+    queryFn: () => getDailyCollection(params),
+    meta: { silent: true },
+  });
+}
+
+export async function getRevenueReport(params: RevenueReportParams): Promise<RevenueReport> {
+  const { data } = await apiClient.get<RevenueReport>('/billing/reports/revenue', { params });
+  return data;
+}
+
+/** `enabled` is false while the picked range is invalid. */
+export function useRevenueReportQuery(params: RevenueReportParams, enabled = true) {
+  return useQuery({
+    queryKey: billingKeys.report('revenue', params),
+    queryFn: () => getRevenueReport(params),
+    enabled,
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function getOutstandingReport(params: OutstandingParams): Promise<OutstandingReport> {
+  const { data } = await apiClient.get<OutstandingReport>('/billing/reports/outstanding', {
+    params,
+  });
+  return data;
+}
+
+/** Keeps the old page while paging the member rows. */
+export function useOutstandingReportQuery(params: OutstandingParams) {
+  return useQuery({
+    queryKey: billingKeys.report('outstanding', params),
+    queryFn: () => getOutstandingReport(params),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+/** All rows as CSV, fetched through the API client (bearer token) and saved. */
+export async function downloadOutstandingCsv(params: Omit<OutstandingParams, 'page' | 'size'>) {
+  const { data } = await apiClient.get<Blob>('/billing/reports/outstanding.csv', {
+    params,
+    responseType: 'blob',
+  });
+  saveBlob(data, `outstanding-${params.asOf}.csv`);
+}
+
+export async function getPaymentMethodReport(
+  params: ReportRangeParams,
+): Promise<PaymentMethodReport> {
+  const { data } = await apiClient.get<PaymentMethodReport>('/billing/reports/payment-methods', {
+    params,
+  });
+  return data;
+}
+
+/** `enabled` is false while the picked range is invalid. */
+export function usePaymentMethodReportQuery(params: ReportRangeParams, enabled = true) {
+  return useQuery({
+    queryKey: billingKeys.report('payment-methods', params),
+    queryFn: () => getPaymentMethodReport(params),
+    enabled,
+    placeholderData: keepPreviousData,
     meta: { silent: true },
   });
 }

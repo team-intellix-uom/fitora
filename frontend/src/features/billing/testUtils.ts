@@ -23,3 +23,15 @@ export function signInAs(role: Role): AuthUser {
 export function allowSlowRenders(): void {
   configure({ asyncUtilTimeout: 5_000 });
 }
+
+/** jsdom has no ResizeObserver; Recharts' ResponsiveContainer needs one. Call per test file. */
+export function stubResizeObserver(): void {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
