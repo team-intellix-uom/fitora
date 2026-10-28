@@ -5,7 +5,7 @@
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { MemberSummary } from '@/features/members';
+import type { Member, MemberSummary } from '@/features/members';
 import { apiClient } from '@/lib/api/client';
 import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
@@ -17,6 +17,7 @@ import type {
   Invoice,
   InvoiceListParams,
   InvoiceSummary,
+  MemberBalance,
   MemberRef,
   OutstandingReport,
   Payment,
@@ -31,10 +32,15 @@ import type {
 /** Open invoices of one member are never paged in the UI; 100 is far above real counts. */
 const OPEN_INVOICES_PAGE_SIZE = 100;
 const MEMBER_SEARCH_SIZE = 10;
+export const MEMBER_INVOICES_PAGE_SIZE = 10;
 
 export const billingKeys = {
   memberOpenInvoices: (memberId: UUID) =>
     [...qk.billing.all, 'member-invoices', memberId, 'open'] as const,
+  memberInvoices: (memberId: UUID, page: number) =>
+    [...qk.billing.all, 'member-invoices', memberId, { page }] as const,
+  memberBalance: (memberId: UUID) => [...qk.billing.all, 'member-balance', memberId] as const,
+  member: (memberId: UUID) => [...qk.billing.all, 'member', memberId] as const,
   memberSearch: (search: string) => [...qk.billing.all, 'member-search', search] as const,
   payments: (params: PaymentListParams) => [...qk.billing.all, 'payments', { ...params }] as const,
   payment: (id: UUID) => [...qk.billing.all, 'payment', id] as const,
@@ -112,6 +118,42 @@ export function useMemberOpenInvoicesQuery(memberId: UUID) {
   return useQuery({
     queryKey: billingKeys.memberOpenInvoices(memberId),
     queryFn: () => getMemberOpenInvoices(memberId),
+    meta: { silent: true },
+  });
+}
+
+/** Every invoice of a member, oldest due date first (the member profile's Billing tab). */
+export async function getMemberInvoices(
+  memberId: UUID,
+  page: number,
+): Promise<PageResponse<InvoiceSummary>> {
+  const { data } = await apiClient.get<PageResponse<InvoiceSummary>>(
+    `/members/${memberId}/invoices`,
+    { params: { page, size: MEMBER_INVOICES_PAGE_SIZE } },
+  );
+  return data;
+}
+
+/** Silent: the Billing tab renders its own error state. Keeps the old page while paging. */
+export function useMemberInvoicesQuery(memberId: UUID, page: number) {
+  return useQuery({
+    queryKey: billingKeys.memberInvoices(memberId, page),
+    queryFn: () => getMemberInvoices(memberId, page),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function getMemberBalance(memberId: UUID): Promise<MemberBalance> {
+  const { data } = await apiClient.get<MemberBalance>(`/members/${memberId}/balance`);
+  return data;
+}
+
+/** Silent: the Billing tab renders its own error state. */
+export function useMemberBalanceQuery(memberId: UUID) {
+  return useQuery({
+    queryKey: billingKeys.memberBalance(memberId),
+    queryFn: () => getMemberBalance(memberId),
     meta: { silent: true },
   });
 }
@@ -202,6 +244,30 @@ export async function searchMembers(search: string): Promise<MemberRef[]> {
     memberNumber: m.memberNumber,
     fullName: `${m.firstName} ${m.lastName}`,
   }));
+}
+
+/**
+ * CONTRACT(Module 4): GET /members/{id} (docs/api/members.md), used to pre-fill the
+ * member on "New invoice" opened from a member profile.
+ */
+export async function getMemberRef(memberId: UUID): Promise<MemberRef> {
+  const { data } = await apiClient.get<Member>(`/members/${memberId}`);
+  return {
+    id: data.id,
+    memberNumber: data.memberNumber,
+    fullName: `${data.firstName} ${data.lastName}`,
+  };
+}
+
+/** Silent: without the member the form simply starts empty. */
+export function useMemberRefQuery(memberId: UUID | null) {
+  return useQuery({
+    queryKey: billingKeys.member(memberId ?? ''),
+    queryFn: () => getMemberRef(memberId ?? ''),
+    enabled: !!memberId,
+    retry: false,
+    meta: { silent: true },
+  });
 }
 
 export function useMemberSearchQuery(search: string) {
