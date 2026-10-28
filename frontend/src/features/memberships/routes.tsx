@@ -10,6 +10,7 @@ import { MEMBERSHIPS_PATHS } from './paths';
 // (docs/api/memberships.md#roles).
 const MEMBERSHIPS_ROLES = ['OWNER', 'RECEPTIONIST', 'FINANCE'] as const satisfies readonly Role[];
 const PLAN_ADMIN_ROLES = ['OWNER'] as const satisfies readonly Role[];
+const SELL_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -22,6 +23,11 @@ export const routes: FeatureModule['routes'] = {
       path: MEMBERSHIPS_PATHS.plans,
       page: () => import('./pages/PlansPage'),
       roles: PLAN_ADMIN_ROLES,
+    },
+    {
+      path: MEMBERSHIPS_PATHS.sell,
+      page: () => import('./pages/SellMembershipPage'),
+      roles: SELL_ROLES,
     },
   ],
 };
