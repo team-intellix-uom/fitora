@@ -37,6 +37,16 @@ export const routes: FeatureModule['routes'] = {
       page: () => import('./pages/InvoiceDetailPage'),
       roles: BILLING_ROLES,
     },
+    {
+      path: BILLING_PATHS.payments,
+      page: () => import('./pages/PaymentsPage'),
+      roles: BILLING_ROLES,
+    },
+    {
+      path: BILLING_PATHS.paymentPattern,
+      page: () => import('./pages/PaymentDetailPage'),
+      roles: BILLING_ROLES,
+    },
   ],
 };
 

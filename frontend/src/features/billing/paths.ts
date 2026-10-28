@@ -10,5 +10,7 @@ export const BILLING_PATHS = {
   invoiceNew: `${BASE}/invoices/new`,
   invoicePattern: `${BASE}/invoices/:id`,
   invoice: (id: UUID) => `${BASE}/invoices/${id}`,
+  payments: `${BASE}/payments`,
+  paymentPattern: `${BASE}/payments/:id`,
   payment: (id: UUID) => `${BASE}/payments/${id}`,
 } as const;

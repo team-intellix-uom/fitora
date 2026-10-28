@@ -18,6 +18,7 @@ import type {
   InvoiceSummary,
   MemberRef,
   Payment,
+  PaymentListParams,
   RecordPaymentRequest,
 } from './types';
 
@@ -29,6 +30,8 @@ export const billingKeys = {
   memberOpenInvoices: (memberId: UUID) =>
     [...qk.billing.all, 'member-invoices', memberId, 'open'] as const,
   memberSearch: (search: string) => [...qk.billing.all, 'member-search', search] as const,
+  payments: (params: PaymentListParams) => [...qk.billing.all, 'payments', { ...params }] as const,
+  payment: (id: UUID) => [...qk.billing.all, 'payment', id] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -121,6 +124,41 @@ export async function recordPayment(
     headers: { 'Idempotency-Key': idempotencyKey },
   });
   return data;
+}
+
+export async function getPayments(params: PaymentListParams): Promise<PageResponse<Payment>> {
+  const { data } = await apiClient.get<PageResponse<Payment>>('/payments', { params });
+  return data;
+}
+
+/** Silent: the list page renders its own error state. Keeps the old page while paging. */
+export function usePaymentsQuery(params: PaymentListParams) {
+  return useQuery({
+    queryKey: billingKeys.payments(params),
+    queryFn: () => getPayments(params),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function getPayment(id: UUID): Promise<Payment> {
+  const { data } = await apiClient.get<Payment>(`/payments/${id}`);
+  return data;
+}
+
+/** Silent: the receipt page renders its own error and not-found states. */
+export function usePaymentQuery(id: UUID) {
+  return useQuery({
+    queryKey: billingKeys.payment(id),
+    queryFn: () => getPayment(id),
+    meta: { silent: true },
+  });
+}
+
+/** Fetch the receipt PDF through the API client (bearer token, tenant check) and save it. */
+export async function downloadReceiptPdf(payment: Pick<Payment, 'number' | 'receiptPdfUrl'>) {
+  const { data } = await apiClient.get<Blob>(payment.receiptPdfUrl, { responseType: 'blob' });
+  saveBlob(data, `${payment.number}.pdf`);
 }
 
 /** Silent: the record-payment dialog shows its own errors. */

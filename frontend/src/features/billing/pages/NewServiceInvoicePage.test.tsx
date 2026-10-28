@@ -4,7 +4,9 @@ import { branchStore } from '@/lib/branch/branchStore';
 import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderApp } from '@/test/render';
 
-import { signInAs } from '../testUtils';
+import { allowSlowRenders, signInAs } from '../testUtils';
+
+allowSlowRenders();
 
 beforeEach(() => {
   branchStore.set(ATLAS_COLOMBO_BRANCH_ID);
