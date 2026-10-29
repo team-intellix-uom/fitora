@@ -1,11 +1,10 @@
 import { CalendarDays } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
-import type { Role } from '@/lib/auth';
 import type { FeatureModule } from '@/lib/router';
 
-// TODO(contracts): confirm the role matrix with the backend authorisation rules.
-const CLASSES_ROLES = ['OWNER', 'RECEPTIONIST', 'TRAINER'] as const satisfies readonly Role[];
+import { CLASS_SETTINGS_ROLES, CLASSES_ROLES } from './access';
+import { CLASSES_PATHS } from './paths';
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -13,6 +12,11 @@ export const routes: FeatureModule['routes'] = {
       path: ROUTES.app.classes,
       page: () => import('./pages/ClassesPage'),
       roles: CLASSES_ROLES,
+    },
+    {
+      path: CLASSES_PATHS.settings,
+      page: () => import('./pages/ClassSettingsPage'),
+      roles: CLASS_SETTINGS_ROLES,
     },
   ],
 };
