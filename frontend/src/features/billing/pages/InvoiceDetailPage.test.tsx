@@ -7,7 +7,10 @@ import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderApp } from '@/test/render';
 
 import { MOCK_MEMBERS } from '../mocks';
+import { allowSlowRenders } from '../testUtils';
 import type { InvoiceSummary } from '../types';
+
+allowSlowRenders();
 
 async function piumisOverdueInvoice(): Promise<InvoiceSummary> {
   const { data } = await apiClient.get<PageResponse<InvoiceSummary>>(

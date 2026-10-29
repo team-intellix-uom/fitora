@@ -12,6 +12,7 @@ import { useForgotPasswordMutation } from '../api';
 import { AuthHeading } from '../components/AuthHeading';
 import { AuthLink } from '../components/AuthLink';
 import { FormAlert } from '../components/FormAlert';
+import { PLATFORM_LOGIN_PATH } from '../paths';
 import { PLATFORM_PARAM, readRememberedSlug } from '../tenantSlug';
 
 const schema = z.object({
@@ -39,7 +40,7 @@ export default function ForgotPasswordPage() {
     handleSubmit,
     formState: { errors },
   } = form;
-  const loginHref = platform ? `${ROUTES.auth.login}?${PLATFORM_PARAM}=1` : ROUTES.auth.login;
+  const loginHref = platform ? PLATFORM_LOGIN_PATH : ROUTES.auth.login;
 
   const onSubmit = handleSubmit(({ tenantSlug, email }) =>
     request.mutate(platform ? { email } : { tenantSlug, email }, {

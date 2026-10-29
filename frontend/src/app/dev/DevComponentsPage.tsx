@@ -1,301 +1,73 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Inbox, Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import { z } from 'zod';
 
 import { HealthStatus, PageHeader } from '@/components/common';
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  ConfirmDialog,
-  EmptyState,
-  FormField,
-  Input,
-  Modal,
-  Skeleton,
-  Spinner,
-  toast,
-} from '@/components/ui';
-import { ApiError, applyFieldErrors } from '@/lib/api/errors';
-import { formatDate, formatDateTime } from '@/lib/utils/date';
-import { formatLKR, formatNumber, formatPercent } from '@/lib/utils/format';
-import { colors } from '@/styles/tokens';
 
 import { ROUTES } from '../router/routes';
 
-const BUTTON_VARIANTS = ['primary', 'secondary', 'tertiary', 'destructive'] as const;
-const BUTTON_SIZES = ['sm', 'md', 'lg'] as const;
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={`dev-${title}`} className="mb-10">
-      <h2 id={`dev-${title}`} className="mb-4 text-lg font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Swatch({ name, value }: { name: string; value: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span
-        className="h-10 w-10 shrink-0 rounded-lg border border-border"
-        style={{ backgroundColor: value }}
-      />
-      <div className="text-xs">
-        <p className="font-medium">{name}</p>
-        <p className="text-muted">{value}</p>
-      </div>
-    </div>
-  );
-}
-
-const demoSchema = z.object({
-  name: z.string().min(2, 'At least 2 characters'),
-  email: z.string().email('Enter a valid email'),
-});
-type DemoValues = z.infer<typeof demoSchema>;
-
-function DemoForm() {
-  const form = useForm<DemoValues>({
-    resolver: zodResolver(demoSchema),
-    defaultValues: { name: '', email: '' },
-  });
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = form;
-
-  // Simulates a 422 ProblemDetail from the server to show applyFieldErrors().
-  const onSubmit = handleSubmit(() => {
-    const serverError = new ApiError({
-      status: 422,
-      code: 'VALIDATION_FAILED',
-      title: 'Validation failed',
-      fieldErrors: [{ field: 'email', message: 'This email is already registered' }],
-    });
-    if (!applyFieldErrors(form, serverError)) toast.error(serverError.title);
-  });
-
-  return (
-    <form
-      onSubmit={(e) => void onSubmit(e)}
-      noValidate
-      className="grid max-w-md gap-4"
-      aria-label="Demo form"
-    >
-      <FormField label="Full name" error={errors.name?.message} hint="As on NIC" required>
-        <Input {...register('name')} />
-      </FormField>
-      <FormField label="Email" error={errors.email?.message} required>
-        <Input type="email" {...register('email')} />
-      </FormField>
-      <div>
-        <Button type="submit">Submit (simulates server field error)</Button>
-      </div>
-    </form>
-  );
-}
+import { AvatarsSection } from './sections/AvatarsSection';
+import { BadgesSection } from './sections/BadgesSection';
+import { ButtonsSection } from './sections/ButtonsSection';
+import { CardsSection } from './sections/CardsSection';
+import { DataTableSection } from './sections/DataTableSection';
+import { FeedbackSection } from './sections/FeedbackSection';
+import { FormSection } from './sections/FormSection';
+import { IconsSection } from './sections/IconsSection';
+import { OverlaysSection } from './sections/OverlaysSection';
+import { SECTIONS } from './sections/Section';
+import { SelectionSection } from './sections/SelectionSection';
+import { TabsSection } from './sections/TabsSection';
+import { TokensSection } from './sections/TokensSection';
+import { UtilitiesSection } from './sections/UtilitiesSection';
 
 export default function DevComponentsPage() {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
   return (
     <main id="main-content" className="mx-auto max-w-content px-4 py-8 sm:px-8">
       <PageHeader
         title="Component gallery"
-        eyebrow="Dev only · Phase 0 · Member 5"
-        description="Every design-system primitive and variant. Not bundled in production."
+        eyebrow="Member 3"
+        description="Every design-system component in every state. Not bundled in production."
         actions={
           <>
             <HealthStatus />
-            <Link to={ROUTES.root} className="text-sm font-medium text-brand-primary underline">
+            <Link to={ROUTES.root} className="text-sm font-medium text-brand-primary-hover underline">
               Back to app
             </Link>
           </>
         }
       />
 
-      <Section title="Design tokens (placeholder values)">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          <Swatch name="brand-primary" value={colors.brand.primary} />
-          <Swatch name="brand-subtle" value={colors.brand.subtle} />
-          <Swatch name="page" value={colors.page} />
-          <Swatch name="surface" value={colors.surface} />
-          <Swatch name="border" value={colors.border} />
-          <Swatch name="carbon-900" value={colors.carbon[900]} />
-          <Swatch name="muted" value={colors.muted} />
-          <Swatch name="success" value={colors.success.DEFAULT} />
-          <Swatch name="warning" value={colors.warning.DEFAULT} />
-          <Swatch name="danger" value={colors.danger.DEFAULT} />
-          <Swatch name="info" value={colors.info.DEFAULT} />
-        </div>
-        <p className="mt-4 font-display text-xl font-semibold">Poppins display heading</p>
-        <p className="text-sm">Inter body text — the quick brown fox jumps over the lazy dog.</p>
-      </Section>
+      <p className="mb-6 max-w-3xl rounded-lg border border-border bg-surface p-4 text-body">
+        <span className="font-semibold">Before you merge a UI change:</span> check this page at{' '}
+        <strong>1440</strong>, <strong>768</strong> and <strong>375 px</strong> wide (no sideways
+        page scroll; the table scrolls inside its own box), then Tab through each section and
+        confirm every stop shows the focus ring.
+      </p>
 
-      <Section title="Button">
-        <div className="flex flex-col gap-4">
-          {BUTTON_VARIANTS.map((variant) => (
-            <div key={variant} className="flex flex-wrap items-center gap-3">
-              {BUTTON_SIZES.map((size) => (
-                <Button key={size} variant={variant} size={size}>
-                  {variant} {size}
-                </Button>
-              ))}
-              <Button variant={variant} loading>
-                Loading
-              </Button>
-              <Button variant={variant} disabled>
-                Disabled
-              </Button>
-              <Button variant={variant} leftIcon={<Plus aria-hidden="true" className="h-4 w-4" />}>
-                With icon
-              </Button>
-            </div>
+      <nav aria-label="Gallery sections" className="mb-10">
+        <ul className="flex flex-wrap gap-x-4 gap-y-2 text-body">
+          {SECTIONS.map((s) => (
+            <li key={s.id}>
+              <a href={`#${s.id}`} className="text-brand-primary-hover underline">
+                {s.title}
+              </a>
+            </li>
           ))}
-        </div>
-      </Section>
+        </ul>
+      </nav>
 
-      <Section title="Badge">
-        <div className="flex flex-wrap gap-3">
-          <Badge variant="active">Active</Badge>
-          <Badge variant="pending">Pending</Badge>
-          <Badge variant="expired">Expired</Badge>
-          <Badge variant="neutral">Neutral</Badge>
-        </div>
-      </Section>
-
-      <Section title="Form (Input, Label, FormField + RHF/Zod)">
-        <DemoForm />
-        <div className="mt-6 grid max-w-md gap-4">
-          <FormField label="Disabled input">
-            <Input disabled value="Read only" readOnly />
-          </FormField>
-        </div>
-      </Section>
-
-      <Section title="Card">
-        <Card className="max-w-md">
-          <CardHeader
-            title="Card title"
-            description="Optional description"
-            actions={<Badge variant="active">Active</Badge>}
-          />
-          <CardBody>
-            <p className="text-sm">Card body content.</p>
-          </CardBody>
-          <CardFooter>
-            <Button variant="secondary" size="sm">
-              Cancel
-            </Button>
-            <Button size="sm">Save</Button>
-          </CardFooter>
-        </Card>
-      </Section>
-
-      <Section title="Spinner & Skeleton">
-        <div className="flex items-center gap-6 text-brand-primary">
-          <Spinner size="sm" />
-          <Spinner size="md" />
-          <Spinner size="lg" />
-        </div>
-        <div className="mt-4 grid max-w-md gap-2">
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      </Section>
-
-      <Section title="EmptyState">
-        <EmptyState
-          icon={Inbox}
-          title="No members yet"
-          description="Members you add will show up here."
-          action={
-            <Button leftIcon={<Plus aria-hidden="true" className="h-4 w-4" />}>Add member</Button>
-          }
-        />
-      </Section>
-
-      <Section title="Toast">
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={() => toast.success('Member saved')}>
-            Success toast
-          </Button>
-          <Button variant="secondary" onClick={() => toast.error('Payment failed')}>
-            Error toast
-          </Button>
-          <Button variant="secondary" onClick={() => toast.info('Sync started')}>
-            Info toast
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => toast.warning('Membership expires in 3 days', { title: 'Heads up' })}
-          >
-            Warning toast
-          </Button>
-        </div>
-      </Section>
-
-      <Section title="Modal & ConfirmDialog">
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={() => setModalOpen(true)}>
-            Open modal
-          </Button>
-          <Button variant="destructive" onClick={() => setConfirmOpen(true)}>
-            Delete something
-          </Button>
-        </div>
-        <Modal
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          title="Modal title"
-          description="Esc closes, focus is trapped and restored."
-          footer={<Button onClick={() => setModalOpen(false)}>Done</Button>}
-        >
-          <FormField label="Something">
-            <Input />
-          </FormField>
-        </Modal>
-        <ConfirmDialog
-          open={confirmOpen}
-          title="Delete this item?"
-          description="This cannot be undone."
-          confirmLabel="Delete"
-          destructive
-          onCancel={() => setConfirmOpen(false)}
-          onConfirm={() => {
-            setConfirmOpen(false);
-            toast.success('Deleted');
-          }}
-        />
-      </Section>
-
-      <Section title="Formatting utilities">
-        <dl className="grid max-w-md grid-cols-2 gap-2 text-sm">
-          <dt className="text-muted">formatLKR(12500)</dt>
-          <dd>{formatLKR(12500)}</dd>
-          <dt className="text-muted">formatNumber(1234567)</dt>
-          <dd>{formatNumber(1234567)}</dd>
-          <dt className="text-muted">formatPercent(0.125)</dt>
-          <dd>{formatPercent(0.125)}</dd>
-          <dt className="text-muted">formatDate(now)</dt>
-          <dd>{formatDate(new Date())}</dd>
-          <dt className="text-muted">formatDateTime(now)</dt>
-          <dd>{formatDateTime(new Date())}</dd>
-        </dl>
-      </Section>
+      <TokensSection />
+      <IconsSection />
+      <ButtonsSection />
+      <FormSection />
+      <SelectionSection />
+      <BadgesSection />
+      <TabsSection />
+      <AvatarsSection />
+      <CardsSection />
+      <FeedbackSection />
+      <OverlaysSection />
+      <DataTableSection />
+      <UtilitiesSection />
     </main>
   );
 }

@@ -11,7 +11,7 @@ import { useCreateServiceInvoiceMutation } from '../api';
 import { DISCOUNT_TYPE_LABEL } from '../labels';
 import { todayBusinessDate } from '../lib/dates';
 import { computeLine, computeTotals } from '../lib/money';
-import { DISCOUNT_TYPES, type Invoice } from '../types';
+import { DISCOUNT_TYPES, type Invoice, type MemberRef } from '../types';
 
 import { InvoiceTotals } from './InvoiceTotals';
 import { MemberPicker } from './MemberPicker';
@@ -37,13 +37,19 @@ const resolver = zodResolver(serviceInvoiceSchema) as unknown as Resolver<
 export interface ServiceInvoiceFormProps {
   onCreated: (invoice: Invoice) => void;
   onCancel: () => void;
+  /** Pre-selected member (e.g. opened from a member profile). Read once, at mount. */
+  defaultMember?: MemberRef | null;
 }
 
 /** Ad-hoc service invoice (POST /invoices) with a line editor and live totals. */
-export function ServiceInvoiceForm({ onCreated, onCancel }: ServiceInvoiceFormProps) {
+export function ServiceInvoiceForm({
+  onCreated,
+  onCancel,
+  defaultMember = null,
+}: ServiceInvoiceFormProps) {
   const form = useForm<ServiceInvoiceFormValues, unknown, ServiceInvoiceValues>({
     resolver,
-    defaultValues: defaultServiceInvoiceValues(todayBusinessDate()),
+    defaultValues: { ...defaultServiceInvoiceValues(todayBusinessDate()), member: defaultMember },
   });
   const {
     control,
