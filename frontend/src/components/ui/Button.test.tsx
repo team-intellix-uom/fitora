@@ -14,7 +14,7 @@ describe('Button', () => {
   it.each([
     ['primary', 'bg-brand-primary'],
     ['secondary', 'border-border'],
-    ['tertiary', 'text-brand-primary'],
+    ['tertiary', 'text-brand-primary-hover'],
     ['destructive', 'bg-danger'],
   ] as const)('applies the %s variant', (variant, expectedClass) => {
     render(<Button variant={variant}>Go</Button>);
