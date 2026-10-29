@@ -10,8 +10,11 @@ import { apiClient } from '@/lib/api/client';
 import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
 
+import { saveBlob } from './lib/download';
 import type {
   CancelMembershipRequest,
+  ExpiringMembership,
+  ExpiringParams,
   FreezeMembershipRequest,
   MemberMemberships,
   MemberRef,
@@ -377,4 +380,39 @@ export function useCancelMembershipMutation() {
     meta: { silent: true },
     onSuccess: invalidate,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Expiring memberships
+// ---------------------------------------------------------------------------
+
+export async function getExpiring(
+  params: ExpiringParams,
+): Promise<PageResponse<ExpiringMembership>> {
+  const { data } = await apiClient.get<PageResponse<ExpiringMembership>>('/memberships/expiring', {
+    params,
+  });
+  return data;
+}
+
+/** Silent: the page renders its own error state. Keeps the old page while paging. */
+export function useExpiringQuery(params: ExpiringParams) {
+  return useQuery({
+    queryKey: [...qk.memberships.all, 'expiring', params] as const,
+    queryFn: () => getExpiring(params),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+/** The same rows as CSV (no paging), fetched with the bearer token and saved. */
+export async function downloadExpiringCsv(
+  params: Omit<ExpiringParams, 'page' | 'size' | 'sort'>,
+  today: string,
+): Promise<void> {
+  const { data } = await apiClient.get<Blob>('/memberships/expiring.csv', {
+    params,
+    responseType: 'blob',
+  });
+  saveBlob(data, `expiring-memberships-${today}.csv`);
 }
