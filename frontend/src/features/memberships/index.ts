@@ -10,9 +10,8 @@ import { nav, routes } from './routes';
 
 export const membershipsFeature = defineFeature({ meta: featureMeta, routes, nav });
 
-// TODO(memberships): enable once Member 2 updates MemberProfilePage.test.tsx
-// (docs/contracts.md request, 2026-10-29). Enabling is uncommenting this line:
-// registerMembershipsTab();
+// "Memberships" tab on the member profile (order 20, reserved in members/builtInTabs.ts).
+registerMembershipsTab();
 export { registerMembershipsTab };
 
 // Membership status for other features (e.g. the members list).

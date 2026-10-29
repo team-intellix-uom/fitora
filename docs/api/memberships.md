@@ -570,12 +570,12 @@ Money as `15000.00`; fields with `,` or `"` are quoted.
 
 ## Provided to other modules
 
-| What                                                                                                     | For                                                                 |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `MembershipValidationApi` (backend) — decision for a member at a branch and time                         | Module 9 attendance check-in (`attendance/types.ts` decision codes) |
-| `useMemberMembershipStatus(memberId)` and `MembershipStatusBadge` from `@/features/memberships`          | Members list, other features' badges                                |
-| "Memberships" member profile tab — built; registration pending (`docs/contracts.md` request to Member 2) | Member profile                                                      |
-| `GET /memberships/expiring` counts                                                                       | Owner dashboard `expiring_7d` / `expiring_30d`                      |
+| What                                                                                            | For                                                                 |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `MembershipValidationApi` (backend) — decision for a member at a branch and time                | Module 9 attendance check-in (`attendance/types.ts` decision codes) |
+| `useMemberMembershipStatus(memberId)` and `MembershipStatusBadge` from `@/features/memberships` | Members list, other features' badges                                |
+| "Memberships" member profile tab (order 20, registered from the memberships index)              | Member profile                                                      |
+| `GET /memberships/expiring` counts                                                              | Owner dashboard `expiring_7d` / `expiring_30d`                      |
 
 ### `useMemberMembershipStatus`
 

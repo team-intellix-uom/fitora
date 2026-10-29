@@ -6,22 +6,16 @@ import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderApp } from '@/test/render';
 
 import { MOCK_MEMBERS } from '../../mocks';
-import { registerMembershipsTab } from '../../profileTab';
 import { signInAs } from '../../testUtils';
 
 const READY = { timeout: 5_000 };
 /** A Colombo member of the members mocks with no memberships at all. */
 const NO_MEMBERSHIPS = '33333333-0000-0000-0001-000000000012';
 
-// The tab is not registered by the feature index yet (docs/contracts.md); register it here.
-let unregister: () => void;
-
+// The feature index registers the tab (renderApp loads every feature).
 beforeEach(() => {
   branchStore.set(ATLAS_COLOMBO_BRANCH_ID);
-  unregister = registerMembershipsTab();
 });
-
-afterEach(() => unregister());
 
 async function renderTab(memberId: string, role: Role = 'OWNER') {
   const result = renderApp({

@@ -6,10 +6,7 @@ import { MEMBERSHIP_TAB_ROLES } from './routes';
 
 /**
  * Adds the "Memberships" tab to the member profile (order 20, reserved in
- * members/builtInTabs.ts). Returns the unregister function.
- *
- * NOT called yet: MemberProfilePage.test.tsx (members) asserts the exact tab list.
- * See docs/contracts.md (request to Member 2); then uncomment the call in index.ts.
+ * members/builtInTabs.ts). Called once from index.ts; returns the unregister function.
  */
 export function registerMembershipsTab(): () => void {
   return registerMemberProfileTab({
