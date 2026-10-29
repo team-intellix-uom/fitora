@@ -85,3 +85,5 @@ own module until the owner delivers it.
 | 2026-10-27 | Member 4 | Member 2 (members) | GET /members search readable by FINANCE (read-only; id, member number and name are enough), for the billing member picker and invoice filter | Open |
 | 2026-10-27 | Member 4 | Member 2 (members) | Export a reusable MemberPicker (search by name, number or phone; returns id, member number and name) from '@/features/members', so billing, memberships and attendance stop building their own | Open |
 | 2026-10-26 | Member 5 | Member 4 (frontend architecture / app layouts) | Place `<NotificationBell />` from `@/features/notifications` in the StaffLayout and MemberPortalLayout top bars (it is shown in the portal pages' own headers until then) | Open |
+| 2026-10-29 | Member 4 | Member 3 (membership) | `MembershipValidationApi.checkAccess(memberId, branchId, at)` usable by classes at the session start time, and the active plan's `includesClasses` flag, for class booking eligibility | Open |
+| 2026-10-29 | Member 4 | Member 3 (training) | `TrainerApi.listActive()` and `isAvailable(trainerId, date, start, end)` for choosing class instructors | Open |
