@@ -10,8 +10,10 @@ Calls used so far: **4 of ~6** (3:2 ×2, 3:95, 32:43).
 | Folder / file | Contents |
 | ------------- | -------- |
 | `tokens.json` | Raw `get_variable_defs` / `get_design_context` responses, verbatim |
-| `frames/`     | PNG exports of Figma frames (`<nodeId>-<name>.png`) |
 | `logo/`       | `fitora-mark.svg` (Figma node 3:4) and `fitora-logo.svg` (mark + wordmark) |
+
+Frame screenshots were used as the visual reference while building the design system and have
+been removed; see the Figma file `pbi3CGmDFdC4E1tv29oFtP`, page **01 Foundations & Components**.
 
 The code source of truth is `frontend/src/styles/tokens.ts`, wired into Tailwind in
 `frontend/tailwind.config.ts`. No hex values anywhere else. The only exception is the
@@ -42,30 +44,6 @@ text and outlines). Sampling `badges.png` for the Active badge returned exactly 
 Figma variable, which shows the method is reliable.
 
 Status always needs a **text label + colour** (`<Badge>`). Colour alone never carries meaning.
-
-## Frame PNGs (`frames/`)
-
-| File | Figma frame | States drawn |
-| ---- | ----------- | ------------ |
-| `3-2-brand-foundations.png` | 3:2 Brand foundations | — |
-| `badges.png` | Badge / Active, Pending, Expired, Neutral | 4 variants (no Info) |
-| `button.png` | Button | primary, secondary, tertiary, destructive × default, hover, focus, disabled, loading |
-| `select.png` | 32:25 Select field | default |
-| `search-field.png` | 32:77 Search field | default (the yellow "Search" is a Figma find highlight, not design) |
-| `checkbox.png`, `checkbox-2.png` | 32:10 / 32:15 Checkbox / Checked | checked (the two files are identical) |
-| `switch.png` | 32:20 Switch / On | on (the thumb is drawn on the left, which looks like a Figma slip; the code puts it on the right when on) |
-| `tabs.png` | 5:30 Tabs | selected + unselected |
-| `inputs.png` | **32:68 Filter drawer**, not the input frames 3:78–3:91 | fields, primary + secondary buttons |
-| `kpi-card.png` | 5:10 KPI card | label, value, caption (no delta or icon) |
-| `toast.png` | 5:14 Toast | success only |
-| `avatar.png` | 5:17 Avatar | initials (`brand-subtle` / `brand-primary-hover`) |
-| `session-card.png` | 5:21 Session card | time • title, then trainer · room · capacity |
-| `empty-state.png` | 5:25 Empty state | title + description, left-aligned, no icon or action |
-| `warning-banner.png` | 5:34 Warning banner | warning only (title + body) |
-| `skeleton.png` | 32:74 Loading skeleton | card with a heading and 3 rows |
-| `confirm-dialog.png` | 32:52 Confirmation dialog | large title, muted description, Confirm stacked above Cancel, no dividers or close button |
-| `32-43-data-table.png` | 32:43 Data table (MCP screenshot; raw code is in `tokens.json`) | section title, regular-weight header row, 1px `border` dividers, plain-text cells |
-| `icons.png` | 27:3–27:24 Icons | 8 outline icons, mapped to lucide-react in [`icons.md`](./icons.md) |
 
 `inputs.png` (32:68) is also the reference for **FilterDrawer**: title, fields, then
 "Apply filters" (primary) above "Reset" (secondary).

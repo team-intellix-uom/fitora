@@ -12,7 +12,7 @@ import {
 
 import { Section } from './Section';
 
-/** Figma icons 27:3–27:24 (docs/design/frames/icons.png), left to right. See docs/design/icons.md. */
+/** Figma icons 27:3–27:24, left to right; mapping in docs/design/icons.md. */
 const FIGMA_ICONS: [string, LucideIcon][] = [
   ['House', House],
   ['Users', Users],

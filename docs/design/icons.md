@@ -1,6 +1,6 @@
 # Fitora icons → lucide-react
 
-Source: Figma icons 27:3–27:24, exported as [`frames/icons.png`](./frames/icons.png).
+Source: Figma icons 27:3–27:24.
 The app draws every icon with **lucide-react** (already a dependency). There are no icon
 files in the repo and none should be added. Only the range 27:3–27:24 is recorded, not each
 icon's own node id; the table follows the PNG from left to right.
