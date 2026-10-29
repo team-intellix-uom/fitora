@@ -3,16 +3,8 @@ import { LayoutDashboard } from 'lucide-react';
 import { ROUTES } from '@/app/router/routes';
 import type { FeatureModule } from '@/lib/router';
 
-// The Gyms (tenant management) screens live in features/tenant.
-export const routes: FeatureModule['routes'] = {
-  platform: [
-    {
-      path: ROUTES.platform.home,
-      page: () => import('./pages/PlatformHomePage'),
-    },
-  ],
-};
-
+// The Overview page (/platform) and the Gyms screens live in features/tenant,
+// since they are built on the tenant API.
 export const nav: FeatureModule['nav'] = {
   platform: [
     {

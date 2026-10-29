@@ -49,6 +49,22 @@ export async function changeTenantStatus(id: UUID, body: ChangeTenantStatusReque
   return data;
 }
 
+/** Largest page the list endpoint accepts (docs/api/tenant.md). */
+const MAX_PAGE_SIZE = 100;
+
+/**
+ * Every tenant, newest first, walking the list endpoint page by page.
+ * TODO(contracts): swap for a platform stats endpoint once the backend has one.
+ */
+export async function listAllTenants() {
+  const all: TenantSummary[] = [];
+  for (let page = 0; ; page++) {
+    const result = await listTenants({ page, size: MAX_PAGE_SIZE, sort: 'createdAt,desc' });
+    all.push(...result.content);
+    if (page + 1 >= result.totalPages) return all;
+  }
+}
+
 const tenantBranchesKey = (id: UUID) => [...qk.tenant.detail(id), 'branches'] as const;
 
 export function useTenantsQuery(params: TenantSearchParams) {
@@ -57,6 +73,11 @@ export function useTenantsQuery(params: TenantSearchParams) {
     queryFn: () => listTenants(params),
     placeholderData: (previous) => previous,
   });
+}
+
+/** All tenants for the platform overview; lives under the list keys so writes refresh it. */
+export function useAllTenantsQuery() {
+  return useQuery({ queryKey: qk.tenant.list({ all: true }), queryFn: listAllTenants });
 }
 
 export function useTenantQuery(id: UUID) {

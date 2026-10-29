@@ -5,7 +5,7 @@
 import { defineFeature } from '@/lib/router';
 
 import { featureMeta } from './meta';
-import { nav, routes } from './routes';
+import { nav } from './routes';
 
-export const platformFeature = defineFeature({ meta: featureMeta, routes, nav });
+export const platformFeature = defineFeature({ meta: featureMeta, nav });
 export { handlers as mockHandlers } from './mocks';

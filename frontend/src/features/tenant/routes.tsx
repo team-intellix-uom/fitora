@@ -12,6 +12,11 @@ const PLATFORM_ROLES = ['SUPER_ADMIN'] as const satisfies readonly Role[];
 export const routes: FeatureModule['routes'] = {
   platform: [
     {
+      path: ROUTES.platform.home,
+      page: () => import('./pages/PlatformOverviewPage'),
+      roles: PLATFORM_ROLES,
+    },
+    {
       path: ROUTES.platform.tenants,
       page: () => import('./pages/TenantsPage'),
       roles: PLATFORM_ROLES,
