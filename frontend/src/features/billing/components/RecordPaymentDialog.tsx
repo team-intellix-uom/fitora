@@ -44,9 +44,8 @@ export interface RecordPaymentDialogProps {
 const IDEMPOTENCY_CONFLICT_MESSAGE =
   "This payment may already have been recorded with different details. Close the dialog and check the member's payments.";
 
-/** Where the toast's "Download receipt" link points. */
+/** Where the toast's "Download receipt" link points: the receipt page downloads the PDF once. */
 export function receiptDownloadHref(paymentId: UUID): string {
-  // TODO(billing): payment detail page (and ?download=receipt) is built in step (e).
   return `${BILLING_PATHS.payment(paymentId)}?download=receipt`;
 }
 

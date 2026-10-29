@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/utils/date';
 import { formatLKR } from '@/lib/utils/format';
 
 import { useInvoicesQuery } from '../api';
+import { BillingTabs } from '../components/BillingTabs';
 import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { InvoiceStatusBadge } from '../components/InvoiceStatusBadge';
 import { MemberPicker } from '../components/MemberPicker';
@@ -130,6 +131,7 @@ export default function InvoicesPage() {
           </Link>
         }
       />
+      <BillingTabs />
 
       <section
         aria-label="Filters"
