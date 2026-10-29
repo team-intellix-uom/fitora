@@ -18,6 +18,12 @@ Trainer dashboard.
 - 2026-10-28 — F8 step 4: /dev/components split into sections showing
   every state; icon map (docs/design/icons.md). Merged latest dev into
   the branch (3 conflicts resolved), all checks pass. PR opened into dev.
+  - 2026-10-28 — F7 CI: workflow, JaCoCo/Checkstyle, ArchUnit rules, PR
+  template, Playwright smoke test; CI moved to Node 24 (jsdom File
+  uploads hang on Node 22). M3-5 step 0: memberships API contract and
+  mocks.
+- 2026-10-29 — M3-5 steps 1-5: plans page, sell flow, Memberships tab,
+  expiring list, exported status hook.
 
 ## Decisions
 - Select is a styled native <select> (forwardRef, works with RHF
