@@ -570,12 +570,34 @@ Money as `15000.00`; fields with `,` or `"` are quoted.
 
 ## Provided to other modules
 
-| What                                                                             | For                                                                 |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `MembershipValidationApi` (backend) — decision for a member at a branch and time | Module 9 attendance check-in (`attendance/types.ts` decision codes) |
-| `useMemberMembershipStatus(memberId)` from `@/features/memberships`              | Members list, other features' badges                                |
-| "Memberships" member profile tab (registered from the memberships index)         | Member profile                                                      |
-| `GET /memberships/expiring` counts                                               | Owner dashboard `expiring_7d` / `expiring_30d`                      |
+| What                                                                                                     | For                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `MembershipValidationApi` (backend) — decision for a member at a branch and time                         | Module 9 attendance check-in (`attendance/types.ts` decision codes) |
+| `useMemberMembershipStatus(memberId)` and `MembershipStatusBadge` from `@/features/memberships`          | Members list, other features' badges                                |
+| "Memberships" member profile tab — built; registration pending (`docs/contracts.md` request to Member 2) | Member profile                                                      |
+| `GET /memberships/expiring` counts                                                                       | Owner dashboard `expiring_7d` / `expiring_30d`                      |
+
+### `useMemberMembershipStatus`
+
+```ts
+import { MembershipStatusBadge, useMemberMembershipStatus } from '@/features/memberships';
+
+useMemberMembershipStatus(memberId: UUID | null | undefined): UseQueryResult<MembershipStatusSummary>
+```
+
+`GET /members/{memberId}/membership-status`. No request while `memberId` is empty. Cached for
+a minute (lists render one per row) and refreshed after every sale, renewal, freeze, unfreeze
+or cancel. Silent: show "—" on error. `status` is `"NONE"` when the member never had one.
+
+```tsx
+const { data } = useMemberMembershipStatus(member.id);
+if (!data) return "—";
+return data.status === "NONE" ? (
+  "No membership"
+) : (
+  <MembershipStatusBadge status={data.status} />
+);
+```
 
 ## Consumed from other modules
 

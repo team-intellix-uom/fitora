@@ -21,6 +21,7 @@ import type {
   Membership,
   MembershipEvent,
   MembershipPlan,
+  MembershipStatusSummary,
   MembershipTransaction,
   RenewMembershipRequest,
   PlanCategory,
@@ -42,6 +43,7 @@ export const membershipKeys = {
   member: (memberId: UUID) => [...qk.memberships.all, 'member', memberId] as const,
   memberMemberships: (memberId: UUID) =>
     [...qk.memberships.all, 'member', memberId, 'memberships'] as const,
+  memberStatus: (memberId: UUID) => [...qk.memberships.all, 'member', memberId, 'status'] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -415,4 +417,34 @@ export async function downloadExpiringCsv(
     responseType: 'blob',
   });
   saveBlob(data, `expiring-memberships-${today}.csv`);
+}
+
+// ---------------------------------------------------------------------------
+// Public: membership status for other features (exported from index.ts)
+// ---------------------------------------------------------------------------
+
+export async function getMemberMembershipStatus(memberId: UUID): Promise<MembershipStatusSummary> {
+  const { data } = await apiClient.get<MembershipStatusSummary>(
+    `/members/${memberId}/membership-status`,
+  );
+  return data;
+}
+
+/**
+ * A member's membership status (docs/api/memberships.md, "Provided to other modules"):
+ * `status` is `NONE` when the member never had one. Lives under qk.memberships.all, so
+ * every sale, renewal, freeze or cancel refreshes it. Cached for a minute because lists
+ * render one per row. Silent: callers show "—" on error.
+ *
+ *   const { data } = useMemberMembershipStatus(member.id);
+ *   data && data.status !== 'NONE' ? <MembershipStatusBadge status={data.status} /> : 'No membership'
+ */
+export function useMemberMembershipStatus(memberId: UUID | null | undefined) {
+  return useQuery({
+    queryKey: membershipKeys.memberStatus(memberId ?? ''),
+    queryFn: () => getMemberMembershipStatus(memberId!),
+    enabled: !!memberId,
+    staleTime: 60_000,
+    meta: { silent: true },
+  });
 }
