@@ -148,19 +148,39 @@ describe('LoginPage', () => {
     expect(await screen.findByText('Gym ID is required')).toBeInTheDocument();
   });
 
-  it('hides the gym ID for platform admins', async () => {
-    const ui = await renderLogin();
-    await ui.user.click(screen.getByRole('link', { name: 'Platform admin? Sign in' }));
+  it('has no platform admin link on the gym sign-in page', async () => {
+    await renderLogin();
+    expect(screen.getByText('Welcome back. Manage your gym in one place.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Platform admin/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Or$/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Back to gym sign-in' })).not.toBeInTheDocument();
+  });
 
-    expect(
-      await screen.findByRole('heading', { name: 'Platform admin sign in' }),
-    ).toBeInTheDocument();
+  it('hides the gym ID for platform admins at /platform/login', async () => {
+    const ui = await renderLogin('/platform/login');
+
+    expect(screen.getByRole('heading', { name: 'Platform admin sign in' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Gym ID/)).not.toBeInTheDocument();
 
     await signIn(ui, { email: 'admin@fitora.lk', password: MOCK_PASSWORD });
     await waitFor(() => expect(ui.router.state.location.pathname).toBe('/platform'), {
       timeout: NAVIGATION_TIMEOUT_MS,
     });
+  });
+
+  it('still supports the old ?platform=1 link', async () => {
+    await renderLogin('/login?platform=1');
+    expect(screen.getByRole('heading', { name: 'Platform admin sign in' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Gym ID/)).not.toBeInTheDocument();
+  });
+
+  it('goes back to gym sign-in from the platform page, keeping returnTo', async () => {
+    const ui = await renderLogin('/platform/login?returnTo=%2Fapp%2Fmembers');
+    await ui.user.click(screen.getByRole('link', { name: 'Back to gym sign-in' }));
+
+    expect(await screen.findByLabelText(/Gym ID/)).toBeInTheDocument();
+    expect(ui.router.state.location.pathname).toBe('/login');
+    expect(ui.router.state.location.search).toBe('?returnTo=%2Fapp%2Fmembers');
   });
 });
 
