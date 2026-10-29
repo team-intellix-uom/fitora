@@ -1,0 +1,16 @@
+import type { Role } from '@/lib/auth';
+
+/**
+ * Who may use which part of classes (docs/api/classes.md#roles).
+ * TODO(contracts): confirm the role matrix with the backend authorisation rules.
+ */
+export const CLASSES_ROLES = [
+  'OWNER',
+  'RECEPTIONIST',
+  'TRAINER',
+] as const satisfies readonly Role[];
+/** Create/edit rooms and class types. */
+export const CLASS_SETTINGS_ROLES = ['OWNER'] as const satisfies readonly Role[];
+
+export const canUse = (role: Role | undefined, roles: readonly Role[]): boolean =>
+  !!role && roles.includes(role);

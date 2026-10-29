@@ -222,3 +222,9 @@ export interface CancelBookingResult {
 export interface MarkAttendanceRequest {
   status: AttendanceStatus;
 }
+
+/** Non-eligibility error codes the UI handles (docs/api/classes.md). */
+export const CLASSES_ERROR_CODES = {
+  roomNameTaken: 'ROOM_NAME_TAKEN',
+  classTypeNameTaken: 'CLASS_TYPE_NAME_TAKEN',
+} as const;

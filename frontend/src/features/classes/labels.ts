@@ -108,3 +108,10 @@ export const ELIGIBILITY_MESSAGE: Record<EligibilityCode, string> = {
 export function isEligibilityCode(code: string | undefined): code is EligibilityCode {
   return (ELIGIBILITY_CODES as readonly string[]).includes(code ?? '');
 }
+
+/** Active flag of rooms and class types (Badge label + colour). */
+export const ACTIVE_LABEL = { true: 'Active', false: 'Inactive' } as const;
+export const ACTIVE_VARIANT: Record<'true' | 'false', BadgeVariant> = {
+  true: 'active',
+  false: 'neutral',
+};
