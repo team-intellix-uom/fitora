@@ -120,7 +120,8 @@ class MemberApiService implements MemberApi {
     @Transactional
     public MemberSummary createFromLead(CreateMemberFromLead command) {
         RegisterMemberRequest request = toRegisterRequest(command);
-        return mapper.toApiSummary(service.registerMember(request, command.homeBranchId()));
+        return mapper.toApiSummary(service.registerMember(request, command.homeBranchId(),
+                command.leadId()));
     }
 
     /**

@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +39,7 @@ import com.fitora.member.domain.IdType;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.domain.PortalAccess;
+import com.fitora.member.events.MemberCreatedEvent;
 import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.support.MemberBranchDirectory;
 import com.fitora.member.support.MemberTenantProvider;
@@ -84,13 +86,16 @@ public class MemberService {
     private final MemberTenantProvider tenants;
     private final MemberBranchDirectory branches;
     private final MemberTrainerDirectory trainers;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final ZoneId zone;
 
     public MemberService(MemberRepository members, MemberNumberGenerator numbers,
             MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
             MemberTenantProvider tenants, MemberBranchDirectory branches,
-            MemberTrainerDirectory trainers, Clock clock, ZoneId zone) {
+            MemberTrainerDirectory trainers, ApplicationEventPublisher events, Clock clock,
+            ZoneId zone) {
+        this.events = events;
         this.members = members;
         this.numbers = numbers;
         this.tenantLock = tenantLock;
@@ -109,11 +114,14 @@ public class MemberService {
      */
     @Transactional
     public MemberResponse register(RegisterMemberRequest request, UUID currentBranchId) {
-        return mapper.toResponse(registerMember(request, currentBranchId));
+        return mapper.toResponse(registerMember(request, currentBranchId, null));
     }
 
-    /** Shared by the endpoint and {@code MemberApi.createFromLead}; call inside a transaction. */
-    Member registerMember(RegisterMemberRequest request, UUID currentBranchId) {
+    /**
+     * Shared by the endpoint and {@code MemberApi.createFromLead}; call inside a transaction.
+     * Publishes {@link MemberCreatedEvent} ({@code leadId} may be null).
+     */
+    Member registerMember(RegisterMemberRequest request, UUID currentBranchId, UUID leadId) {
         UUID tenantId = tenants.currentTenantId();
         UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : currentBranchId;
         requireBranchOfTenant(tenantId, homeBranchId);
@@ -145,7 +153,10 @@ public class MemberService {
         // TODO(M2-auth): when createPortalAccess is true, ask the auth module to invite a MEMBER
         // user (409 EMAIL_ALREADY_EXISTS) and set portalAccess to INVITED. Until then it stays NONE.
         // TODO(F6): AuditService.record(MEMBER_REGISTERED).
-        return members.saveAndFlush(member);
+        Member saved = members.saveAndFlush(member);
+        events.publishEvent(new MemberCreatedEvent(saved.getId(), tenantId, saved.getMemberNumber(),
+                saved.getHomeBranchId(), leadId, saved.getCreatedAt()));
+        return saved;
     }
 
     /** Members whose home branch is {@code branchId}. Archived only when asked for. */
