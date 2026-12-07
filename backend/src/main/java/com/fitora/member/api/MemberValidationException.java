@@ -1,4 +1,4 @@
-package com.fitora.member.service;
+package com.fitora.member.api;
 
 import java.util.List;
 

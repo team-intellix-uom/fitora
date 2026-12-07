@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import com.fitora.member.api.MemberRuleException;
 import com.fitora.member.domain.MemberStatus;
-import com.fitora.member.service.MemberRuleException;
 import com.fitora.member.service.MemberService;
 import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.ArchiveMemberRequest;

@@ -22,9 +22,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.HandlerMapping;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fitora.member.service.MemberNotFoundException;
-import com.fitora.member.service.MemberRuleException;
-import com.fitora.member.service.MemberValidationException;
+import com.fitora.member.api.MemberNotFoundException;
+import com.fitora.member.api.MemberRuleException;
+import com.fitora.member.api.MemberValidationException;
 
 import jakarta.servlet.http.HttpServletRequest;
 

@@ -6,8 +6,8 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
-import com.fitora.member.service.MemberValidationException;
-import com.fitora.member.service.MemberValidationException.FieldProblem;
+import com.fitora.member.api.MemberValidationException;
+import com.fitora.member.api.MemberValidationException.FieldProblem;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;

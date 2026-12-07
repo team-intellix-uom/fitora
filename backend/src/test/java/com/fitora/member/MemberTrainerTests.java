@@ -1,6 +1,7 @@
 package com.fitora.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -11,11 +12,15 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fitora.member.api.MemberApi;
+import com.fitora.member.api.MemberRuleException;
+import com.fitora.member.api.MemberValidationException.FieldProblem;
 import com.fitora.member.support.DevMemberTenantProvider;
 import com.fitora.member.support.MemberTrainerDirectory;
 
@@ -27,6 +32,9 @@ class MemberTrainerTests extends MemberApiTestBase {
 
     @MockitoBean
     MemberTrainerDirectory trainers;
+
+    @Autowired
+    MemberApi memberApi;
 
     @BeforeEach
     void eligibleTrainer() {
@@ -66,6 +74,19 @@ class MemberTrainerTests extends MemberApiTestBase {
 
         assertThat(fieldErrors(problem)).containsExactly("trainerId:TRAINER_NOT_ELIGIBLE");
         assertThat(get(MEMBERS + "/" + id).getBody().get("assignedTrainerId").isNull()).isTrue();
+    }
+
+    @Test
+    void theMemberApiRefusesAnIneligibleTrainerToo() {
+        UUID id = UUID.fromString(registered(validRegisterBody()).get("id").asText());
+
+        assertThatThrownBy(() -> memberApi.assignTrainer(id, OTHER_BRANCH_TRAINER))
+                .isInstanceOfSatisfying(MemberRuleException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo("TRAINER_NOT_ELIGIBLE");
+                    assertThat(e.getFieldProblems()).extracting(FieldProblem::field)
+                            .containsExactly("trainerId");
+                });
+        assertThat(memberApi.assignTrainer(id, TRAINER).assignedTrainerId()).isEqualTo(TRAINER);
     }
 
     @Test

@@ -5,6 +5,9 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.fitora.member.api.MemberApiStatus;
+import com.fitora.member.api.MemberPickerItem;
+import com.fitora.member.api.MemberSummary;
 import com.fitora.member.domain.Address;
 import com.fitora.member.domain.EmergencyContact;
 import com.fitora.member.domain.HealthWarning;
@@ -88,6 +91,34 @@ class MemberMapper {
                 m.getArchiveReason(),
                 m.getCreatedAt(),
                 m.getUpdatedAt());
+    }
+
+    /** For {@code MemberApi}: no entity or domain type leaves the module. */
+    MemberSummary toApiSummary(Member m) {
+        return new MemberSummary(
+                m.getId(),
+                m.getMemberNumber(),
+                m.getFirstName(),
+                m.getLastName(),
+                m.getPreferredName(),
+                photoUrl(m),
+                MemberApiStatus.valueOf(m.getStatus().name()),
+                m.getHomeBranchId(),
+                branches.branchName(m.getHomeBranchId()),
+                m.getAssignedTrainerId(),
+                !activeWarnings(m).isEmpty());
+    }
+
+    MemberPickerItem toPickerItem(Member m) {
+        return new MemberPickerItem(
+                m.getId(),
+                m.getMemberNumber(),
+                m.getFirstName(),
+                m.getLastName(),
+                m.getPreferredName(),
+                m.getPhone(),
+                photoUrl(m),
+                MemberApiStatus.valueOf(m.getStatus().name()));
     }
 
     /** In entry order. */

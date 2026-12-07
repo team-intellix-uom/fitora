@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.member.api.MemberNotFoundException;
+import com.fitora.member.api.MemberRuleException;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberNote;
 import com.fitora.member.repository.MemberNoteRepository;

@@ -27,6 +27,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.member.api.MemberNotFoundException;
+import com.fitora.member.api.MemberRuleException;
+import com.fitora.member.api.MemberValidationException;
+import com.fitora.member.api.MemberValidationException.FieldProblem;
 import com.fitora.member.domain.Address;
 import com.fitora.member.domain.EmergencyContact;
 import com.fitora.member.domain.HealthWarning;
@@ -35,7 +39,6 @@ import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.domain.PortalAccess;
 import com.fitora.member.repository.MemberRepository;
-import com.fitora.member.service.MemberValidationException.FieldProblem;
 import com.fitora.member.support.MemberBranchDirectory;
 import com.fitora.member.support.MemberTenantProvider;
 import com.fitora.member.support.MemberTrainerDirectory;
@@ -106,6 +109,11 @@ public class MemberService {
      */
     @Transactional
     public MemberResponse register(RegisterMemberRequest request, UUID currentBranchId) {
+        return mapper.toResponse(registerMember(request, currentBranchId));
+    }
+
+    /** Shared by the endpoint and {@code MemberApi.createFromLead}; call inside a transaction. */
+    Member registerMember(RegisterMemberRequest request, UUID currentBranchId) {
         UUID tenantId = tenants.currentTenantId();
         UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : currentBranchId;
         requireBranchOfTenant(tenantId, homeBranchId);
@@ -137,7 +145,7 @@ public class MemberService {
         // TODO(M2-auth): when createPortalAccess is true, ask the auth module to invite a MEMBER
         // user (409 EMAIL_ALREADY_EXISTS) and set portalAccess to INVITED. Until then it stays NONE.
         // TODO(F6): AuditService.record(MEMBER_REGISTERED).
-        return mapper.toResponse(members.saveAndFlush(member));
+        return members.saveAndFlush(member);
     }
 
     /** Members whose home branch is {@code branchId}. Archived only when asked for. */

@@ -1,11 +1,11 @@
-package com.fitora.member.service;
+package com.fitora.member.api;
 
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 
-import com.fitora.member.service.MemberValidationException.FieldProblem;
+import com.fitora.member.api.MemberValidationException.FieldProblem;
 
 /**
  * A broken business rule or uniqueness clash with its stable {@code code} (docs/api/members.md),

@@ -1,5 +1,6 @@
 package com.fitora.member.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,6 +31,11 @@ public interface MemberRepository extends JpaRepository<Member, UUID>, JpaSpecif
 
     /** QR tokens are unique across tenants ({@code uq_member_qr_token}). */
     boolean existsByQrToken(String qrToken);
+
+    Optional<Member> findByQrTokenAndTenantId(String qrToken, UUID tenantId);
+
+    List<Member> findByTenantIdAndAssignedTrainerIdAndStatusNotOrderByMemberSeqAsc(
+            UUID tenantId, UUID trainerId, MemberStatus status);
 
     Optional<Member> findFirstByTenantIdAndIdTypeAndIdNumberAndStatusNot(
             UUID tenantId, IdType idType, String idNumber, MemberStatus status);

@@ -1,4 +1,4 @@
-package com.fitora.member.service;
+package com.fitora.member.api;
 
 /** {@code 404 MEMBER_NOT_FOUND}: no such member in this tenant (another tenant's member included). */
 public class MemberNotFoundException extends RuntimeException {
