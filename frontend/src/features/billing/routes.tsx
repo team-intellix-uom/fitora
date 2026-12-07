@@ -1,14 +1,15 @@
 import { Receipt, Wallet } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
-import type { Role } from '@/lib/auth';
 import type { FeatureModule } from '@/lib/router';
 
+import {
+  BILLING_ROLES,
+  DAILY_COLLECTION_ROLES,
+  FINANCE_HOME_ROLES,
+  FINANCE_REPORT_ROLES,
+} from './access';
 import { BILLING_PATHS } from './paths';
-
-// TODO(contracts): confirm the role matrix with the backend authorisation rules.
-const FINANCE_HOME_ROLES = ['OWNER', 'FINANCE'] as const satisfies readonly Role[];
-const BILLING_ROLES = ['OWNER', 'RECEPTIONIST', 'FINANCE'] as const satisfies readonly Role[];
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -36,6 +37,41 @@ export const routes: FeatureModule['routes'] = {
       path: BILLING_PATHS.invoicePattern,
       page: () => import('./pages/InvoiceDetailPage'),
       roles: BILLING_ROLES,
+    },
+    {
+      path: BILLING_PATHS.payments,
+      page: () => import('./pages/PaymentsPage'),
+      roles: BILLING_ROLES,
+    },
+    {
+      path: BILLING_PATHS.paymentPattern,
+      page: () => import('./pages/PaymentDetailPage'),
+      roles: BILLING_ROLES,
+    },
+    {
+      path: BILLING_PATHS.reports,
+      page: () => import('./pages/reports/ReportsIndexPage'),
+      roles: BILLING_ROLES,
+    },
+    {
+      path: BILLING_PATHS.reportOutstanding,
+      page: () => import('./pages/reports/OutstandingReportPage'),
+      roles: FINANCE_REPORT_ROLES,
+    },
+    {
+      path: BILLING_PATHS.reportDailyCollection,
+      page: () => import('./pages/reports/DailyCollectionPage'),
+      roles: DAILY_COLLECTION_ROLES,
+    },
+    {
+      path: BILLING_PATHS.reportRevenue,
+      page: () => import('./pages/reports/RevenueReportPage'),
+      roles: FINANCE_REPORT_ROLES,
+    },
+    {
+      path: BILLING_PATHS.reportPaymentMethods,
+      page: () => import('./pages/reports/PaymentMethodsReportPage'),
+      roles: FINANCE_REPORT_ROLES,
     },
   ],
 };

@@ -6,14 +6,14 @@ import { variants, type VariantProps } from './variants';
 export const buttonVariants = variants({
   base: [
     'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium',
-    'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2',
+    'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-900 focus-visible:ring-offset-2',
     'disabled:pointer-events-none disabled:opacity-50',
   ],
   variants: {
     variant: {
       primary: 'bg-brand-primary text-white hover:bg-brand-primary-hover',
       secondary: 'border border-border bg-surface text-carbon-900 hover:bg-carbon-50',
-      tertiary: 'bg-transparent text-brand-primary hover:bg-brand-subtle',
+      tertiary: 'bg-transparent text-brand-primary-hover hover:bg-brand-subtle',
       destructive: 'bg-danger text-white hover:bg-danger-hover',
     },
     size: {

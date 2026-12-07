@@ -1,5 +1,5 @@
 import { ArrowLeft, Download, FileQuestion, Wallet } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { PageHeader } from '@/components/common';
@@ -9,6 +9,7 @@ import { formatDate, formatDateTime } from '@/lib/utils/date';
 import { formatLKR, formatNumber } from '@/lib/utils/format';
 
 import { downloadInvoicePdf, useInvoiceQuery } from '../api';
+import { Fact } from '../components/Fact';
 import { InvoiceStatusBadge } from '../components/InvoiceStatusBadge';
 import { InvoiceTotals } from '../components/InvoiceTotals';
 import { RecordPaymentDialog } from '../components/RecordPaymentDialog';
@@ -225,8 +226,14 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                 <tbody>
                   {invoice.payments.map((p) => (
                     <tr key={p.paymentId} className="border-b border-border last:border-0">
-                      {/* TODO(billing): link to the payment page once step (e) adds it. */}
-                      <td className="px-5 py-3 font-medium text-carbon-900">{p.number}</td>
+                      <td className="px-5 py-3">
+                        <Link
+                          to={BILLING_PATHS.payment(p.paymentId)}
+                          className="font-medium text-brand-primary hover:underline"
+                        >
+                          {p.number}
+                        </Link>
+                      </td>
                       <td className="px-5 py-3">{PAYMENT_METHOD_LABEL[p.method]}</td>
                       <td className="px-5 py-3">{formatDateTime(p.paidAt)}</td>
                       <td className="px-5 py-3 text-right tabular-nums">{formatLKR(p.amount)}</td>
@@ -256,21 +263,4 @@ function discountText(item: InvoiceItem): string {
   return item.discountType === 'PERCENT'
     ? `${item.discountValue}% · ${formatLKR(item.discountAmount)}`
     : formatLKR(item.discountAmount);
-}
-
-function Fact({
-  label,
-  children,
-  className,
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={className}>
-      <dt className="text-xs font-medium uppercase text-muted">{label}</dt>
-      <dd className="mt-1 text-carbon-900">{children}</dd>
-    </div>
-  );
 }

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, ChevronDown, Landmark, Lock, Mail } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES, isSafeReturnTo } from '@/app/router/routes';
@@ -17,6 +17,7 @@ import { FormAlert } from '../components/FormAlert';
 import { IconInput } from '../components/IconInput';
 import { PasswordInput } from '../components/PasswordInput';
 import { loginErrorMessage, type ErrorMessage } from '../loginErrors';
+import { PLATFORM_LOGIN_PATH } from '../paths';
 import { PLATFORM_PARAM, readRememberedSlug, rememberSlug } from '../tenantSlug';
 
 const credentials = {
@@ -53,31 +54,23 @@ function useAfterLogin() {
   return (user: AuthUser) => navigate(destination(user), { replace: true });
 }
 
-/** Same URL with ?platform=1 toggled, keeping returnTo. */
-function usePlatformToggle() {
+/**
+ * Platform-admin mode: /platform/login, or the older /login?platform=1.
+ * gymLoginHref is the gym sign-in page, keeping returnTo.
+ */
+function usePlatformMode() {
+  const { pathname } = useLocation();
   const [params] = useSearchParams();
-  const platform = params.get(PLATFORM_PARAM) === '1';
+  const platform = pathname === PLATFORM_LOGIN_PATH || params.get(PLATFORM_PARAM) === '1';
   const next = new URLSearchParams(params);
-  if (platform) next.delete(PLATFORM_PARAM);
-  else next.set(PLATFORM_PARAM, '1');
+  next.delete(PLATFORM_PARAM);
   const query = next.toString();
-  return { platform, toggleHref: `${ROUTES.auth.login}${query ? `?${query}` : ''}` };
-}
-
-/** Thin rule with an optional centred label; decorative. */
-function Divider({ label }: { label: string }) {
-  return (
-    <div className="flex items-center gap-3" aria-hidden>
-      <span className="h-px flex-1 bg-carbon-700" />
-      <span className="text-xs font-medium uppercase tracking-wide text-carbon-400">{label}</span>
-      <span className="h-px flex-1 bg-carbon-700" />
-    </div>
-  );
+  return { platform, gymLoginHref: `${ROUTES.auth.login}${query ? `?${query}` : ''}` };
 }
 
 export default function LoginPage() {
   const { isAuthenticated, user, isMockAuth } = useAuth();
-  const { platform, toggleHref } = usePlatformToggle();
+  const { platform, gymLoginHref } = usePlatformMode();
   const destination = useDestination();
   const headingId = useId();
 
@@ -92,16 +85,15 @@ export default function LoginPage() {
         title={platform ? 'Platform admin sign in' : 'Sign in to Fitora'}
         srOnlyTitle={!platform}
         description={
-          platform ? 'Fitora operators only.' : 'Welcome back — manage your gym in one place.'
+          platform ? 'Fitora operators only.' : 'Welcome back. Manage your gym in one place.'
         }
       />
       <LoginForm key={String(platform)} labelledBy={headingId} />
-      <Divider label="Or" />
-      <p className="-mt-1 text-center">
-        <AuthLink to={toggleHref}>
-          {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
-        </AuthLink>
-      </p>
+      {platform && (
+        <p className="text-center">
+          <AuthLink to={gymLoginHref}>Back to gym sign-in</AuthLink>
+        </p>
+      )}
       {isMockAuth && <DevSignIn />}
     </div>
   );
@@ -110,7 +102,7 @@ export default function LoginPage() {
 function LoginForm({ labelledBy }: { labelledBy: string }) {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
-  const { platform } = usePlatformToggle();
+  const { platform } = usePlatformMode();
   const [formError, setFormError] = useState<ErrorMessage | null>(null);
   const schema = platform ? platformLoginSchema : gymLoginSchema;
   const defaultValues = useMemo(

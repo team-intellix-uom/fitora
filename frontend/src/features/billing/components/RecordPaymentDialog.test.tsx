@@ -11,9 +11,12 @@ import { renderWithProviders } from '@/test/render';
 
 import { getMemberOpenInvoices } from '../api';
 import { MOCK_MEMBERS } from '../mocks';
+import { allowSlowRenders } from '../testUtils';
 import type { Payment, RecordPaymentRequest } from '../types';
 
 import { RecordPaymentDialog } from './RecordPaymentDialog';
+
+allowSlowRenders();
 
 // Piumi (seeded): MEMBERSHIP invoice 8,000 left (overdue) + PT invoice 11,250 (not yet due).
 const MEMBER = MOCK_MEMBERS.piumi;
