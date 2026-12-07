@@ -15,6 +15,9 @@ public interface MemberRepository extends JpaRepository<Member, UUID>, JpaSpecif
 
     Optional<Member> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    /** QR tokens are unique across tenants ({@code uq_member_qr_token}). */
+    boolean existsByQrToken(String qrToken);
+
     Optional<Member> findFirstByTenantIdAndIdTypeAndIdNumberAndStatusNot(
             UUID tenantId, IdType idType, String idNumber, MemberStatus status);
 

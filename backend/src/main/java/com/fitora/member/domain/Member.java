@@ -224,6 +224,12 @@ public class Member {
         this.updatedAt = now;
     }
 
+    /** The old token stops working at once (a printed card is invalidated). */
+    public void regenerateQrToken(String newToken, Instant now) {
+        this.qrToken = newToken;
+        this.updatedAt = now;
+    }
+
     /** {@code null} unassigns. Eligibility is the service's job. */
     public void assignTrainer(UUID trainerId, Instant now) {
         this.assignedTrainerId = trainerId;

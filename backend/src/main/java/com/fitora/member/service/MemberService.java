@@ -48,6 +48,7 @@ import com.fitora.member.web.dto.HealthWarningInput;
 import com.fitora.member.web.dto.HealthWarningResponse;
 import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
+import com.fitora.member.web.dto.QrTokenResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
 import com.fitora.member.web.dto.UpdateMemberRequest;
 
@@ -59,6 +60,8 @@ import com.fitora.member.web.dto.UpdateMemberRequest;
 public class MemberService {
 
     public static final int MAX_PAGE_SIZE = 100;
+
+    private static final int QR_TOKEN_ATTEMPTS = 3;
 
     /** Sortable request fields and the entity properties behind them. */
     private static final Map<String, String> SORTABLE = Map.of(
@@ -113,7 +116,7 @@ public class MemberService {
         rejectDuplicateId(tenantId, request.idType(), idNumber, null);
 
         Instant now = now();
-        Member member = new Member(tenantId, number.seq(), number.value(), qrTokens.newToken(), now);
+        Member member = new Member(tenantId, number.seq(), number.value(), unusedQrToken(), now);
         applyPersonalDetails(member, request.firstName(), request.lastName(), request.preferredName(),
                 request.phone(), request.email(), request.address());
         member.setGender(request.gender());
@@ -240,6 +243,30 @@ public class MemberService {
         member.assignTrainer(trainerId, now());
         // TODO(F6): AuditService.record(MEMBER_TRAINER_ASSIGNED).
         return members.saveAndFlush(member);
+    }
+
+    /** A fresh random token; the old one stops working. */
+    @Transactional
+    public QrTokenResponse regenerateQrToken(UUID id) {
+        Member member = find(id);
+        requireNotArchived(member);
+        member.regenerateQrToken(unusedQrToken(), now());
+        // TODO(F6): AuditService.record(MEMBER_QR_REGENERATED).
+        return new QrTokenResponse(members.saveAndFlush(member).getQrToken());
+    }
+
+    /**
+     * A token no member has. With 256 random bits a clash is practically impossible; the check
+     * makes it explicit and {@code uq_member_qr_token} is the backstop.
+     */
+    private String unusedQrToken() {
+        for (int attempt = 0; attempt < QR_TOKEN_ATTEMPTS; attempt++) {
+            String token = qrTokens.newToken();
+            if (!members.existsByQrToken(token)) {
+                return token;
+            }
+        }
+        throw new IllegalStateException("No unused QR token after " + QR_TOKEN_ATTEMPTS + " attempts");
     }
 
     @Transactional

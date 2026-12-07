@@ -33,12 +33,13 @@ import com.fitora.member.web.dto.HealthWarningInput;
 import com.fitora.member.web.dto.HealthWarningResponse;
 import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
+import com.fitora.member.web.dto.QrTokenResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
 import com.fitora.member.web.dto.UpdateMemberRequest;
 
 /**
  * Member records (docs/api/members.md): register, search, profile, update, emergency contacts,
- * health warnings, trainer, archive and restore.
+ * health warnings, trainer, QR token, archive and restore.
  *
  * <p>TODO(F5): restrict to OWNER and RECEPTIONIST (TRAINER read-only for assigned members) and check
  * that {@code X-Branch-Id} is one of the caller's branches, once the security core is merged.
@@ -114,6 +115,12 @@ public class MemberController {
     public MemberResponse assignTrainer(@PathVariable UUID id,
             @RequestBody AssignTrainerRequest request) {
         return service.assignTrainer(id, request.trainerId());
+    }
+
+    /** No body. The attendance module resolves tokens through {@code MemberApi}. */
+    @PostMapping("/{id}/qr-token")
+    public QrTokenResponse regenerateQrToken(@PathVariable UUID id) {
+        return service.regenerateQrToken(id);
     }
 
     @PostMapping("/{id}/archive")
