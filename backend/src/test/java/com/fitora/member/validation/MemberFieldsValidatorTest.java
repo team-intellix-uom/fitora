@@ -134,7 +134,7 @@ class MemberFieldsValidatorTest {
             String email, boolean portal) {
         return new RegisterMemberRequest("Nimal", "Perera", null, Gender.MALE, dateOfBirth,
                 "+94771234567", email, address(), IdType.NIC, "199407201234", null, joinedOn,
-                List.of(new EmergencyContactInput("Kamala Perera", "Mother", "+94711234567", null)),
+                List.of(new EmergencyContactInput(null, "Kamala Perera", "Mother", "+94711234567", null)),
                 null, portal);
     }
 

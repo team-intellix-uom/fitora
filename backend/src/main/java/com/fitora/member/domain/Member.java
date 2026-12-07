@@ -4,7 +4,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.CascadeType;
@@ -149,6 +151,51 @@ public class Member {
     public void addHealthWarning(String condition, Severity severity, String notes, boolean active,
             Instant now) {
         healthWarnings.add(new HealthWarning(this, condition, severity, notes, active, now));
+    }
+
+    /**
+     * Replaces the emergency contacts with {@code contacts}, in that order. A row whose id is in the
+     * list is kept and updated; an unknown or repeated id, or none, adds a row; the rest are removed.
+     */
+    public void replaceEmergencyContacts(List<EmergencyContact.Data> contacts) {
+        Map<UUID, EmergencyContact> current = new HashMap<>();
+        emergencyContacts.forEach(c -> current.put(c.getId(), c));
+        List<EmergencyContact> next = new ArrayList<>();
+        for (EmergencyContact.Data data : contacts) {
+            EmergencyContact kept = data.id() == null ? null : current.remove(data.id());
+            if (kept != null) {
+                kept.update(next.size(), data);
+                next.add(kept);
+            } else {
+                next.add(new EmergencyContact(this, next.size(), data.name(), data.relationship(),
+                        data.phone(), data.alternatePhone()));
+            }
+        }
+        emergencyContacts.clear();
+        emergencyContacts.addAll(next);
+    }
+
+    /**
+     * Replaces the health warnings with {@code warnings}. A row whose id is in the list is kept
+     * (with its {@code createdAt}) and updated; an unknown or repeated id, or none, adds a row; the
+     * rest are removed. History is kept by sending a warning with {@code active = false}.
+     */
+    public void replaceHealthWarnings(List<HealthWarning.Data> warnings, Instant now) {
+        Map<UUID, HealthWarning> current = new HashMap<>();
+        healthWarnings.forEach(w -> current.put(w.getId(), w));
+        List<HealthWarning> next = new ArrayList<>();
+        for (HealthWarning.Data data : warnings) {
+            HealthWarning kept = data.id() == null ? null : current.remove(data.id());
+            if (kept != null) {
+                kept.update(data, now);
+                next.add(kept);
+            } else {
+                next.add(new HealthWarning(this, data.condition(), data.severity(), data.notes(),
+                        data.active(), now));
+            }
+        }
+        healthWarnings.clear();
+        healthWarnings.addAll(next);
     }
 
     public boolean isArchived() {

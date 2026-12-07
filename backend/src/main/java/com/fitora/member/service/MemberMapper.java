@@ -21,6 +21,11 @@ import com.fitora.member.web.dto.MemberSummaryResponse;
 @Component
 class MemberMapper {
 
+    private static final Comparator<HealthWarning> WARNING_ORDER =
+            Comparator.comparing(HealthWarning::isActive).reversed()
+                    .thenComparing(HealthWarning::getCreatedAt)
+                    .thenComparing(HealthWarning::getId);
+
     private final MemberBranchDirectory branches;
 
     MemberMapper(MemberBranchDirectory branches) {
@@ -74,16 +79,28 @@ class MemberMapper {
                 m.getIdNumber(),
                 m.getQrToken(),
                 m.getPortalAccess(),
-                m.getEmergencyContacts().stream().map(MemberMapper::toDto).toList(),
-                // Active first; the stable sort keeps entry order within each group.
-                m.getHealthWarnings().stream()
-                        .sorted(Comparator.comparing(HealthWarning::isActive).reversed())
-                        .map(MemberMapper::toDto)
-                        .toList(),
+                toContacts(m),
+                toWarnings(m),
                 m.getArchivedAt(),
                 m.getArchiveReason(),
                 m.getCreatedAt(),
                 m.getUpdatedAt());
+    }
+
+    /** In entry order. */
+    List<EmergencyContactResponse> toContacts(Member m) {
+        return m.getEmergencyContacts().stream().map(MemberMapper::toDto).toList();
+    }
+
+    /**
+     * Active first, then oldest first. The id breaks ties (warnings added in one request share
+     * {@code createdAt}), so a write and a later read list them in the same order.
+     */
+    List<HealthWarningResponse> toWarnings(Member m) {
+        return m.getHealthWarnings().stream()
+                .sorted(WARNING_ORDER)
+                .map(MemberMapper::toDto)
+                .toList();
     }
 
     private static List<HealthWarning> activeWarnings(Member m) {

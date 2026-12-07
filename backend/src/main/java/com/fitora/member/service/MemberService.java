@@ -28,6 +28,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fitora.member.domain.Address;
+import com.fitora.member.domain.EmergencyContact;
+import com.fitora.member.domain.HealthWarning;
 import com.fitora.member.domain.IdType;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberStatus;
@@ -40,7 +42,9 @@ import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
 import com.fitora.member.web.dto.EmergencyContactInput;
+import com.fitora.member.web.dto.EmergencyContactResponse;
 import com.fitora.member.web.dto.HealthWarningInput;
+import com.fitora.member.web.dto.HealthWarningResponse;
 import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
@@ -179,6 +183,37 @@ public class MemberService {
         member.touch(now());
         // TODO(F6): AuditService.record(MEMBER_UPDATED, { before, after }).
         return mapper.toResponse(members.saveAndFlush(member));
+    }
+
+    /** Replaces the emergency contacts (already validated: 1 to 5). */
+    @Transactional
+    public List<EmergencyContactResponse> replaceEmergencyContacts(UUID id,
+            List<EmergencyContactInput> contacts) {
+        Member member = find(id);
+        requireNotArchived(member);
+        member.replaceEmergencyContacts(contacts.stream()
+                .map(c -> new EmergencyContact.Data(c.id(), c.name().strip(),
+                        c.relationship().strip(), c.phone(), blankToNull(c.alternatePhone())))
+                .toList());
+        member.touch(now());
+        // TODO(F6): AuditService.record(MEMBER_EMERGENCY_CONTACTS_UPDATED).
+        return mapper.toContacts(members.saveAndFlush(member));
+    }
+
+    /** Replaces the health warnings (already validated). Inactive ones are the history. */
+    @Transactional
+    public List<HealthWarningResponse> replaceHealthWarnings(UUID id,
+            List<HealthWarningInput> warnings) {
+        Member member = find(id);
+        requireNotArchived(member);
+        Instant now = now();
+        member.replaceHealthWarnings(warnings.stream()
+                .map(w -> new HealthWarning.Data(w.id(), w.condition().strip(), w.severity(),
+                        blankToNull(w.notes()), w.active() == null || w.active()))
+                .toList(), now);
+        member.touch(now);
+        // TODO(F6): AuditService.record(MEMBER_HEALTH_WARNINGS_UPDATED).
+        return mapper.toWarnings(members.saveAndFlush(member));
     }
 
     @Transactional

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fitora.member.service.MemberNotFoundException;
@@ -43,6 +44,11 @@ public class MemberProblemAdvice {
     }
 
     private static final String DUPLICATE_ID_INDEX = "ux_member_tenant_id_number";
+
+    /** Route pattern of a list-body endpoint to the field name of its list. */
+    private static final Map<String, String> LIST_BODY_FIELDS = Map.of(
+            "/api/v1/members/{id}/emergency-contacts", "emergencyContacts",
+            "/api/v1/members/{id}/health-warnings", "healthWarnings");
 
     private static final Map<String, String> FIELD_MESSAGES = Map.ofEntries(
             Map.entry("REQUIRED", "This field is required."),
@@ -77,7 +83,7 @@ public class MemberProblemAdvice {
             HttpServletRequest request) {
         List<FieldErrorItem> fieldErrors = new ArrayList<>();
         if (ex.getCause() instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
-            fieldErrors.add(item(jsonPath(mapping.getPath()), "INVALID_FORMAT"));
+            fieldErrors.add(item(listField(request) + jsonPath(mapping.getPath()), "INVALID_FORMAT"));
         }
         return validationFailed("VALIDATION_FAILED", "The request body is malformed.", fieldErrors,
                 request);
@@ -160,6 +166,15 @@ public class MemberProblemAdvice {
     private static FieldErrorItem item(String field, String code) {
         return new FieldErrorItem(field, FIELD_MESSAGES.getOrDefault(code, "This value is invalid."),
                 code);
+    }
+
+    /**
+     * For an endpoint whose body is a bare JSON array, the property the profile knows that list by
+     * (so {@code [0].phone} is reported as {@code emergencyContacts[0].phone}); otherwise "".
+     */
+    private static String listField(HttpServletRequest request) {
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        return pattern == null ? "" : LIST_BODY_FIELDS.getOrDefault(pattern.toString(), "");
     }
 
     /** Jackson path to the request property path, e.g. {@code emergencyContacts[0].phone}. */

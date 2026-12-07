@@ -17,6 +17,11 @@ import jakarta.persistence.Table;
 @Table(name = "member_emergency_contact")
 public class EmergencyContact {
 
+    /** The editable fields of a contact; {@code id} names an existing row to keep, or is null. */
+    public record Data(UUID id, String name, String relationship, String phone,
+            String alternatePhone) {
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -56,6 +61,15 @@ public class EmergencyContact {
         this.relationship = relationship;
         this.phone = phone;
         this.alternatePhone = alternatePhone;
+    }
+
+    /** Overwrites the editable fields and the position, keeping the row (and its id). */
+    void update(int position, Data data) {
+        this.position = position;
+        this.name = data.name();
+        this.relationship = data.relationship();
+        this.phone = data.phone();
+        this.alternatePhone = data.alternatePhone();
     }
 
     public UUID getId() {

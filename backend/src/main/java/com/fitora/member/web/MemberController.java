@@ -26,14 +26,18 @@ import com.fitora.member.service.MemberRuleException;
 import com.fitora.member.service.MemberService;
 import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
+import com.fitora.member.web.dto.EmergencyContactInput;
+import com.fitora.member.web.dto.EmergencyContactResponse;
+import com.fitora.member.web.dto.HealthWarningInput;
+import com.fitora.member.web.dto.HealthWarningResponse;
 import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
 import com.fitora.member.web.dto.UpdateMemberRequest;
 
 /**
- * Member records, core subset of docs/api/members.md: register, search, profile, update, archive
- * and restore.
+ * Member records (docs/api/members.md): register, search, profile, update, emergency contacts,
+ * health warnings, archive and restore.
  *
  * <p>TODO(F5): restrict to OWNER and RECEPTIONIST (TRAINER read-only for assigned members) and check
  * that {@code X-Branch-Id} is one of the caller's branches, once the security core is merged.
@@ -44,10 +48,15 @@ public class MemberController {
 
     static final String BRANCH_HEADER = "X-Branch-Id";
 
-    private final MemberService service;
+    /** As on register (docs/api/members.md#field-rules). */
+    static final int MAX_EMERGENCY_CONTACTS = 5;
 
-    public MemberController(MemberService service) {
+    private final MemberService service;
+    private final ListBodyValidator lists;
+
+    public MemberController(MemberService service, ListBodyValidator lists) {
         this.service = service;
+        this.lists = lists;
     }
 
     @PostMapping
@@ -81,6 +90,22 @@ public class MemberController {
     public MemberResponse update(@PathVariable UUID id,
             @Validated @RequestBody UpdateMemberRequest request) {
         return service.update(id, request);
+    }
+
+    /** Replaces the list; 1 to 5 contacts. */
+    @PutMapping("/{id}/emergency-contacts")
+    public List<EmergencyContactResponse> replaceEmergencyContacts(@PathVariable UUID id,
+            @RequestBody List<EmergencyContactInput> contacts) {
+        return service.replaceEmergencyContacts(id,
+                lists.validate(contacts, "emergencyContacts", 1, MAX_EMERGENCY_CONTACTS));
+    }
+
+    /** Replaces the list; may be empty. History is kept with {@code active: false}. */
+    @PutMapping("/{id}/health-warnings")
+    public List<HealthWarningResponse> replaceHealthWarnings(@PathVariable UUID id,
+            @RequestBody List<HealthWarningInput> warnings) {
+        return service.replaceHealthWarnings(id,
+                lists.validate(warnings, "healthWarnings", 0, Integer.MAX_VALUE));
     }
 
     @PostMapping("/{id}/archive")
