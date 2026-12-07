@@ -224,6 +224,12 @@ public class Member {
         this.updatedAt = now;
     }
 
+    /** {@code null} unassigns. Eligibility is the service's job. */
+    public void assignTrainer(UUID trainerId, Instant now) {
+        this.assignedTrainerId = trainerId;
+        this.updatedAt = now;
+    }
+
     public void touch(Instant now) {
         this.updatedAt = now;
     }

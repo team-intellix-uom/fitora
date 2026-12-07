@@ -65,7 +65,9 @@ public class MemberProblemAdvice {
             Map.entry("INVALID_STATUS", "Status must be ACTIVE or INACTIVE."),
             Map.entry("INVALID_SORT", "This field can't be sorted on."),
             Map.entry("INVALID_FORMAT", "This value has the wrong format."),
-            Map.entry("BRANCH_NOT_IN_TENANT", "This branch doesn't belong to this gym."));
+            Map.entry("BRANCH_NOT_IN_TENANT", "This branch doesn't belong to this gym."),
+            Map.entry("TRAINER_NOT_ELIGIBLE",
+                    "This trainer can't take members from this member's branch."));
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ProblemDetail> invalidBody(MethodArgumentNotValidException ex,
@@ -120,6 +122,11 @@ public class MemberProblemAdvice {
         ProblemDetail body = problem(ex.getStatus(), ex.getCode(), ex.getTitle(), ex.getMessage(),
                 request);
         ex.getExtensions().forEach(body::setProperty);
+        if (!ex.getFieldProblems().isEmpty()) {
+            body.setProperty("fieldErrors", ex.getFieldProblems().stream()
+                    .map(p -> item(p.field(), p.code()))
+                    .toList());
+        }
         return respond(body);
     }
 

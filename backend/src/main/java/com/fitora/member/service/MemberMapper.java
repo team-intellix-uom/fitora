@@ -11,6 +11,7 @@ import com.fitora.member.domain.HealthWarning;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.Severity;
 import com.fitora.member.support.MemberBranchDirectory;
+import com.fitora.member.support.MemberTrainerDirectory;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.EmergencyContactResponse;
 import com.fitora.member.web.dto.HealthWarningResponse;
@@ -27,9 +28,11 @@ class MemberMapper {
                     .thenComparing(HealthWarning::getId);
 
     private final MemberBranchDirectory branches;
+    private final MemberTrainerDirectory trainers;
 
-    MemberMapper(MemberBranchDirectory branches) {
+    MemberMapper(MemberBranchDirectory branches, MemberTrainerDirectory trainers) {
         this.branches = branches;
+        this.trainers = trainers;
     }
 
     MemberSummaryResponse toSummary(Member m) {
@@ -119,9 +122,8 @@ class MemberMapper {
         return null;
     }
 
-    // TODO(M2): trainer name from the training module's api once trainer assignment is built.
-    private static String trainerName(Member m) {
-        return null;
+    private String trainerName(Member m) {
+        return m.getAssignedTrainerId() == null ? null : trainers.trainerName(m.getAssignedTrainerId());
     }
 
     private static AddressDto toDto(Address a) {

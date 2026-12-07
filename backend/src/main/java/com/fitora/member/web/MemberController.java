@@ -26,6 +26,7 @@ import com.fitora.member.service.MemberRuleException;
 import com.fitora.member.service.MemberService;
 import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
+import com.fitora.member.web.dto.AssignTrainerRequest;
 import com.fitora.member.web.dto.EmergencyContactInput;
 import com.fitora.member.web.dto.EmergencyContactResponse;
 import com.fitora.member.web.dto.HealthWarningInput;
@@ -37,7 +38,7 @@ import com.fitora.member.web.dto.UpdateMemberRequest;
 
 /**
  * Member records (docs/api/members.md): register, search, profile, update, emergency contacts,
- * health warnings, archive and restore.
+ * health warnings, trainer, archive and restore.
  *
  * <p>TODO(F5): restrict to OWNER and RECEPTIONIST (TRAINER read-only for assigned members) and check
  * that {@code X-Branch-Id} is one of the caller's branches, once the security core is merged.
@@ -106,6 +107,13 @@ public class MemberController {
             @RequestBody List<HealthWarningInput> warnings) {
         return service.replaceHealthWarnings(id,
                 lists.validate(warnings, "healthWarnings", 0, Integer.MAX_VALUE));
+    }
+
+    /** {@code trainerId: null} unassigns. */
+    @PutMapping("/{id}/trainer")
+    public MemberResponse assignTrainer(@PathVariable UUID id,
+            @RequestBody AssignTrainerRequest request) {
+        return service.assignTrainer(id, request.trainerId());
     }
 
     @PostMapping("/{id}/archive")

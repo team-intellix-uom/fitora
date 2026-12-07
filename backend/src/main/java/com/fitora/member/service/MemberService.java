@@ -38,6 +38,7 @@ import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.service.MemberValidationException.FieldProblem;
 import com.fitora.member.support.MemberBranchDirectory;
 import com.fitora.member.support.MemberTenantProvider;
+import com.fitora.member.support.MemberTrainerDirectory;
 import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
@@ -76,12 +77,14 @@ public class MemberService {
     private final MemberMapper mapper;
     private final MemberTenantProvider tenants;
     private final MemberBranchDirectory branches;
+    private final MemberTrainerDirectory trainers;
     private final Clock clock;
     private final ZoneId zone;
 
     public MemberService(MemberRepository members, MemberNumberGenerator numbers,
             MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
-            MemberTenantProvider tenants, MemberBranchDirectory branches, Clock clock, ZoneId zone) {
+            MemberTenantProvider tenants, MemberBranchDirectory branches,
+            MemberTrainerDirectory trainers, Clock clock, ZoneId zone) {
         this.members = members;
         this.numbers = numbers;
         this.tenantLock = tenantLock;
@@ -89,6 +92,7 @@ public class MemberService {
         this.mapper = mapper;
         this.tenants = tenants;
         this.branches = branches;
+        this.trainers = trainers;
         this.clock = clock;
         this.zone = zone;
     }
@@ -214,6 +218,28 @@ public class MemberService {
         member.touch(now);
         // TODO(F6): AuditService.record(MEMBER_HEALTH_WARNINGS_UPDATED).
         return mapper.toWarnings(members.saveAndFlush(member));
+    }
+
+    /** Assigns {@code trainerId}, or unassigns when it is {@code null}. */
+    @Transactional
+    public MemberResponse assignTrainer(UUID id, UUID trainerId) {
+        return mapper.toResponse(assignTrainerTo(id, trainerId));
+    }
+
+    /** Shared by the endpoint and {@code MemberApi}; call inside a transaction. */
+    Member assignTrainerTo(UUID id, UUID trainerId) {
+        Member member = find(id);
+        requireNotArchived(member);
+        if (trainerId != null
+                && !trainers.isEligible(member.getTenantId(), trainerId, member.getHomeBranchId())) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "TRAINER_NOT_ELIGIBLE",
+                    "Trainer not eligible",
+                    "Choose an active trainer who works at this member's home branch.",
+                    List.of(new FieldProblem("trainerId", "TRAINER_NOT_ELIGIBLE")));
+        }
+        member.assignTrainer(trainerId, now());
+        // TODO(F6): AuditService.record(MEMBER_TRAINER_ASSIGNED).
+        return members.saveAndFlush(member);
     }
 
     @Transactional
