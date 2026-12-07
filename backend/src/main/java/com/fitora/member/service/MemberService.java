@@ -304,7 +304,8 @@ public class MemberService {
                 .orElseThrow(MemberNotFoundException::new);
     }
 
-    private static void requireNotArchived(Member member) {
+    /** {@code 422 MEMBER_ARCHIVED}: every write except restore needs a non-archived member. */
+    static void requireNotArchived(Member member) {
         if (member.isArchived()) {
             throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ARCHIVED",
                     "Member archived", "Restore the member before changing it.");

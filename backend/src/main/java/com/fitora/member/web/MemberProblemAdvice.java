@@ -95,7 +95,11 @@ public class MemberProblemAdvice {
     ResponseEntity<ProblemDetail> typeMismatch(MethodArgumentTypeMismatchException ex,
             HttpServletRequest request) {
         if (ex.getParameter().hasParameterAnnotation(PathVariable.class)) {
-            // Not a UUID, so it can't be a member of this tenant.
+            // Not a UUID, so it can't be a note or a member of this tenant.
+            if ("noteId".equals(ex.getName())) {
+                return respond(problem(HttpStatus.NOT_FOUND, "NOTE_NOT_FOUND", "Note not found",
+                        "No such note on this member.", request));
+            }
             return notFound(new MemberNotFoundException(), request);
         }
         return validationFailed("VALIDATION_FAILED", "A parameter has the wrong format.",

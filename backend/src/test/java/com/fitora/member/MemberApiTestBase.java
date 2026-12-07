@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -26,6 +27,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -153,12 +155,31 @@ abstract class MemberApiTestBase {
         return call(HttpMethod.PUT, path, body, MAIN_BRANCH);
     }
 
+    /**
+     * PATCH through the JDK HTTP client: the default {@code HttpURLConnection} can't send PATCH,
+     * and Apache HttpClient isn't on the classpath.
+     */
+    ResponseEntity<JsonNode> patch(String path, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Branch-Id", MAIN_BRANCH.toString());
+        TestRestTemplate jdkHttp = new TestRestTemplate(
+                new RestTemplateBuilder().requestFactory(JdkClientHttpRequestFactory.class));
+        return jdkHttp.exchange(URI.create(http.getRootUri() + path), HttpMethod.PATCH,
+                new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
+    ResponseEntity<JsonNode> delete(String path) {
+        return call(HttpMethod.DELETE, path, null, MAIN_BRANCH);
+    }
+
     /** Moves a member and its child rows to another tenant, as if another gym had registered it. */
     void moveToOtherTenant(String memberId) {
         UUID id = UUID.fromString(memberId);
         jdbc.update("UPDATE member SET tenant_id = ? WHERE id = ?", OTHER_TENANT, id);
         jdbc.update("UPDATE member_emergency_contact SET tenant_id = ? WHERE member_id = ?", OTHER_TENANT, id);
         jdbc.update("UPDATE member_health_warning SET tenant_id = ? WHERE member_id = ?", OTHER_TENANT, id);
+        jdbc.update("UPDATE member_note SET tenant_id = ? WHERE member_id = ?", OTHER_TENANT, id);
     }
 
     LocalDate today() {
