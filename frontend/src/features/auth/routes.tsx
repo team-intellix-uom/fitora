@@ -4,6 +4,8 @@ import { ROUTES } from '@/app/router/routes';
 import { STAFF_ROLES, type Role } from '@/lib/auth';
 import type { FeatureModule } from '@/lib/router';
 
+import { PLATFORM_LOGIN_PATH } from './paths';
+
 const accountPage = () => import('./pages/AccountPage');
 
 // Staff users and audit log are owner-only (docs/api/auth.md).
@@ -13,6 +15,10 @@ export const routes: FeatureModule['routes'] = {
   auth: [
     {
       path: ROUTES.auth.login,
+      page: () => import('./pages/LoginPage'),
+    },
+    {
+      path: PLATFORM_LOGIN_PATH,
       page: () => import('./pages/LoginPage'),
     },
     {

@@ -9,6 +9,8 @@
  *   platform (no gym ID): admin@fitora.lk
  *   any password, any gym ID: locked@test.lk → ACCOUNT_LOCKED,
  *     disabled@test.lk → ACCOUNT_DISABLED, suspended@test.lk → TENANT_NOT_OPERATIONAL
+ *   any other email, any gym ID: signs in as a guest owner of Atlas Fitness
+ *     (no gym ID: a guest platform admin)
  * With VITE_MOCK_AUTH=true the role picker's token acts as the account of that role
  *   (same ids as createMockUser), so mock auth and mock API work together.
  * Staff users: the staff accounts above plus an invited, an inactive and a
@@ -114,6 +116,49 @@ function createAuthMocks() {
   ];
 
   /**
+   * Accounts made up on the fly for any other email (see the header). Kept in
+   * sessionStorage like the refresh cookie, so a reload restores the session.
+   */
+  const GUEST_ACCOUNTS_KEY = 'fitora.mockGuestAccounts';
+
+  function readGuestAccounts(): ApiAuthUser[] {
+    try {
+      const raw = window.sessionStorage.getItem(GUEST_ACCOUNTS_KEY);
+      return raw ? (JSON.parse(raw) as ApiAuthUser[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  let guestAccounts = readGuestAccounts();
+
+  function setGuestAccounts(accounts: ApiAuthUser[]): void {
+    guestAccounts = accounts;
+    try {
+      if (accounts.length) {
+        window.sessionStorage.setItem(GUEST_ACCOUNTS_KEY, JSON.stringify(accounts));
+      } else {
+        window.sessionStorage.removeItem(GUEST_ACCOUNTS_KEY);
+      }
+    } catch {
+      // storage unavailable — guests just won't survive a reload
+    }
+  }
+
+  function guestAccount(email: string, platform: boolean): ApiAuthUser {
+    const role = platform ? 'SUPER_ADMIN' : 'OWNER';
+    const existing = guestAccounts.find((u) => u.email === email && u.role === role);
+    if (existing) return existing;
+    const id = `11111111-0000-0000-0001-${String(guestAccounts.length + 1).padStart(12, '0')}`;
+    const guest = account(id, email.split('@')[0] || email, email, role);
+    setGuestAccounts([...guestAccounts, guest]);
+    return guest;
+  }
+
+  const findAccount = (id: string | null) =>
+    MOCK_ACCOUNTS.find((u) => u.id === id) ?? guestAccounts.find((u) => u.id === id);
+
+  /**
    * ProblemDetail with extension members. @/mocks/db `problem()` can't carry
    * `lockedUntil` (ACCOUNT_LOCKED), so the auth mocks keep their own helper.
    */
@@ -139,7 +184,7 @@ function createAuthMocks() {
       return role ? MOCK_ACCOUNTS.find((u) => u.id === roleId(role)) : undefined;
     }
     const id = auth.startsWith('Bearer mock.') ? auth.slice('Bearer mock.'.length) : null;
-    return MOCK_ACCOUNTS.find((u) => u.id === id);
+    return findAccount(id);
   }
 
   function tokenResponse(user: ApiAuthUser): TokenResponse {
@@ -210,6 +255,7 @@ function createAuthMocks() {
 
   function resetAuthMocks(): void {
     setSessionUser(null);
+    setGuestAccounts([]);
     sessions = initialSessions();
     staffUsers = initialStaffUsers();
   }
@@ -277,18 +323,22 @@ function createAuthMocks() {
         return problem(403, 'TENANT_NOT_OPERATIONAL', 'Gym not operational');
       }
 
-      const user = MOCK_ACCOUNTS.find((u) => u.email === normalized);
-      const slugMatches =
-        user?.role === 'SUPER_ADMIN' ? !tenantSlug : tenantSlug === MOCK_TENANT_SLUG;
-      if (!user || !slugMatches || password !== MOCK_PASSWORD) {
-        return problem(401, 'INVALID_CREDENTIALS', 'Invalid credentials');
+      const invalid = () => problem(401, 'INVALID_CREDENTIALS', 'Invalid credentials');
+      if (password !== MOCK_PASSWORD) return invalid();
+
+      const known = MOCK_ACCOUNTS.find((u) => u.email === normalized);
+      if (known) {
+        const slugMatches =
+          known.role === 'SUPER_ADMIN' ? !tenantSlug : tenantSlug === MOCK_TENANT_SLUG;
+        if (!slugMatches) return invalid();
       }
+      const user = known ?? guestAccount(normalized, !tenantSlug);
       setSessionUser(user.id);
       return HttpResponse.json(tokenResponse(user));
     }),
 
     http.post(apiUrl('/auth/refresh'), () => {
-      const user = MOCK_ACCOUNTS.find((u) => u.id === sessionUserId);
+      const user = findAccount(sessionUserId);
       return user
         ? HttpResponse.json(tokenResponse(user))
         : problem(401, 'REFRESH_INVALID', 'Session expired');
@@ -585,6 +635,17 @@ function createAuthMocks() {
       return replaceStaff({ ...existing, status: 'INACTIVE' });
     }),
 
+    http.post(apiUrl('/users/:id/resend-invitation'), ({ request, params }) => {
+      const caller = requireOwner(request);
+      if (caller instanceof Response) return caller;
+      const existing = findStaff(params.id);
+      if (!existing) return notFound();
+      if (existing.status !== 'INVITED') {
+        return problem(409, 'INVALID_STATUS', 'Only invited users can get a new invitation');
+      }
+      return new HttpResponse(null, { status: 204 });
+    }),
+
     http.get(apiUrl('/users/:id/login-history'), ({ request, params }) => {
       const caller = requireOwner(request);
       if (caller instanceof Response) return caller;
@@ -686,8 +747,10 @@ function createAuthMocks() {
 
   const auditHandlers = [
     http.get(apiUrl('/audit-logs'), ({ request }) => {
-      const caller = requireOwner(request);
-      if (caller instanceof Response) return caller;
+      // OWNER, or SUPER_ADMIN on the platform (docs/api/auth.md).
+      const caller = mockUserFromRequest(request);
+      if (!caller) return unauthenticated();
+      if (caller.role !== 'OWNER' && caller.role !== 'SUPER_ADMIN') return forbidden();
       const params = new URL(request.url).searchParams;
       const from = params.get('from');
       const to = params.get('to');

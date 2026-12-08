@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 
-import { Logo, RouteLoader } from '@/components/common';
+import { BrandLogo, RouteLoader } from '@/components/common';
 
 export function AuthLayout() {
   return (
@@ -11,7 +11,7 @@ export function AuthLayout() {
       </a>
       <main id="main-content" tabIndex={-1} className="w-full max-w-md focus:outline-none">
         <div className="mb-8 flex justify-center">
-          <Logo className="h-10" />
+          <BrandLogo size="lg" />
         </div>
         <div className="rounded-2xl border border-border bg-surface p-6 shadow-card sm:p-8">
           <Suspense fallback={<RouteLoader />}>
@@ -19,7 +19,7 @@ export function AuthLayout() {
           </Suspense>
         </div>
       </main>
-      <footer className="mt-8 text-xs text-muted">© {new Date().getFullYear()} Fitora</footer>
+      <footer className="mt-8 text-xs text-muted">© {new Date().getFullYear()} fitora</footer>
     </div>
   );
 }

@@ -1,5 +1,4 @@
-<!-- PLACEHOLDER logo mark — replace with the Figma export -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Fitora">
-  <rect width="32" height="32" rx="8" fill="#D9531E"/>
-  <path d="M11 8h11v4h-7v3h6v4h-6v5h-4z" fill="#fff"/>
+<!-- Fitora "F" symbol — exported from Figma node 3:4 (docs/design/logo/fitora-mark.svg) -->
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="34" viewBox="0 0 28 34" fill="none" role="img" aria-label="Fitora">
+  <path d="M3 14C4 5 8 1 16 1H28L24 9H14C10 9 7 12 3 14ZM2 18L12 12H24L20 20H12L7 33H0L2 18Z" fill="#C4511F"/>
 </svg>

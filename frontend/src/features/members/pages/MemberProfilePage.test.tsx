@@ -63,7 +63,7 @@ describe('MemberProfilePage', () => {
 
   it('shows staff the built-in tabs and a trainer only the overview', async () => {
     await renderProfile('RECEPTIONIST', NEWEST);
-    expect(tabNames()).toEqual(['Overview', 'Documents', 'Notes']);
+    expect(tabNames()).toEqual(['Overview', 'Memberships', 'Documents', 'Notes']);
     expect(await within(panel()).findByText('Emergency contacts')).toBeInTheDocument();
   });
 
@@ -83,7 +83,7 @@ describe('MemberProfilePage', () => {
     });
     try {
       const { user } = await renderProfile('OWNER', NEWEST);
-      expect(tabNames()).toEqual(['Overview', 'Invoices', 'Documents', 'Notes']);
+      expect(tabNames()).toEqual(['Overview', 'Memberships', 'Invoices', 'Documents', 'Notes']);
       await user.click(screen.getByRole('tab', { name: 'Invoices' }));
       expect(within(panel()).getByText('Invoices of this member')).toBeInTheDocument();
     } finally {
@@ -101,8 +101,11 @@ describe('MemberProfilePage', () => {
     expect(router.state.location.search).toBe('');
 
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: 'Documents' })).toHaveAttribute('aria-selected', 'true');
-    expect(router.state.location.search).toBe('?tab=documents');
+    expect(screen.getByRole('tab', { name: 'Memberships' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(router.state.location.search).toBe('?tab=memberships');
   });
 
   it('falls back to the first tab for a tab the role may not see', async () => {

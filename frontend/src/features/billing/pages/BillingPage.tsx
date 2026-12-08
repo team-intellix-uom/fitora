@@ -1,7 +1,8 @@
-import { PlaceholderPage } from '@/components/common';
+import { Navigate } from 'react-router-dom';
 
-import { featureMeta } from '../meta';
+import { BILLING_PATHS } from '../paths';
 
+/** /app/billing opens the invoice list; the Billing tabs switch to payments. */
 export default function BillingPage() {
-  return <PlaceholderPage title="Billing" meta={featureMeta} />;
+  return <Navigate to={BILLING_PATHS.invoices} replace />;
 }

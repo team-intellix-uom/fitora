@@ -1,17 +1,23 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo, useState } from 'react';
+import { ArrowRight, ChevronDown, Landmark, Lock, Mail } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 
 import { ROUTES, isSafeReturnTo } from '@/app/router/routes';
-import { Button, FormField, Input } from '@/components/ui';
+import { Button, FormField } from '@/components/ui';
 import { applyFieldErrors } from '@/lib/api/errors';
 import { ROLES, ROLE_HOME, ROLE_LABEL, useAuth, type AuthUser, type Role } from '@/lib/auth';
+import { cn } from '@/lib/utils/cn';
 
 import { AuthHeading } from '../components/AuthHeading';
+import { AuthLink } from '../components/AuthLink';
 import { FormAlert } from '../components/FormAlert';
+import { IconInput } from '../components/IconInput';
+import { PasswordInput } from '../components/PasswordInput';
 import { loginErrorMessage, type ErrorMessage } from '../loginErrors';
+import { PLATFORM_LOGIN_PATH } from '../paths';
 import { PLATFORM_PARAM, readRememberedSlug, rememberSlug } from '../tenantSlug';
 
 const credentials = {
@@ -48,43 +54,55 @@ function useAfterLogin() {
   return (user: AuthUser) => navigate(destination(user), { replace: true });
 }
 
-/** Same URL with ?platform=1 toggled, keeping returnTo. */
-function usePlatformToggle() {
+/**
+ * Platform-admin mode: /platform/login, or the older /login?platform=1.
+ * gymLoginHref is the gym sign-in page, keeping returnTo.
+ */
+function usePlatformMode() {
+  const { pathname } = useLocation();
   const [params] = useSearchParams();
-  const platform = params.get(PLATFORM_PARAM) === '1';
+  const platform = pathname === PLATFORM_LOGIN_PATH || params.get(PLATFORM_PARAM) === '1';
   const next = new URLSearchParams(params);
-  if (platform) next.delete(PLATFORM_PARAM);
-  else next.set(PLATFORM_PARAM, '1');
+  next.delete(PLATFORM_PARAM);
   const query = next.toString();
-  return { platform, toggleHref: `${ROUTES.auth.login}${query ? `?${query}` : ''}` };
+  return { platform, gymLoginHref: `${ROUTES.auth.login}${query ? `?${query}` : ''}` };
 }
 
 export default function LoginPage() {
   const { isAuthenticated, user, isMockAuth } = useAuth();
-  const { platform } = usePlatformToggle();
+  const { platform, gymLoginHref } = usePlatformMode();
   const destination = useDestination();
+  const headingId = useId();
 
   // Must match useAfterLogin: right after sign-in both run, and a different
   // target here would race the (lazy, still loading) returnTo navigation.
   if (isAuthenticated && user) return <Navigate to={destination(user)} replace />;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <AuthHeading
+        id={headingId}
         title={platform ? 'Platform admin sign in' : 'Sign in to Fitora'}
+        srOnlyTitle={!platform}
         description={
-          platform ? 'Fitora operators only.' : 'Welcome back — manage your gym in one place.'
+          platform ? 'Fitora operators only.' : 'Welcome back. Manage your gym in one place.'
         }
       />
-      {isMockAuth ? <MockRolePicker /> : <LoginForm key={String(platform)} />}
+      <LoginForm key={String(platform)} labelledBy={headingId} />
+      {platform && (
+        <p className="text-center">
+          <AuthLink to={gymLoginHref}>Back to gym sign-in</AuthLink>
+        </p>
+      )}
+      {isMockAuth && <DevSignIn />}
     </div>
   );
 }
 
-function LoginForm() {
+function LoginForm({ labelledBy }: { labelledBy: string }) {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
-  const { platform, toggleHref } = usePlatformToggle();
+  const { platform } = usePlatformMode();
   const [formError, setFormError] = useState<ErrorMessage | null>(null);
   const schema = platform ? platformLoginSchema : gymLoginSchema;
   const defaultValues = useMemo(
@@ -117,7 +135,12 @@ function LoginForm() {
     : ROUTES.auth.forgotPassword;
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} noValidate className="flex flex-col gap-4">
+    <form
+      onSubmit={(e) => void onSubmit(e)}
+      noValidate
+      aria-labelledby={labelledBy}
+      className="flex flex-col gap-3"
+    >
       {formError && <FormAlert title={formError.title}>{formError.detail}</FormAlert>}
       {!platform && (
         <FormField
@@ -126,51 +149,97 @@ function LoginForm() {
           error={errors.tenantSlug?.message}
           required
         >
-          <Input autoComplete="organization" spellCheck={false} {...register('tenantSlug')} />
+          <IconInput
+            icon={Landmark}
+            placeholder="Enter your gym ID"
+            autoComplete="organization"
+            spellCheck={false}
+            {...register('tenantSlug')}
+          />
         </FormField>
       )}
       <FormField label="Email" error={errors.email?.message} required>
-        <Input type="email" autoComplete="email" {...register('email')} />
+        <IconInput
+          icon={Mail}
+          type="email"
+          placeholder="you@domain.com"
+          autoComplete="email"
+          {...register('email')}
+        />
       </FormField>
       <FormField label="Password" error={errors.password?.message} required>
-        <Input type="password" autoComplete="current-password" {...register('password')} />
+        <PasswordInput
+          icon={Lock}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+          {...register('password')}
+        />
       </FormField>
-      <div className="flex justify-end">
-        <Link to={forgotHref} className="text-sm font-medium text-brand-primary hover:underline">
-          Forgot password?
-        </Link>
+      <div className="-mt-1 flex justify-end">
+        <AuthLink to={forgotHref}>Forgot password?</AuthLink>
       </div>
-      <Button type="submit" fullWidth loading={isSubmitting}>
+      <Button
+        type="submit"
+        className="h-11"
+        fullWidth
+        loading={isSubmitting}
+        rightIcon={<ArrowRight className="h-4 w-4" aria-hidden />}
+      >
         Sign in
       </Button>
-      <p className="text-center text-sm">
-        <Link to={toggleHref} className="font-medium text-brand-primary hover:underline">
-          {platform ? 'Gym staff or member? Sign in here' : 'Platform admin? Sign in'}
-        </Link>
-      </p>
     </form>
   );
 }
 
-/** DEV ONLY (VITE_MOCK_AUTH=true): pick a role to preview each layout. */
-function MockRolePicker() {
+/**
+ * DEV ONLY (VITE_MOCK_AUTH=true): sign in as any role to preview each layout.
+ * Collapsed by default so the login card still fits one desktop screen.
+ */
+function DevSignIn() {
   const { login } = useAuth();
   const afterLogin = useAfterLogin();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
 
   async function pick(role: Role) {
     afterLogin(await login({ mockRole: role }));
   }
 
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-3 w-full rounded-lg bg-warning-subtle px-3 py-2 text-center text-xs font-medium text-warning">
-        Mock auth (dev only) — choose a role to sign in as
-      </legend>
-      {ROLES.map((role) => (
-        <Button key={role} variant="secondary" fullWidth onClick={() => void pick(role)}>
-          {ROLE_LABEL[role]}
-        </Button>
-      ))}
-    </fieldset>
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'mx-auto flex items-center gap-1 rounded text-xs font-medium text-carbon-400 hover:text-white',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2 focus-visible:ring-offset-carbon-900',
+        )}
+      >
+        Dev sign-in
+        <ChevronDown
+          className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
+          aria-hidden
+        />
+      </button>
+      <fieldset id={panelId} hidden={!open} className="flex-col gap-2 [&:not([hidden])]:flex">
+        <legend className="sr-only">Dev sign-in</legend>
+        <p className="text-center text-xs text-warning-subtle">Mock auth, dev only: pick a role.</p>
+        <div className="grid grid-cols-3 gap-2">
+          {ROLES.map((role) => (
+            <Button
+              key={role}
+              variant="secondary"
+              size="sm"
+              onClick={() => void pick(role)}
+              className="border-carbon-700 bg-transparent text-carbon-100 hover:bg-carbon-800"
+            >
+              {ROLE_LABEL[role]}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+    </div>
   );
 }

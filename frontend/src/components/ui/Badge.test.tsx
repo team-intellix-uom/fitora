@@ -7,7 +7,7 @@ describe('Badge', () => {
     ['active', 'Active', 'text-success'],
     ['pending', 'Pending', 'text-warning'],
     ['expired', 'Expired', 'text-danger'],
-    ['neutral', 'Draft', 'text-carbon-700'],
+    ['neutral', 'Draft', 'text-muted'],
   ] as const)('renders the %s variant with visible text', (variant, text, expectedClass) => {
     render(<Badge variant={variant}>{text}</Badge>);
     const badge = screen.getByText(text);
@@ -21,9 +21,11 @@ describe('Badge', () => {
     expect(screen.getByText('Unknown')).toHaveAttribute('data-variant', 'neutral');
   });
 
-  it('keeps the colour dot decorative so meaning comes from the text', () => {
+  it('carries its meaning in text only, with no extra decoration', () => {
     const { container } = render(<Badge variant="active">Active</Badge>);
-    expect(container.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
-    expect(screen.getByText('Active')).toHaveTextContent(/^Active$/);
+    const badge = screen.getByText('Active');
+    expect(badge).toHaveTextContent(/^Active$/);
+    expect(badge.children).toHaveLength(0);
+    expect(container.childElementCount).toBe(1);
   });
 });

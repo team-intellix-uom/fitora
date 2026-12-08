@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 
-import { Logo, RouteLoader } from '@/components/common';
+import { BrandLogo, RouteLoader } from '@/components/common';
 import { cn } from '@/lib/utils/cn';
 
 import { featureNav } from '../features';
@@ -21,7 +21,7 @@ export function MemberPortalLayout() {
 
       <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-content items-center gap-6 px-4 sm:px-6">
-          <Logo />
+          <BrandLogo />
           <nav aria-label="Portal" className="hidden flex-1 md:block">
             <ul className="flex items-center gap-1">
               {portalNav.map(({ path, label, end }) => (
