@@ -27,6 +27,28 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
   - Requests rows added in `docs/contracts.md` for Member 5 (adopt the F4 classes)
     and Member 2 (owner invitation from the event, login check, swap
     `MemberBranchDirectory` for `BranchApi`).
+- 2026-12-08 — Module 2 CRM / Leads on `feature/m2-crm-leads`:
+  - `docs/api/crm.md` (contract, decisions, as-built notes); `docs/contracts.md`:
+    CRM and reporting rows, CRM metric keys, request rows for Member 2.
+  - Member module stand-in: the nine `member.api` / `member.events` files copied
+    byte for byte from `origin/feature/m2-members-backend-b`; no bean, so convert
+    answers `503 MEMBER_MODULE_UNAVAILABLE` until that branch merges.
+  - `reporting.api`: `DashboardMetricsProvider`, `DashboardRole`, `DashboardQuery`,
+    `DashboardMetric`, `MetricUnit`.
+  - `crm`: migration `V202612081500__crm_init.sql` (tables `lead`,
+    `lead_followup`; partial unique index for one open lead per phone); entities
+    `Lead`, `LeadFollowUp` (`TenantScopedEntity`); `/api/v1/leads` (list, create,
+    read, PATCH, status, delete, convert), follow-ups (list, schedule/log,
+    complete with next, reschedule, cancel) and the `/leads/followups` queue;
+    `LeadConversionListener` (`BEFORE_COMMIT`) sets `CONVERTED`;
+    `CrmDashboardMetrics` (`lead_conversion_rate`, `followups_due`).
+  - Frontend `features/crm`: leads list with filters and the due follow-ups
+    card, lead page (edit, status, delete, follow-ups), conversion page (member
+    form prefilled from the lead), MSW mocks for the whole contract; exports
+    `useFollowUpQueueQuery` for the owner dashboard.
+  - Tests: backend unit, web slice and integration (`LeadTests`,
+    `FollowUpTests`, `LeadConversionTests` with a fake `MemberApi`); frontend
+    schema and page tests.
 
 ## Decisions
 - `TenantScopedEntity` lives at `com.fitora.common.domain`: `ArchitectureTest`
@@ -49,6 +71,16 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
   (as the frontend schema does).
 - `OWNER_EMAIL_TAKEN` checks other gyms' owners only, until auth can tell
   whether any account has the email.
+- CRM: conversion is atomic through a `BEFORE_COMMIT` listener; the listener
+  is the only code that sets `CONVERTED`, and it rolls the registration back
+  if the lead already belongs to another member.
+- CRM: one open lead per phone, enforced by a partial unique index as well as
+  the service check, so concurrent creates cannot slip through.
+- CRM: `MemberApi` is looked up through `ObjectProvider`, so the app starts
+  without the member module.
+- CRM: the conversion form is CRM's own (members exports no form yet); ProblemDetail
+  extensions are dropped by `ApiError`, so duplicate-phone / duplicate-ID errors
+  link to a search instead of the record.
 
 ## Problems
 - No Docker or local PostgreSQL on this machine, so the Testcontainers
@@ -58,9 +90,18 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
 - `ArchitectureTest.entitiesAreTenantScoped` fails on Member 2's
   `feature/m2-members-backend-b` (4 entities); it passes once they extend
   `TenantScopedEntity` (request row added).
+- CRM integration tests: no Docker, so they ran against PostgreSQL 16 started
+  from the zonky embedded binaries on port 55432 (`FITORA_TEST_DB_*`).
+- Frontend: `node_modules` lacked `recharts` and `html5-qrcode` (in the
+  lockfile, not installed), so typecheck failed in billing/attendance until
+  `npm ci`.
 
 ## Evidence
 - 2026-12-08 `./mvnw test`: BUILD SUCCESS, 76 tests, 50 run and pass
   (ArchitectureTest, unit, web slice), 26 skipped for lack of Docker (24 tenant
   integration tests + 2 in FitoraApplicationTests). 0 Checkstyle violations
   (warnings only, as for existing code).
+- 2026-12-08 CRM: `./mvnw test` with `FITORA_TEST_DB_*` set: BUILD SUCCESS,
+  154 tests, 0 failures, 2 skipped (FitoraApplicationTests, Docker), 0 Checkstyle
+  errors. Frontend: `npm run lint` clean, `npm run typecheck` clean,
+  `npm test` 105 files / 791 tests pass (CRM: 18), `npm run build` succeeds (only the existing >500 kB chunk warning).

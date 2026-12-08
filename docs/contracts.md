@@ -14,7 +14,7 @@ Backend packages are `com.fitora.<module>`. Each module has `api/`, `domain/`,
 | -- | ------------------ | ---------------------- | -------- | ----------------------------------------------------- | ---------------- |
 | —  | Shared utilities   | `common`               | Member 5 | `TenantScopedEntity`, `TenantContext`, `PageResponse<T>`, `BusinessRuleException`, `SequenceService`, `AuditService`, `Clock` | — |
 | 1  | Tenant & Branch    | `tenant`               | Member 1 | `BranchApi`, `BranchSummary`, `TenantApi`, `TenantInfo`, `TenantStatus`, `PlanCode` (REST contract: [`api/tenant.md`](api/tenant.md)) | `TenantRegisteredEvent`, `TenantStatusChangedEvent` |
-| 2  | CRM                | `crm`                  | Member 1 | TBD                                                   | TBD              |
+| 2  | CRM                | `crm`                  | Member 1 | None (nothing outside CRM needs one). Implements `DashboardMetricsProvider`. REST contract: [`api/crm.md`](api/crm.md) | None |
 | 3  | Auth & Access      | `auth`                 | Member 2 | `Roles`, `CurrentUser`                                | TBD              |
 | 4  | Member Records     | `member`               | Member 2 | TBD                                                   | TBD              |
 | 5  | Membership         | `membership`           | Member 3 | TBD                                                   | TBD              |
@@ -23,13 +23,13 @@ Backend packages are `com.fitora.<module>`. Each module has `api/`, `domain/`,
 | 8  | Classes            | `classes`              | Member 4 | TBD                                                   | TBD              |
 | 9  | Attendance         | `attendance`           | Member 5 | TBD                                                   | TBD              |
 | 10 | Portal & Notifications | `portal`, `notification` | Member 5 | `NotificationApi`                                 | TBD              |
-| —  | Reporting          | `reporting`            | Member 1 (backend), Member 5 (UI framework) | `DashboardMetricsProvider`, `DashboardService` | — |
+| —  | Reporting          | `reporting`            | Member 1 (backend), Member 5 (UI framework) | `reporting.api`: `DashboardMetricsProvider`, `DashboardRole`, `DashboardQuery`, `DashboardMetric`, `MetricUnit`; `DashboardService` | — |
 
 ## Cross-module extension points
 
 | Contract                   | Owned by       | Implemented by           | Purpose |
 | -------------------------- | -------------- | ------------------------ | ------- |
-| `DashboardMetricsProvider` | reporting      | every module             | Each module supplies its own dashboard numbers. Keys listed under [Metrics keys](#metrics-keys). |
+| `DashboardMetricsProvider` | reporting      | every module             | Each module supplies its own dashboard numbers: `List<DashboardMetric> metrics(DashboardRole role, DashboardQuery query)`. Keys listed under [Metrics keys](#metrics-keys). |
 | `ReminderRule`             | notification   | every module             | Each module defines its own reminders; `NotificationApi` delivers them. Rules listed under [Reminder rules](#reminder-rules). |
 | `NotificationApi`          | notification   | —                        | Delivers notifications and reminders. |
 | `SequenceService`          | common         | —                        | Readable numbers (`MEM-`, `INV-`, `RCPT-`). |
@@ -63,7 +63,15 @@ Live in `frontend/src/features/reporting/dashboards/<role>/`, one owner per fold
 
 ## Metrics keys
 
-_To be filled by F9a._
+_To be completed by F9a._ Keys delivered so far:
+
+| key                    | Module | Unit    | Dashboard(s)     | Definition |
+| ---------------------- | ------ | ------- | ---------------- | ---------- |
+| `lead_conversion_rate` | CRM    | percent | owner            | Of the leads created in the range, the share converted now; `null` with a warning when none were created ([`api/crm.md`](api/crm.md#dashboard-metrics)) |
+| `followups_due`        | CRM    | count   | owner, reception | Scheduled follow-ups of open leads due before tomorrow (Asia/Colombo), overdue included |
+
+Lists (no metric key): the owner dashboard's **Overdue follow-ups** card reads
+`useFollowUpQueueQuery({ due: 'OVERDUE', size: 5 })` from `@/features/crm`.
 
 ## Reminder rules
 
@@ -77,7 +85,7 @@ own module until the owner delivers it.
 | Date | Requested by | From module | What is needed | Status |
 | ---- | ------------ | ----------- | -------------- | ------ |
 | 2026-10-20 | Member 2 | Member 3 (training) | A trainer list readable by RECEPTIONIST, for assigning a trainer on the member profile | Open |
-| 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member | Open |
+| 2026-10-20 | Member 2 | Member 4 (lib/api) | src/lib/api/errors.ts: keep ProblemDetail extension fields on ApiError, so the duplicate-ID error can name the existing member. 2026-12-08 Member 1: CRM needs it too (`existingLeadId` on `LEAD_PHONE_EXISTS`, `existingMemberId` on convert); its forms link to a search until then | Open |
 | 2026-10-26 | Member 5 | Member 4 (frontend architecture / app layouts) | Place `<NotificationBell />` from `@/features/notifications` in the StaffLayout and MemberPortalLayout top bars (it is shown in the portal pages' own headers until then) | Open |
 | 2026-10-27 | Member 5 | Member 1 (reporting backend) | Confirm `GET /api/v1/dashboards/{role}?from&to&branchId` (role: platform, owner, reception, finance, trainer; dates YYYY-MM-DD in Asia/Colombo; no branchId = all branches), the response `{ metrics[{key, label, value, unit, previousValue}], series[{key, label, points[{x, y}]}], warnings[{key, message}] }` (value null = unavailable; unit count, LKR or percent), whether platform should live under `/api/v1/platform/**`, and the snake_case metric keys used by the reporting mocks. Build-order keys: `checkins_today`, `occupancy_now`, `visits_period`, `checkins_by_hour`, `expiring_7d`, `expiring_30d`, `followups_due`. Proposed: `active_tenants`, `new_tenants`, `total_members`, `platform_revenue`, `tenant_churn_rate`, `new_tenants_daily`, `active_members`, `new_members`, `revenue`, `lead_conversion_rate`, `revenue_daily`, `class_bookings_today`, `payments_count`, `outstanding_amount`, `overdue_invoices`, `refunds_total`, `assigned_clients`, `pt_sessions_completed`, `upcoming_sessions`, `classes_taught`, `client_attendance_rate`, `pt_sessions_daily` | Open |
 | 2026-10-27 | Member 5 | Member 1 (tenant) | `GET /branches` for the signed-in tenant, to replace `PLACEHOLDER_BRANCHES` used by the dashboard BranchFilter | In progress: backend on `feature/m1-tenant-backend` (docs/api/tenant.md); frontend hook `useBranchesQuery()` on `feature/m1-tenant-ui` |
@@ -94,3 +102,6 @@ own module until the owner delivers it.
 | 2026-12-08 | Member 1 | Member 5 (common) | FYI + adopt: the tenant core (F4) added `com.fitora.common.domain.TenantScopedEntity` (`@MappedSuperclass`, `tenant_id`, taken from `TenantContext` on first save; the exact class `ArchitectureTest` requires) and `com.fitora.common.api.TenantContext` (per-thread tenant, `enter(tenantId)` scope). Please keep the names or extend them; the JWT filter should bind `TenantContext`, replacing the tenant module's `DevTenantContextFilter` | Open |
 | 2026-12-08 | Member 1 | Member 2 (auth) | Create the `OWNER` user and send the invitation from `TenantRegisteredEvent` (`@TransactionalEventListener`); use `TenantApi.findBySlug` / `TenantInfo.operational()` for login and `TENANT_NOT_OPERATIONAL`; add an "email already has an account" check that the tenant module can call for `OWNER_EMAIL_TAKEN` (it checks only gym owners until then) | Open |
 | 2026-12-08 | Member 1 | Member 2 (members) | Swap `MemberBranchDirectory` for `BranchApi.isBranchOfTenant(tenantId, branchId)` / `findBranches(ids)`, and extend `TenantScopedEntity` in the member entities (`ArchitectureTest.entitiesAreTenantScoped` fails on `feature/m2-members-backend-b` until then). Run with profile `dev` to seed the demo gyms with the frontend's fixed ids | Open |
+| 2026-12-08 | Member 1 | Member 2 (members backend) | FYI + keep identical: `dev` has no member module, so CRM's conversion compiles against **byte-for-byte copies** of the nine files in `com.fitora.member.api` and `com.fitora.member.events` from `origin/feature/m2-members-backend-b` (`MemberApi`, `CreateMemberFromLead`, `MemberCreatedEvent`, …). Your merge adds identical files; if you change a signature, tell me or update `crm/service/LeadConversionService`. Needed from the member module: a `MemberApi` bean whose `createFromLead` joins the caller's transaction and publishes `MemberCreatedEvent` with the `leadId` (CRM's `BEFORE_COMMIT` listener marks the lead `CONVERTED`). Until the bean exists, convert answers `503 MEMBER_MODULE_UNAVAILABLE` | Open |
+| 2026-12-08 | Member 1 | Member 2 (members frontend) | Export a reusable member registration form (fields + schema, with initial values and an `onSubmit`) from `@/features/members`, so the lead conversion page (`features/crm/pages/ConvertLeadPage.tsx`, a CRM-local form posting to `POST /api/v1/leads/{id}/convert`) can use the same form | Open |
+| 2026-12-08 | Member 1 | Member 2 (owner dashboard) | Show the **Overdue follow-ups** card with `useFollowUpQueueQuery({ due: 'OVERDUE', size: 5 })` from `@/features/crm` (rows: `lead.fullName`, `lead.phone`, `channel`, `dueAt`; link with `leadPath(lead.id)`), and the `lead_conversion_rate` / `followups_due` metrics from the dashboard response | Open |
