@@ -43,3 +43,11 @@ management:
 fitora:
   # Business dates (LocalDate) use this zone unless a gym/branch sets its own.
   default-timezone: Asia/Colombo
+  # Temporary caller while there is no authentication (tenant module's DevCurrentCaller): requests
+  # act as this role, gym and branches unless X-Dev-Role / X-Dev-Tenant-Id / X-Dev-Branch-Ids say
+  # otherwise. Ids are the frontend's demo data (Atlas Fitness, Colombo); run with profile "dev"
+  # to seed them. TODO(F5): remove once auth's JWT filter is merged.
+  dev:
+    role: OWNER
+    tenant-id: 00000000-0000-0000-0000-0000000000aa
+    branch-ids: 00000000-0000-0000-0000-0000000000b1
