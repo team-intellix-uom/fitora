@@ -23,21 +23,19 @@ import jakarta.persistence.Version;
 
 import org.hibernate.annotations.BatchSize;
 
+import com.fitora.common.domain.TenantScopedEntity;
+
 /**
  * A gym member of one tenant (docs/api/members.md). Members are never deleted, only archived, so
  * a member number is never reused.
  */
 @Entity
 @Table(name = "member")
-public class Member {
+public class Member extends TenantScopedEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    // TODO(F4): extend TenantScopedEntity once the tenant core is merged.
-    @Column(name = "tenant_id", nullable = false, updatable = false)
-    private UUID tenantId;
 
     @Column(name = "member_seq", nullable = false, updatable = false)
     private int memberSeq;
@@ -132,7 +130,7 @@ public class Member {
 
     /** A newly registered, ACTIVE member. Personal details are set with the setters. */
     public Member(UUID tenantId, int memberSeq, String memberNumber, String qrToken, Instant now) {
-        this.tenantId = tenantId;
+        super(tenantId);
         this.memberSeq = memberSeq;
         this.memberNumber = memberNumber;
         this.qrToken = qrToken;
@@ -183,10 +181,6 @@ public class Member {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getTenantId() {
-        return tenantId;
     }
 
     public int getMemberSeq() {

@@ -2,6 +2,8 @@ package com.fitora.member.domain;
 
 import java.util.UUID;
 
+import com.fitora.common.domain.TenantScopedEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -15,14 +17,11 @@ import jakarta.persistence.Table;
 /** A person to call in an emergency. Every member has at least one. */
 @Entity
 @Table(name = "member_emergency_contact")
-public class EmergencyContact {
+public class EmergencyContact extends TenantScopedEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    @Column(name = "tenant_id", nullable = false, updatable = false)
-    private UUID tenantId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "member_id", nullable = false, updatable = false)
@@ -49,8 +48,8 @@ public class EmergencyContact {
 
     EmergencyContact(Member member, int position, String name, String relationship, String phone,
             String alternatePhone) {
+        super(member.getTenantId());
         this.member = member;
-        this.tenantId = member.getTenantId();
         this.position = position;
         this.name = name;
         this.relationship = relationship;
@@ -60,10 +59,6 @@ public class EmergencyContact {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getTenantId() {
-        return tenantId;
     }
 
     public Member getMember() {
