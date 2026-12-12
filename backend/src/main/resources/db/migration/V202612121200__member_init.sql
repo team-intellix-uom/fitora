@@ -20,7 +20,7 @@ CREATE TABLE member (
     address_postal_code VARCHAR(20),
     id_type             VARCHAR(20)  NOT NULL,
     id_number           VARCHAR(20)  NOT NULL,
-    -- No FK yet: the branch table comes with the tenant module (F4).
+    -- Checked through BranchApi, not a foreign key (as in crm_init).
     home_branch_id      UUID         NOT NULL,
     assigned_trainer_id UUID,
     photo_key           VARCHAR(255),
