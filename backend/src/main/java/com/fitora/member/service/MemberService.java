@@ -27,6 +27,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.TenantContext;
 import com.fitora.member.domain.Address;
 import com.fitora.member.domain.IdType;
 import com.fitora.member.domain.Member;
@@ -34,8 +35,6 @@ import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.domain.PortalAccess;
 import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.service.MemberValidationException.FieldProblem;
-import com.fitora.member.support.MemberBranchDirectory;
-import com.fitora.member.support.MemberTenantProvider;
 import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
@@ -45,10 +44,16 @@ import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
 import com.fitora.member.web.dto.UpdateMemberRequest;
+import com.fitora.tenant.api.BranchApi;
 
 /**
- * Member records (docs/api/members.md). The tenant always comes from {@link MemberTenantProvider},
- * and every query filters by it: a member of another tenant is simply not found.
+ * Member records (docs/api/members.md). The tenant always comes from {@link TenantContext} (bound
+ * from the access token; until auth, by the tenant module's dev filter), and every query filters by
+ * it: a member of another tenant is simply not found. Branches are checked through
+ * {@link BranchApi}.
+ *
+ * <p>TODO(F5): role checks and "caller may act in this branch" (403 FORBIDDEN) once auth's
+ * {@code CurrentUser} is merged.
  */
 @Service
 public class MemberService {
@@ -70,20 +75,18 @@ public class MemberService {
     private final MemberTenantLock tenantLock;
     private final QrTokenGenerator qrTokens;
     private final MemberMapper mapper;
-    private final MemberTenantProvider tenants;
-    private final MemberBranchDirectory branches;
+    private final BranchApi branches;
     private final Clock clock;
     private final ZoneId zone;
 
     public MemberService(MemberRepository members, MemberNumberGenerator numbers,
             MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
-            MemberTenantProvider tenants, MemberBranchDirectory branches, Clock clock, ZoneId zone) {
+            BranchApi branches, Clock clock, ZoneId zone) {
         this.members = members;
         this.numbers = numbers;
         this.tenantLock = tenantLock;
         this.qrTokens = qrTokens;
         this.mapper = mapper;
-        this.tenants = tenants;
         this.branches = branches;
         this.clock = clock;
         this.zone = zone;
@@ -92,12 +95,16 @@ public class MemberService {
     /**
      * Registers an ACTIVE member in {@code homeBranchId}, or in the current branch when the body
      * names none.
+     *
+     * @param currentBranchId the {@code X-Branch-Id}; {@code 403 FORBIDDEN} unless a branch of this
+     *     gym
      */
     @Transactional
     public MemberResponse register(RegisterMemberRequest request, UUID currentBranchId) {
-        UUID tenantId = tenants.currentTenantId();
+        UUID tenantId = TenantContext.requireTenantId();
+        requireCurrentBranch(currentBranchId);
         UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : currentBranchId;
-        requireBranchOfTenant(tenantId, homeBranchId);
+        requireBranchOfTenant(homeBranchId);
         String idNumber = normaliseIdNumber(request.idNumber());
 
         // The number generator takes the tenant lock, which also serialises the duplicate check.
@@ -129,11 +136,15 @@ public class MemberService {
         return mapper.toResponse(members.saveAndFlush(member));
     }
 
-    /** Members whose home branch is {@code branchId}. Archived only when asked for. */
+    /**
+     * Members whose home branch is {@code branchId} (the {@code X-Branch-Id}; {@code 403 FORBIDDEN}
+     * unless a branch of this gym). Archived only when asked for.
+     */
     @Transactional(readOnly = true)
     public PageResponse<MemberSummaryResponse> search(UUID branchId, String search,
             List<MemberStatus> statuses, Pageable pageable) {
-        UUID tenantId = tenants.currentTenantId();
+        UUID tenantId = TenantContext.requireTenantId();
+        requireCurrentBranch(branchId);
         Set<MemberStatus> wanted = statuses == null || statuses.isEmpty()
                 ? DEFAULT_STATUSES
                 : EnumSet.copyOf(statuses);
@@ -141,7 +152,7 @@ public class MemberService {
                 inTenant(tenantId).and(inHomeBranch(branchId)).and(hasStatusIn(wanted))
                         .and(matches(search)),
                 toEntityPageable(pageable));
-        return PageResponse.of(page, mapper::toSummary);
+        return mapper.toSummaryPage(page);
     }
 
     @Transactional(readOnly = true)
@@ -151,11 +162,11 @@ public class MemberService {
 
     @Transactional
     public MemberResponse update(UUID id, UpdateMemberRequest request) {
-        UUID tenantId = tenants.currentTenantId();
+        UUID tenantId = TenantContext.requireTenantId();
         Member member = find(id);
         requireNotArchived(member);
         UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : member.getHomeBranchId();
-        requireBranchOfTenant(tenantId, homeBranchId);
+        requireBranchOfTenant(homeBranchId);
         String email = normaliseEmail(request.email());
         if (email == null && member.getPortalAccess() != PortalAccess.NONE) {
             throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "EMAIL_REQUIRED_FOR_PORTAL",
@@ -197,7 +208,7 @@ public class MemberService {
 
     @Transactional
     public MemberResponse restore(UUID id) {
-        UUID tenantId = tenants.currentTenantId();
+        UUID tenantId = TenantContext.requireTenantId();
         Member member = find(id);
         if (!member.isArchived()) {
             throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_NOT_ARCHIVED",
@@ -212,7 +223,7 @@ public class MemberService {
     }
 
     private Member find(UUID id) {
-        return members.findByIdAndTenantId(id, tenants.currentTenantId())
+        return members.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(MemberNotFoundException::new);
     }
 
@@ -223,9 +234,22 @@ public class MemberService {
         }
     }
 
+    /**
+     * {@code 403 FORBIDDEN} unless the {@code X-Branch-Id} is a branch of this gym: it can't be one
+     * of the caller's branches otherwise (docs/api/members.md#branch-access).
+     *
+     * <p>TODO(F5): also 403 when it isn't one of the caller's own branches (non-owners).
+     */
+    private void requireCurrentBranch(UUID branchId) {
+        if (!branches.isBranchOfCurrentTenant(branchId)) {
+            throw new MemberRuleException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
+                    "You can't act in this branch.");
+        }
+    }
+
     // TODO(F5): also check that the caller may act in this branch (403 FORBIDDEN otherwise).
-    private void requireBranchOfTenant(UUID tenantId, UUID branchId) {
-        if (!branches.isBranchOfTenant(tenantId, branchId)) {
+    private void requireBranchOfTenant(UUID branchId) {
+        if (!branches.isBranchOfCurrentTenant(branchId)) {
             throw new MemberValidationException("BRANCH_NOT_IN_TENANT",
                     "The home branch is not a branch of this gym.",
                     List.of(new FieldProblem("homeBranchId", "BRANCH_NOT_IN_TENANT")));

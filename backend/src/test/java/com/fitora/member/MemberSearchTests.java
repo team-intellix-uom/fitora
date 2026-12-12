@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code GET /api/v1/members}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberSearchTests extends MemberApiTestBase {
 
     /** Registers {@code count} members: number i has last name "Member{i}" and phone +9477123450{i}. */
@@ -65,7 +68,7 @@ class MemberSearchTests extends MemberApiTestBase {
         JsonNode row = search("").get("content").get(0);
 
         assertThat(row.get("memberNumber").asText()).isEqualTo("MEM-000001");
-        assertThat(row.get("homeBranchName").asText()).isEqualTo("Main branch");
+        assertThat(row.get("homeBranchName").asText()).isEqualTo(MAIN_BRANCH_NAME);
         assertThat(row.get("activeHealthWarningCount").asInt()).isEqualTo(1);
         assertThat(row.get("highestActiveSeverity").asText()).isEqualTo("MEDIUM");
         assertThat(row.has("idNumber")).isFalse();
@@ -129,12 +132,14 @@ class MemberSearchTests extends MemberApiTestBase {
 
     @Test
     void listsOnlyTheCurrentBranchAndTenant() {
-        List<JsonNode> members = registerMany(3);
+        registerMany(2);
         Map<String, Object> elsewhere = validRegisterBody();
         elsewhere.put("lastName", "Elsewhere");
         elsewhere.put("homeBranchId", OTHER_BRANCH.toString());
         registered(elsewhere);
-        moveToOtherTenant(members.get(2).get("id").asText());
+        Map<String, Object> otherGym = validRegisterBody();
+        otherGym.put("lastName", "OtherGym");
+        registeredInPulse(otherGym);
 
         assertThat(lastNames(search("sort=lastName,asc"))).containsExactly("Member01", "Member02");
         assertThat(lastNames(call(HttpMethod.GET, MEMBERS, null, OTHER_BRANCH).getBody()))
@@ -161,5 +166,30 @@ class MemberSearchTests extends MemberApiTestBase {
     void requiresTheBranchHeader() {
         assertProblem(call(HttpMethod.GET, MEMBERS, null, null),
                 HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED");
+    }
+
+    @Test
+    void forbidsABranchHeaderOutsideThisGym() {
+        registerMany(1);
+
+        assertProblem(call(HttpMethod.GET, MEMBERS, null, PULSE_BRANCH),
+                HttpStatus.FORBIDDEN, "FORBIDDEN");
+        assertProblem(call(HttpMethod.GET, MEMBERS, null, UUID.randomUUID()),
+                HttpStatus.FORBIDDEN, "FORBIDDEN");
+    }
+
+    @Test
+    void namesEachRowsHomeBranch() {
+        registerMany(1);
+        Map<String, Object> elsewhere = validRegisterBody();
+        elsewhere.put("homeBranchId", OTHER_BRANCH.toString());
+        registered(elsewhere);
+
+        JsonNode nugegoda = call(HttpMethod.GET, MEMBERS, null, OTHER_BRANCH).getBody();
+
+        assertThat(nugegoda.get("content").get(0).get("homeBranchName").asText())
+                .isEqualTo(OTHER_BRANCH_NAME);
+        assertThat(search("").get("content").get(0).get("homeBranchName").asText())
+                .isEqualTo(MAIN_BRANCH_NAME);
     }
 }
