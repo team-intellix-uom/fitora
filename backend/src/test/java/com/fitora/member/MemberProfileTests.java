@@ -6,12 +6,14 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code GET /api/v1/members/{id}} and {@code PUT /api/v1/members/{id}}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberProfileTests extends MemberApiTestBase {
 
     @Test
@@ -40,14 +42,27 @@ class MemberProfileTests extends MemberApiTestBase {
 
     @Test
     void memberOfAnotherTenantIsNotFound() {
-        JsonNode created = registered(validRegisterBody());
+        JsonNode created = registeredInPulse(validRegisterBody());
         String id = created.get("id").asText();
-        moveToOtherTenant(id);
 
         assertProblem(get(MEMBERS + "/" + id), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
         assertProblem(put(MEMBERS + "/" + id, updateBodyFrom(created)), HttpStatus.NOT_FOUND,
                 "MEMBER_NOT_FOUND");
         assertProblem(post(MEMBERS + "/" + id + "/archive", null), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+    }
+
+    @Test
+    void rejectsMovingToABranchOfAnotherGym() {
+        JsonNode created = registered(validRegisterBody());
+        Map<String, Object> body = updateBodyFrom(created);
+        body.put("homeBranchId", PULSE_BRANCH.toString());
+
+        JsonNode problem = assertProblem(put(MEMBERS + "/" + created.get("id").asText(), body),
+                HttpStatus.BAD_REQUEST, "BRANCH_NOT_IN_TENANT");
+
+        assertThat(fieldErrors(problem)).containsExactly("homeBranchId:BRANCH_NOT_IN_TENANT");
+        assertThat(get(MEMBERS + "/" + created.get("id").asText()).getBody()
+                .get("homeBranchId").asText()).isEqualTo(MAIN_BRANCH.toString());
     }
 
     @Test
@@ -70,6 +85,7 @@ class MemberProfileTests extends MemberApiTestBase {
         assertThat(updated.get("email").isNull()).isTrue();
         assertThat(updated.get("status").asText()).isEqualTo("INACTIVE");
         assertThat(updated.get("homeBranchId").asText()).isEqualTo(OTHER_BRANCH.toString());
+        assertThat(updated.get("homeBranchName").asText()).isEqualTo(OTHER_BRANCH_NAME);
         // Untouched: number, QR token, contacts and warnings.
         assertThat(updated.get("memberNumber")).isEqualTo(created.get("memberNumber"));
         assertThat(updated.get("qrToken")).isEqualTo(created.get("qrToken"));

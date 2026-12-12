@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -27,33 +26,79 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fitora.member.support.MemberBranchDirectory;
+import com.fitora.tenant.support.DevCurrentCaller;
+import com.fitora.tenant.support.DevTenantSeeder;
 
 /**
- * Boots the whole app against one PostgreSQL 16 shared by all member API tests (started once, so
- * the cached Spring context keeps a live database). Skipped when Docker is unavailable.
+ * Boots the whole app against one PostgreSQL 16 shared by all member API tests, as the tenant
+ * module's {@code TenantApiTestBase} does: a Testcontainers database when Docker is available, or
+ * an existing one from {@code FITORA_TEST_DB_URL} (plus {@code FITORA_TEST_DB_USERNAME} /
+ * {@code FITORA_TEST_DB_PASSWORD}, default {@code fitora}). The tests empty the member tables, so
+ * never point that variable at a database you want to keep. Without either, the tests are skipped:
+ * each concrete class carries
+ * {@code @EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")}.
+ *
+ * <p>The gyms are the tenant module's {@code dev} seed ({@link DevTenantSeeder}): tenant A is Atlas
+ * Fitness (Colombo, Nugegoda), the default dev caller's gym; tenant B is Pulse Studio (Kandy).
+ * Requests act as an OWNER of Atlas unless {@link #callAs} names another gym
+ * ({@code X-Dev-Tenant-Id}, bound to {@code TenantContext} by the tenant module's dev filter).
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@Testcontainers(disabledWithoutDocker = true)
+@ActiveProfiles("dev")
 abstract class MemberApiTestBase {
 
     static final String MEMBERS = "/api/v1/members";
-    static final UUID MAIN_BRANCH = MemberBranchDirectory.DEV_MAIN_BRANCH_ID;
-    static final UUID OTHER_BRANCH = UUID.fromString("00000000-0000-0000-0000-0000000000b2");
-    static final UUID OTHER_TENANT = UUID.fromString("00000000-0000-0000-0000-0000000000ff");
+    /** Tenant A, the default dev caller's gym. */
+    static final UUID ATLAS = DevTenantSeeder.ATLAS_TENANT_ID;
+    /** Tenant B. */
+    static final UUID PULSE = DevTenantSeeder.PULSE_TENANT_ID;
+    /** Atlas's Colombo branch: the {@code X-Branch-Id} of most requests. */
+    static final UUID MAIN_BRANCH = DevTenantSeeder.ATLAS_COLOMBO_BRANCH_ID;
+    static final String MAIN_BRANCH_NAME = "Colombo";
+    /** Atlas's Nugegoda branch. */
+    static final UUID OTHER_BRANCH = DevTenantSeeder.ATLAS_NUGEGODA_BRANCH_ID;
+    static final String OTHER_BRANCH_NAME = "Nugegoda";
+    /** Pulse's only branch: another gym's branch, as far as Atlas is concerned. */
+    static final UUID PULSE_BRANCH = DevTenantSeeder.PULSE_KANDY_BRANCH_ID;
 
-    @ServiceConnection
+    private static final String EXTERNAL_DB_URL = System.getenv("FITORA_TEST_DB_URL");
+
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
 
     static {
-        if (DockerClientFactory.instance().isDockerAvailable()) {
+        if (EXTERNAL_DB_URL == null && DockerClientFactory.instance().isDockerAvailable()) {
             postgres.start();
         }
+    }
+
+    /** For {@code @EnabledIf}: an external database is configured or the container runs. */
+    static boolean databaseAvailable() {
+        return EXTERNAL_DB_URL != null || postgres.isRunning();
+    }
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        if (EXTERNAL_DB_URL != null) {
+            registry.add("spring.datasource.url", () -> EXTERNAL_DB_URL);
+            registry.add("spring.datasource.username", () -> env("FITORA_TEST_DB_USERNAME"));
+            registry.add("spring.datasource.password", () -> env("FITORA_TEST_DB_PASSWORD"));
+        } else if (postgres.isRunning()) {
+            registry.add("spring.datasource.url", postgres::getJdbcUrl);
+            registry.add("spring.datasource.username", postgres::getUsername);
+            registry.add("spring.datasource.password", postgres::getPassword);
+        }
+    }
+
+    private static String env(String name) {
+        String value = System.getenv(name);
+        return value == null ? "fitora" : value;
     }
 
     @Autowired
@@ -68,11 +113,16 @@ abstract class MemberApiTestBase {
     @Autowired
     ZoneId zone;
 
+    @Autowired
+    DevTenantSeeder seeder;
+
     private int idCounter;
 
     @BeforeEach
     void cleanMembers() {
         jdbc.execute("TRUNCATE member CASCADE");
+        // Adds the demo gyms if missing (another suite on a shared database may have emptied them).
+        seeder.run(null);
     }
 
     /** A valid register body with a fresh NIC; tweak it with {@code put}. */
@@ -120,8 +170,20 @@ abstract class MemberApiTestBase {
      * query like {@code search=%2B9477…} isn't encoded twice.
      */
     ResponseEntity<JsonNode> call(HttpMethod method, String path, Object body, UUID branchId) {
+        return callAs(null, method, path, body, branchId);
+    }
+
+    /**
+     * {@link #call} as an OWNER of {@code tenantId} (null: the default dev gym, Atlas), sent as
+     * {@code X-Dev-Tenant-Id}.
+     */
+    ResponseEntity<JsonNode> callAs(UUID tenantId, HttpMethod method, String path, Object body,
+            UUID branchId) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        if (tenantId != null) {
+            headers.set(DevCurrentCaller.TENANT_HEADER, tenantId.toString());
+        }
         if (branchId != null) {
             headers.set("X-Branch-Id", branchId.toString());
         }
@@ -153,12 +215,13 @@ abstract class MemberApiTestBase {
         return call(HttpMethod.PUT, path, body, MAIN_BRANCH);
     }
 
-    /** Moves a member and its child rows to another tenant, as if another gym had registered it. */
-    void moveToOtherTenant(String memberId) {
-        UUID id = UUID.fromString(memberId);
-        jdbc.update("UPDATE member SET tenant_id = ? WHERE id = ?", OTHER_TENANT, id);
-        jdbc.update("UPDATE member_emergency_contact SET tenant_id = ? WHERE member_id = ?", OTHER_TENANT, id);
-        jdbc.update("UPDATE member_health_warning SET tenant_id = ? WHERE member_id = ?", OTHER_TENANT, id);
+    /** Registers {@code body} in tenant B (Pulse, Kandy branch), failing the test unless 201. */
+    JsonNode registeredInPulse(Map<String, Object> body) {
+        ResponseEntity<JsonNode> response =
+                callAs(PULSE, HttpMethod.POST, MEMBERS, body, PULSE_BRANCH);
+        assertThat(response.getStatusCode()).as("register in Pulse: %s", response.getBody())
+                .isEqualTo(HttpStatus.CREATED);
+        return response.getBody();
     }
 
     LocalDate today() {
