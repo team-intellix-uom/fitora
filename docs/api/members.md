@@ -300,6 +300,8 @@ Phone numbers are **not** unique (families share phones).
   - `422 MEMBER_NOT_ARCHIVED`.
   - `409 ID_NUMBER_ALREADY_EXISTS`, when another member registered with the same ID while this one
     was archived.
+- UI: before registering, the wizard searches `status=ARCHIVED` by the entered ID (confirming
+  `idType` + `idNumber` on the profile) and, on a match, offers Restore / Register as new / Cancel.
 
 ### `PUT /{id}/photo` — upload or replace
 
