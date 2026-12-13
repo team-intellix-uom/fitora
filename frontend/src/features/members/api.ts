@@ -13,8 +13,10 @@ import { apiClient } from '@/lib/api/client';
 import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
 
+import { normalizeIdNumber } from './fieldRules';
 import type {
   DocumentCategory,
+  IdType,
   EmergencyContact,
   EmergencyContactInput,
   HealthWarning,
@@ -100,6 +102,36 @@ export async function archiveMember(id: UUID, reason: string | null = null) {
 export async function restoreMember(id: UUID) {
   const { data } = await apiClient.post<Member>(`/members/${id}/restore`);
   return data;
+}
+
+/**
+ * The archived member registered with this exact ID, or null. Search has no ID
+ * filter and its rows carry no ID, so each hit is confirmed against the profile.
+ * `allBranches` (OWNER only) looks beyond the current branch.
+ */
+export async function findArchivedMemberById(
+  idType: IdType,
+  idNumber: string,
+  { allBranches = false }: { allBranches?: boolean } = {},
+): Promise<Member | null> {
+  const normalized = normalizeIdNumber(idNumber);
+  const page = await searchMembers({
+    search: normalized,
+    status: ['ARCHIVED'],
+    size: 10,
+    ...(allBranches ? { branchId: 'ALL' } : {}),
+  });
+  for (const hit of page.content) {
+    const member = await getMember(hit.id);
+    if (
+      member.status === 'ARCHIVED' &&
+      member.idType === idType &&
+      normalizeIdNumber(member.idNumber) === normalized
+    ) {
+      return member;
+    }
+  }
+  return null;
 }
 
 export async function regenerateQrToken(id: UUID) {
@@ -318,6 +350,17 @@ export function useArchiveMemberMutation(id: UUID) {
 export function useRestoreMemberMutation(id: UUID) {
   const saved = useMemberSaved();
   return useMutation({ mutationFn: () => restoreMember(id), onSuccess: saved });
+}
+
+/** Restore with the id chosen at call time (the registration wizard's archived match). */
+export function useRestoreArchivedMemberMutation() {
+  const saved = useMemberSaved();
+  return useMutation({
+    mutationFn: (id: UUID) => restoreMember(id),
+    // The wizard's dialog explains failures itself.
+    meta: { silent: true },
+    onSuccess: saved,
+  });
 }
 
 export function useRegenerateQrMutation(id: UUID) {
