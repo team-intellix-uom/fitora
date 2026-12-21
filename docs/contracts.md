@@ -22,7 +22,7 @@ Backend packages are `com.fitora.<module>`. Each module has `api/`, `domain/`,
 | 7  | Billing            | `billing`              | Member 4 | TBD                                                   | TBD              |
 | 8  | Classes            | `classes`              | Member 4 | TBD                                                   | TBD              |
 | 9  | Attendance         | `attendance`           | Member 5 | TBD                                                   | TBD              |
-| 10 | Portal & Notifications | `portal`, `notification` | Member 5 | `NotificationApi`                                 | TBD              |
+| 10 | Portal & Notifications | `portal`, `notification` | Member 5 | `NotificationApi`, `NotifyCommand`, `NotificationType`, `ReminderRule`, `ReminderMessage` (log-only `LoggingNotificationApi` until M5-3; see [Reminder rules](#reminder-rules)) | TBD              |
 | —  | Reporting          | `reporting`            | Member 1 (backend), Member 5 (UI framework) | `reporting.api`: `DashboardMetricsProvider`, `DashboardRole`, `DashboardQuery`, `DashboardMetric`, `MetricUnit`; `DashboardService` | — |
 
 ## Cross-module extension points
@@ -75,7 +75,32 @@ Lists (no metric key): the owner dashboard's **Overdue follow-ups** card reads
 
 ## Reminder rules
 
-_To be filled by F9b._
+All types are in `com.fitora.notification.api`. Until M5-3 the only `NotificationApi` bean
+(`LoggingNotificationApi`) just logs, so you can inject it and call it now.
+
+- **Scheduled reminders** (daily rule): implement `ReminderRule` as a Spring bean in your own
+  module. Notification calls `due(today, zone)` once a day per tenant with the tenant bound, and
+  delivers the returned `ReminderMessage`s. `due` only reads, and it returns an empty list when
+  nothing is due. Use `ReminderMessage.toMember(...)` for members (skipped when the member has no
+  portal user) and `ReminderMessage.toUser(...)` for staff. `dedupeKey` is required.
+- **Event-driven notifications**: call `NotificationApi.notifyMember(...)` (or `notify(NotifyCommand)`
+  for a user) after the change has committed, e.g. from a `@TransactionalEventListener`.
+- **`dedupeKey`**: a notification with the same key for the same recipient in the same tenant is
+  delivered only once, so a rerun or a repeated event is harmless. Use the patterns below, with
+  `{…}` replaced by the UUID or value.
+
+| Rule / trigger                         | Owner    | Module     | `NotificationType`    | Recipient           | Suggested `dedupeKey`                    |
+| -------------------------------------- | -------- | ---------- | --------------------- | ------------------- | ---------------------------------------- |
+| Lead follow-up due (daily rule)        | Member 1 | crm        | `LEAD_FOLLOW_UP_DUE`  | assigned staff user | `lead-follow-up:{followUpId}`            |
+| Membership expires in 7/3/1 days (daily rule) | Member 3 | membership | `MEMBERSHIP_EXPIRING` | member       | `membership-expiry:{membershipId}:{7\|3\|1}` |
+| PT session in the next 24 h (daily rule) | Member 3 | training | `PT_SESSION_UPCOMING` | member              | `pt-session:{sessionId}`                 |
+| Payment due (daily rule)               | Member 4 | billing    | `PAYMENT_DUE`         | member              | `payment-due:{invoiceId}:{dueDate}`      |
+| Class in the next 24 h (daily rule)    | Member 4 | classes    | `CLASS_UPCOMING`      | member              | `class-upcoming:{bookingId}`             |
+| Waitlist promotion (event)             | Member 4 | classes    | `WAITLIST_PROMOTED`   | member              | `waitlist-promoted:{bookingId}`          |
+| Class cancelled (event)                | Member 4 | classes    | `CLASS_CANCELLED`     | member              | `class-cancelled:{sessionId}:{memberId}` |
+| Request approved / rejected (event)    | Member 5 | portal     | `REQUEST_OUTCOME`     | member              | `request-outcome:{requestId}:{status}`   |
+
+Anything else uses `GENERAL`. Need a new type? Add a row under [Requests](#requests).
 
 ## Requests
 
@@ -105,3 +130,4 @@ own module until the owner delivers it.
 | 2026-12-08 | Member 1 | Member 2 (members backend) | FYI + keep identical: `dev` has no member module, so CRM's conversion compiles against **byte-for-byte copies** of the nine files in `com.fitora.member.api` and `com.fitora.member.events` from `origin/feature/m2-members-backend-b` (`MemberApi`, `CreateMemberFromLead`, `MemberCreatedEvent`, …). Your merge adds identical files; if you change a signature, tell me or update `crm/service/LeadConversionService`. Needed from the member module: a `MemberApi` bean whose `createFromLead` joins the caller's transaction and publishes `MemberCreatedEvent` with the `leadId` (CRM's `BEFORE_COMMIT` listener marks the lead `CONVERTED`). Until the bean exists, convert answers `503 MEMBER_MODULE_UNAVAILABLE` | Open |
 | 2026-12-08 | Member 1 | Member 2 (members frontend) | Export a reusable member registration form (fields + schema, with initial values and an `onSubmit`) from `@/features/members`, so the lead conversion page (`features/crm/pages/ConvertLeadPage.tsx`, a CRM-local form posting to `POST /api/v1/leads/{id}/convert`) can use the same form | Open |
 | 2026-12-08 | Member 1 | Member 2 (owner dashboard) | Show the **Overdue follow-ups** card with `useFollowUpQueueQuery({ due: 'OVERDUE', size: 5 })` from `@/features/crm` (rows: `lead.fullName`, `lead.phone`, `channel`, `dueAt`; link with `leadPath(lead.id)`), and the `lead_conversion_rate` / `followups_due` metrics from the dashboard response | Open |
+| 2026-12-21 | Member 5 | Member 2 (members) | A `MemberApi` lookup of a member's portal user id (memberId → userId, empty when the member has no portal account), for `NotificationApi.notifyMember` in M5-3 | Open |
