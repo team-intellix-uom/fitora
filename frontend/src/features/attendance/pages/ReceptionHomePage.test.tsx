@@ -22,9 +22,10 @@ async function renderReception() {
 
 const occupancyValue = async () => {
   const label = await screen.findByText('In the gym now');
-  const card = label.parentElement!;
-  await waitFor(() => expect(card.querySelector('p.text-2xl')).not.toBeNull());
-  return Number(card.querySelector('p.text-2xl')!.textContent);
+  // Label sits in the card's header row (label + icon).
+  const card = label.parentElement!.parentElement!;
+  await waitFor(() => expect(card.querySelector('p.text-heading')).not.toBeNull());
+  return Number(card.querySelector('p.text-heading')!.textContent);
 };
 
 describe('ReceptionHomePage', () => {
@@ -86,7 +87,7 @@ describe('ReceptionHomePage', () => {
       expect(card).toHaveTextContent('Ruwan Bandara');
       expect(card).toHaveTextContent('MEM-000102');
       expect(card).toHaveTextContent('Monthly Standard · 12 days left');
-      expect(within(card).queryByRole('alert')).toBeNull();
+      expect(within(card).queryByRole('status')).toBeNull();
       expect(
         await screen.findByRole('button', { name: 'Check out Ruwan Bandara' }),
       ).toBeInTheDocument();
@@ -94,7 +95,7 @@ describe('ReceptionHomePage', () => {
 
     it('shows health warnings in a banner', async () => {
       const { card } = await scan('QR-MEM-0101');
-      expect(within(card).getByRole('alert')).toHaveTextContent('Health warning on file');
+      expect(within(card).getByRole('status')).toHaveTextContent('Health warning on file');
     });
 
     it('offers Renew (sell flow link) and Collect payment for an expired member', async () => {

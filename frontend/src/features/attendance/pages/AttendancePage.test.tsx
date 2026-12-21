@@ -31,11 +31,11 @@ describe('AttendancePage — history', () => {
 
     expect(bodyRows()).toHaveLength(20);
     bodyRows().forEach((row) => expect(row).toHaveTextContent('Colombo'));
-    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
 
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => expect(router.state.location.search).toBe('?page=1'));
-    expect(await screen.findByText(/^21–40 of \d+$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Showing 21–40 of \d+$/)).toBeInTheDocument();
   });
 
   it('filters by method and resets to the first page', async () => {
@@ -113,7 +113,9 @@ describe('AttendancePage — daily summary', () => {
 
     const hours = await screen.findByRole('list', { name: 'Check-ins by hour' });
     expect(within(hours).getAllByRole('listitem')).toHaveLength(18);
-    expect(screen.getByText('Visits').parentElement).toHaveTextContent(/Visits\d+/);
-    expect(screen.getByText('Busiest hour').parentElement).toHaveTextContent(/\d{2}:00/);
+    // KPI label sits in the card's header row (label + icon); the value is in the card.
+    const kpiCard = (label: string) => screen.getByText(label).parentElement!.parentElement;
+    expect(kpiCard('Visits')).toHaveTextContent(/Visits\d+/);
+    expect(kpiCard('Busiest hour')).toHaveTextContent(/\d{2}:00/);
   });
 });

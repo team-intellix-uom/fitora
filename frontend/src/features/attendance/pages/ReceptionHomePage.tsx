@@ -2,6 +2,7 @@ import { Users } from 'lucide-react';
 import { useState } from 'react';
 
 import { PageHeader } from '@/components/common';
+import { KpiCard } from '@/components/ui';
 import { isApiError } from '@/lib/api/errors';
 import { useBranch } from '@/lib/branch';
 import { formatPercent } from '@/lib/utils/format';
@@ -10,7 +11,6 @@ import { isAlreadyCheckedInError, useCheckInMutation, useOccupancyQuery } from '
 import { CheckInPanel } from '../components/CheckInPanel';
 import { CheckInResultCard, type CheckInOutcome } from '../components/CheckInResultCard';
 import { CollectPaymentDialog } from '../components/CollectPaymentDialog';
-import { KpiCard } from '../components/KpiCard';
 import { ExpiringTodayWidget, FollowUpsWidget } from '../components/PlaceholderWidgets';
 import { TodayCheckIns } from '../components/TodayCheckIns';
 import { MEMBER_NOT_FOUND, type MemberSummary } from '../types';
@@ -65,9 +65,9 @@ export default function ReceptionHomePage() {
           <KpiCard
             label="In the gym now"
             icon={Users}
-            isLoading={occupancy.isPending}
+            loading={occupancy.isPending}
             value={occupancy.isError ? '—' : current}
-            hint={
+            description={
               capacity
                 ? `of ${capacity} capacity (${formatPercent(current / capacity, 0)})`
                 : undefined

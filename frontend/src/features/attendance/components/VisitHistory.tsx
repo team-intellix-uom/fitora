@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Button, FormField, Input } from '@/components/ui';
+import { Button, FormField, Input, Select } from '@/components/ui';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 
 import { useVisitsQuery } from '../api';
@@ -13,7 +13,6 @@ import {
 } from '../types';
 import { useFilterParams } from '../useFilterParams';
 
-import { Select } from './Select';
 import { METHOD_LABEL, VisitTable } from './VisitTable';
 
 export const HISTORY_FILTER_KEYS = ['from', 'to', 'search', 'method', 'status'] as const;
