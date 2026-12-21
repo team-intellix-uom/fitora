@@ -1,5 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 
+import { apiUrl } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
 import { addDays, colomboToday, formatShortDate } from '../dates';
@@ -99,6 +102,38 @@ describe('ReceptionHomePage', () => {
     });
 
     it('offers Renew (sell flow link) and Collect payment for an expired member', async () => {
+      // Billing's mocks don't know attendance's mock members: answer for this member only,
+      // so the dialog shows the invoice only if it was opened for the scanned member.
+      const sunil = mockMemberId(105);
+      server.use(
+        http.get(apiUrl('/members/:memberId/invoices'), ({ params }) =>
+          params.memberId === sunil
+            ? HttpResponse.json({
+                content: [
+                  {
+                    id: '77777777-0000-0000-0000-000000000105',
+                    number: 'INV-2026-000105',
+                    status: 'ISSUED',
+                    source: 'MEMBERSHIP',
+                    member: { id: sunil, memberNumber: 'MEM-000105', fullName: 'Sunil Rajapaksa' },
+                    branchId: '11111111-0000-0000-0000-000000000001',
+                    branchName: 'Colombo',
+                    issueDate: addDays(today, -8),
+                    dueDate: addDays(today, -1),
+                    total: 6500,
+                    amountPaid: 0,
+                    balanceDue: 6500,
+                    overdue: true,
+                  },
+                ],
+                page: 0,
+                size: 50,
+                totalElements: 1,
+                totalPages: 1,
+              })
+            : HttpResponse.json({ code: 'MEMBER_NOT_FOUND' }, { status: 404 }),
+        ),
+      );
       const { card, user } = await scan('QR-MEM-0105');
       expect(within(card).getByRole('link', { name: 'Renew' })).toHaveAttribute(
         'href',
@@ -106,8 +141,8 @@ describe('ReceptionHomePage', () => {
       );
 
       await user.click(within(card).getByRole('button', { name: 'Collect payment' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Collect payment' });
-      expect(dialog).toHaveTextContent('Sunil Rajapaksa');
+      const dialog = await screen.findByRole('dialog', { name: 'Record payment' });
+      expect(await within(dialog).findByText('INV-2026-000105')).toBeInTheDocument();
     });
 
     it('offers no membership actions for a branch restriction', async () => {

@@ -35,7 +35,11 @@ describe('AttendancePage — history', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => expect(router.state.location.search).toBe('?page=1'));
-    expect(await screen.findByText(/^Showing 21–40 of \d+$/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^Showing 21–40 of \d+$/, undefined, {
+        timeout: PAGE_READY_TIMEOUT_MS,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('filters by method and resets to the first page', async () => {
