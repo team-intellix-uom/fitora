@@ -55,9 +55,9 @@ describe('AttendancePage — history', () => {
     const { user } = await renderAttendance();
     await screen.findByRole('table', { name: 'Attendance history' });
 
-    await user.type(screen.getByLabelText('Search'), 'Hasini');
+    await user.type(screen.getByLabelText('Search'), 'Malsha');
     await waitFor(
-      () => bodyRows().forEach((row) => expect(row).toHaveTextContent('Hasini Weerasinghe')),
+      () => bodyRows().forEach((row) => expect(row).toHaveTextContent('Malsha Ekanayake')),
       { timeout: SEARCH_RESULTS_TIMEOUT_MS },
     );
   });

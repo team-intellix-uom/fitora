@@ -48,11 +48,11 @@ describe('ReceptionHomePage', () => {
     const before = await occupancyValue();
     const list = await screen.findByRole('list', { name: "Today's check-ins" });
 
-    await user.click(within(list).getByRole('button', { name: 'Check out Anjali Ratnayake' }));
+    await user.click(within(list).getByRole('button', { name: 'Check out Ruwan Perera' }));
 
-    expect(await screen.findByText('Anjali Ratnayake checked out')).toBeInTheDocument();
+    expect(await screen.findByText('Ruwan Perera checked out')).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Check out Anjali Ratnayake' })).toBeNull(),
+      expect(screen.queryByRole('button', { name: 'Check out Ruwan Perera' })).toBeNull(),
     );
     await waitFor(async () => expect(await occupancyValue()).toBe(before - 1));
   });
@@ -87,12 +87,12 @@ describe('ReceptionHomePage', () => {
     it('grants a valid member with plan and days left, and adds them to today', async () => {
       const { card } = await scan('QR-MEM-0102');
       expect(within(card).getByRole('heading', { name: 'Access granted' })).toBeInTheDocument();
-      expect(card).toHaveTextContent('Ruwan Bandara');
-      expect(card).toHaveTextContent('MEM-000102');
+      expect(card).toHaveTextContent('Nuwan Senanayake');
+      expect(card).toHaveTextContent('MEM-000026');
       expect(card).toHaveTextContent('Monthly Standard · 12 days left');
       expect(within(card).queryByRole('status')).toBeNull();
       expect(
-        await screen.findByRole('button', { name: 'Check out Ruwan Bandara' }),
+        await screen.findByRole('button', { name: 'Check out Nuwan Senanayake' }),
       ).toBeInTheDocument();
     });
 
@@ -155,7 +155,7 @@ describe('ReceptionHomePage', () => {
       const { card, user } = await scan('QR-MEM-0111');
       expect(within(card).getByRole('heading', { name: 'Already checked in' })).toBeInTheDocument();
       expect(card).toHaveTextContent(/Already checked in at \d{2}:\d{2}/);
-      expect(card).toHaveTextContent('Anjali Ratnayake');
+      expect(card).toHaveTextContent('Ruwan Perera');
 
       await user.click(within(card).getByRole('button', { name: 'Check out' }));
       expect(await within(card).findByText('Checked out now')).toBeInTheDocument();
@@ -187,8 +187,8 @@ describe('ReceptionHomePage', () => {
     it('checks in a member found by search', async () => {
       const { user } = await renderReception();
       await user.click(screen.getByRole('tab', { name: 'Search member' }));
-      await user.type(screen.getByRole('searchbox', { name: 'Search member' }), 'ruwan');
-      await user.click(await screen.findByRole('button', { name: 'Check in Ruwan Bandara' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search member' }), 'nuwan');
+      await user.click(await screen.findByRole('button', { name: 'Check in Nuwan Senanayake' }));
 
       const card = await screen.findByRole('region', { name: 'Check-in result' });
       expect(within(card).getByRole('heading', { name: 'Access granted' })).toBeInTheDocument();
