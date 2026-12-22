@@ -1,13 +1,11 @@
 import { ClipboardList } from 'lucide-react';
 
-import { Badge, Button, EmptyState } from '@/components/ui';
+import { Badge, DataTable, EmptyState, type DataTableColumn } from '@/components/ui';
 import type { PageResponse } from '@/lib/api/types';
 import { formatDate } from '@/lib/utils/date';
 
 import { formatTime } from '../dates';
 import type { CheckInMethod, Visit } from '../types';
-
-import { DataTable, type Column } from './DataTable';
 
 export const METHOD_LABEL: Record<CheckInMethod, string> = {
   QR: 'QR scan',
@@ -48,7 +46,7 @@ export function VisitTable({
   emptyTitle,
   emptyDescription,
 }: VisitTableProps) {
-  const columns: Column<Visit>[] = [
+  const columns: DataTableColumn<Visit>[] = [
     ...(showMember
       ? [
           {
@@ -91,24 +89,28 @@ export function VisitTable({
     <DataTable
       caption={caption}
       columns={columns}
-      page={page}
+      rows={page?.content}
       getRowId={(v) => v.id}
-      isLoading={isLoading}
-      onPageChange={onPageChange}
-      error={
-        isError ? (
-          <EmptyState
-            title="Couldn't load attendance"
-            description="Check your connection and try again."
-            action={
-              <Button variant="secondary" onClick={onRetry}>
-                Try again
-              </Button>
-            }
-          />
-        ) : undefined
+      loading={isLoading}
+      pagination={
+        page && {
+          page: page.page,
+          size: page.size,
+          totalElements: page.totalElements,
+          onPageChange,
+        }
       }
-      empty={<EmptyState icon={ClipboardList} title={emptyTitle} description={emptyDescription} />}
+      // Only without data: a failed refetch keeps the previous page on screen.
+      error={isError && !page ? 'Check your connection and try again.' : undefined}
+      onRetry={onRetry}
+      emptyState={
+        <EmptyState
+          icon={ClipboardList}
+          title={emptyTitle}
+          description={emptyDescription}
+          className="border-0 p-0"
+        />
+      }
     />
   );
 }

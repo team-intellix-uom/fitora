@@ -3,19 +3,22 @@
  * src/mocks/registry.ts via `mockHandlers` in index.ts: they run in tests and,
  * with VITE_USE_MOCKS=true, in the browser.
  *
- * Demo members (Atlas Fitness, QR token = what you type into the scanner box):
- *   QR-MEM-0101 Nadeesha Perera     OK, with health warnings
- *   QR-MEM-0102 Ruwan Bandara       OK
- *   QR-MEM-0103 Kamal Silva         NO_MEMBERSHIP
- *   QR-MEM-0104 Ishani Fernando     NOT_STARTED
- *   QR-MEM-0105 Sunil Rajapaksa     EXPIRED
- *   QR-MEM-0106 Dilani Jayawardena  FROZEN
- *   QR-MEM-0107 Pradeep Kumara      CANCELLED
- *   QR-MEM-0108 Tharindu Wijesinghe BRANCH_NOT_ALLOWED (valid at Nugegoda only)
- *   QR-MEM-0109 Malsha Gunawardena  OUTSIDE_ALLOWED_TIME (off-peak 10:00–16:00)
- *   QR-MEM-0110 Chathura Dissanayake MEMBER_ARCHIVED
- *   QR-MEM-0111 Anjali Ratnayake    already checked in at Colombo → 409 ALREADY_CHECKED_IN
- *   QR-MEM-0201 Kasun Herath        Pulse Studio member → 404 MEMBER_NOT_FOUND for Atlas
+ * Demo members (Atlas Fitness, QR token = what you type into the scanner box).
+ * They are members from the members mocks (same id, number and name), so links
+ * to the profile work; the cards that offer Collect payment use the members the
+ * billing mocks also know, so RecordPaymentDialog can load their invoices.
+ *   QR-MEM-0101 Lahiru Wijesinghe   MEM-000030 OK, with health warnings
+ *   QR-MEM-0102 Nuwan Senanayake    MEM-000026 OK
+ *   QR-MEM-0103 Chathura Silva      MEM-000034 NO_MEMBERSHIP (billing member)
+ *   QR-MEM-0104 Sanduni Ekanayake   MEM-000033 NOT_STARTED (billing member)
+ *   QR-MEM-0105 Piumi Herath        MEM-000035 EXPIRED (billing member)
+ *   QR-MEM-0106 Nadeesha Fernando   MEM-000029 FROZEN (billing member)
+ *   QR-MEM-0107 Isuru Dissanayake   MEM-000028 CANCELLED (billing member)
+ *   QR-MEM-0108 Kasun Silva         MEM-000022 BRANCH_NOT_ALLOWED (valid at Nugegoda only)
+ *   QR-MEM-0109 Kavindi Herath      MEM-000023 OUTSIDE_ALLOWED_TIME (off-peak 10:00–16:00)
+ *   QR-MEM-0110 Hiruni Jayawardena  MEM-000027 MEMBER_ARCHIVED
+ *   QR-MEM-0111 Ruwan Perera        MEM-000024 already checked in at Colombo → 409 ALREADY_CHECKED_IN
+ *   QR-MEM-0201 Sameera Gunawardena MEM-000004 Pulse Studio member → 404 MEMBER_NOT_FOUND for Atlas
  *   anything else                   → 404 MEMBER_NOT_FOUND
  * Decisions are fixture-driven (not clock-dependent) so tests are stable;
  * dates are relative to today in Asia/Colombo. History: ~45 days of visits at
@@ -92,8 +95,55 @@ const BRANCH_CAPACITY: Record<UUID, number> = {
   [PULSE_KANDY_BRANCH_ID]: 40,
 };
 
-/** Fixed ids so tests and the member profile tab can refer to members. */
-export const mockMemberId = (n: number) => `66666666-0000-0000-0000-${String(n).padStart(12, '0')}`;
+/**
+ * Card number (QR-MEM-0101 → 101) → [seed index, full name] of the member in the
+ * members mocks (src/features/members/mocks.ts: index i is MEM-(36 - i) at Atlas,
+ * 40+ at Pulse). 103–107 are also in the billing mocks.
+ */
+const DEMO_CARDS: Record<number, readonly [number, string]> = {
+  101: [6, 'Lahiru Wijesinghe'],
+  102: [10, 'Nuwan Senanayake'],
+  103: [2, 'Chathura Silva'],
+  104: [3, 'Sanduni Ekanayake'],
+  105: [1, 'Piumi Herath'],
+  106: [7, 'Nadeesha Fernando'],
+  107: [8, 'Isuru Dissanayake'],
+  108: [14, 'Kasun Silva'],
+  109: [13, 'Kavindi Herath'],
+  110: [9, 'Hiruni Jayawardena'],
+  111: [12, 'Ruwan Perera'],
+  // Regulars: active members who only appear in the visit history.
+  112: [15, 'Malsha Ekanayake'],
+  113: [16, 'Tharindu Gunawardena'],
+  114: [18, 'Dinesh Wijesinghe'],
+  115: [19, 'Piumi Fernando'],
+  116: [20, 'Chathura Dissanayake'],
+  117: [21, 'Sanduni Jayawardena'],
+  118: [22, 'Sameera Senanayake'],
+  119: [24, 'Lahiru Perera'],
+  120: [25, 'Nadeesha Herath'],
+  121: [26, 'Isuru Silva'],
+  122: [27, 'Hiruni Ekanayake'],
+  123: [28, 'Nuwan Gunawardena'],
+  201: [40, 'Sameera Gunawardena'],
+};
+const REGULAR_CARDS = Object.keys(DEMO_CARDS)
+  .map(Number)
+  .filter((card) => card >= 112 && card < 200);
+/** Members mocks with a health warning on file (seed index). */
+const HEALTH_WARNINGS = new Set([1, 6, 15, 16, 21, 26]);
+
+const demoCard = (card: number) => {
+  const entry = DEMO_CARDS[card];
+  if (!entry) throw new Error(`No demo card QR-MEM-${card}`);
+  return entry;
+};
+
+/** The members-mocks id of the member behind demo card QR-MEM-<card>. */
+export const mockMemberId = (card: number) => {
+  const [i] = demoCard(card);
+  return `33333333-0000-0000-${i >= 40 ? '0002' : '0001'}-${String(i).padStart(12, '0')}`;
+};
 
 /** Everything stateful lives in here and is only built on first use (see auth mocks). */
 function createAttendanceMocks() {
@@ -121,85 +171,62 @@ function createAttendanceMocks() {
   }
 
   function member(
-    n: number,
-    fullName: string,
+    card: number,
     scenario: AccessReasonCode,
     membership: MembershipSnapshot | null,
     extra: Partial<MockAttendanceMember> = {},
   ): MockAttendanceMember {
+    const [i, fullName] = demoCard(card);
+    const pulse = i >= 40;
     return {
-      tenantId: ATLAS_TENANT_ID,
-      qrToken: `QR-MEM-${String(n).padStart(4, '0')}`,
+      tenantId: pulse ? PULSE_TENANT_ID : ATLAS_TENANT_ID,
+      qrToken: `QR-MEM-${String(card).padStart(4, '0')}`,
+      // Same number and phone as the members mocks' seed.
       summary: {
-        id: mockMemberId(n),
-        memberNumber: `MEM-${String(n).padStart(6, '0')}`,
+        id: mockMemberId(card),
+        memberNumber: `MEM-${String((pulse ? 44 : 36) - i).padStart(6, '0')}`,
         fullName,
-        phone: `+9477${String(1000000 + n * 137).padStart(7, '0')}`,
+        phone: `+9477${String(1_000_000 + i * 104_729)
+          .padStart(7, '0')
+          .slice(-7)}`,
         photoUrl: null,
       },
       scenario,
       membership,
-      hasHealthWarnings: false,
+      hasHealthWarnings: HEALTH_WARNINGS.has(i),
       ...extra,
     };
   }
-
-  const REGULAR_NAMES = [
-    'Hasini Weerasinghe',
-    'Nuwan Pathirana',
-    'Sachini Abeysekara',
-    'Lakmal Senanayake',
-    'Gayani Herath',
-    'Roshan de Silva',
-    'Imesha Karunaratne',
-    'Dinesh Mendis',
-    'Piumi Samarasinghe',
-    'Asanka Jayasinghe',
-    'Oshadi Ranasinghe',
-    'Chamara Wickremasinghe',
-  ];
 
   function seedMembers(): MockAttendanceMember[] {
     const today = colomboToday();
     const d = (days: number) => addDays(today, days);
     return [
-      member(101, 'Nadeesha Perera', 'OK', snapshot('Gold Annual', d(-245), d(120)), {
-        hasHealthWarnings: true,
-      }),
-      member(102, 'Ruwan Bandara', 'OK', snapshot('Monthly Standard', d(-18), d(12))),
-      member(103, 'Kamal Silva', 'NO_MEMBERSHIP', null),
-      member(104, 'Ishani Fernando', 'NOT_STARTED', snapshot('Quarterly', d(5), d(95))),
-      member(105, 'Sunil Rajapaksa', 'EXPIRED', snapshot('Monthly Standard', d(-38), d(-8))),
-      member(
-        106,
-        'Dilani Jayawardena',
-        'FROZEN',
-        snapshot('Gold Annual', d(-100), d(265), { frozenUntil: d(10) }),
-      ),
-      member(107, 'Pradeep Kumara', 'CANCELLED', snapshot('Monthly Standard', d(-20), d(10))),
+      member(101, 'OK', snapshot('Gold Annual', d(-245), d(120))),
+      member(102, 'OK', snapshot('Monthly Standard', d(-18), d(12))),
+      member(103, 'NO_MEMBERSHIP', null),
+      member(104, 'NOT_STARTED', snapshot('Quarterly', d(5), d(95))),
+      member(105, 'EXPIRED', snapshot('Monthly Standard', d(-38), d(-8))),
+      member(106, 'FROZEN', snapshot('Gold Annual', d(-100), d(265), { frozenUntil: d(10) })),
+      member(107, 'CANCELLED', snapshot('Monthly Standard', d(-20), d(10))),
       member(
         108,
-        'Tharindu Wijesinghe',
         'OK',
         snapshot('Nugegoda Basic', d(-40), d(50), { allowedBranchNames: ['Nugegoda'] }),
       ),
       member(
         109,
-        'Malsha Gunawardena',
         'OUTSIDE_ALLOWED_TIME',
         snapshot('Off-Peak Monthly', d(-10), d(20), {
           allowedHours: { from: '10:00', to: '16:00' },
         }),
       ),
-      member(110, 'Chathura Dissanayake', 'MEMBER_ARCHIVED', null),
-      member(111, 'Anjali Ratnayake', 'OK', snapshot('Gold Annual', d(-30), d(335))),
-      ...REGULAR_NAMES.map((name, i) =>
-        member(112 + i, name, 'OK', snapshot('Monthly Standard', d(-10 - i), d(20 + i))),
+      member(110, 'MEMBER_ARCHIVED', null),
+      member(111, 'OK', snapshot('Gold Annual', d(-30), d(335))),
+      ...REGULAR_CARDS.map((card, i) =>
+        member(card, 'OK', snapshot('Monthly Standard', d(-10 - i), d(20 + i))),
       ),
-      {
-        ...member(201, 'Kasun Herath', 'OK', snapshot('Studio Pass', d(-5), d(25))),
-        tenantId: PULSE_TENANT_ID,
-      },
+      member(201, 'OK', snapshot('Studio Pass', d(-5), d(25))),
     ];
   }
 
@@ -237,8 +264,9 @@ function createAttendanceMocks() {
     const anjali = members.find((m) => m.summary.id === mockMemberId(111));
     if (anjali)
       add(anjali, ATLAS_COLOMBO_BRANCH_ID, Math.max(dayStart + 60_000, now - 40 * 60_000), null);
-    // Only the "regulars" (MEM-000112+), so the named demo members can still check in.
-    const regulars = atlas.filter((m) => m.summary.id >= mockMemberId(112));
+    // Only the "regulars", so the named demo members can still check in.
+    const regularIds = new Set(REGULAR_CARDS.map(mockMemberId));
+    const regulars = atlas.filter((m) => regularIds.has(m.summary.id));
     regulars.slice(0, 8).forEach((m, i) => {
       const inAt = now - (i * 35 + 15) * 60_000;
       if (inAt < dayStart) return;

@@ -1,10 +1,8 @@
-import { FormField } from '@/components/ui';
+import { FormField, Select } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 
 import { useDashboardFilters } from '../useDashboardFilters';
-
-import { Select } from './Select';
 
 export interface BranchFilterProps {
   className?: string;

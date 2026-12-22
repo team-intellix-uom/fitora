@@ -1,5 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 
+import { apiUrl } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
 import { addDays, colomboToday, formatShortDate } from '../dates';
@@ -22,9 +25,10 @@ async function renderReception() {
 
 const occupancyValue = async () => {
   const label = await screen.findByText('In the gym now');
-  const card = label.parentElement!;
-  await waitFor(() => expect(card.querySelector('p.text-2xl')).not.toBeNull());
-  return Number(card.querySelector('p.text-2xl')!.textContent);
+  // Label sits in the card's header row (label + icon).
+  const card = label.parentElement!.parentElement!;
+  await waitFor(() => expect(card.querySelector('p.text-heading')).not.toBeNull());
+  return Number(card.querySelector('p.text-heading')!.textContent);
 };
 
 describe('ReceptionHomePage', () => {
@@ -44,11 +48,11 @@ describe('ReceptionHomePage', () => {
     const before = await occupancyValue();
     const list = await screen.findByRole('list', { name: "Today's check-ins" });
 
-    await user.click(within(list).getByRole('button', { name: 'Check out Anjali Ratnayake' }));
+    await user.click(within(list).getByRole('button', { name: 'Check out Ruwan Perera' }));
 
-    expect(await screen.findByText('Anjali Ratnayake checked out')).toBeInTheDocument();
+    expect(await screen.findByText('Ruwan Perera checked out')).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Check out Anjali Ratnayake' })).toBeNull(),
+      expect(screen.queryByRole('button', { name: 'Check out Ruwan Perera' })).toBeNull(),
     );
     await waitFor(async () => expect(await occupancyValue()).toBe(before - 1));
   });
@@ -83,21 +87,53 @@ describe('ReceptionHomePage', () => {
     it('grants a valid member with plan and days left, and adds them to today', async () => {
       const { card } = await scan('QR-MEM-0102');
       expect(within(card).getByRole('heading', { name: 'Access granted' })).toBeInTheDocument();
-      expect(card).toHaveTextContent('Ruwan Bandara');
-      expect(card).toHaveTextContent('MEM-000102');
+      expect(card).toHaveTextContent('Nuwan Senanayake');
+      expect(card).toHaveTextContent('MEM-000026');
       expect(card).toHaveTextContent('Monthly Standard · 12 days left');
-      expect(within(card).queryByRole('alert')).toBeNull();
+      expect(within(card).queryByRole('status')).toBeNull();
       expect(
-        await screen.findByRole('button', { name: 'Check out Ruwan Bandara' }),
+        await screen.findByRole('button', { name: 'Check out Nuwan Senanayake' }),
       ).toBeInTheDocument();
     });
 
     it('shows health warnings in a banner', async () => {
       const { card } = await scan('QR-MEM-0101');
-      expect(within(card).getByRole('alert')).toHaveTextContent('Health warning on file');
+      expect(within(card).getByRole('status')).toHaveTextContent('Health warning on file');
     });
 
     it('offers Renew (sell flow link) and Collect payment for an expired member', async () => {
+      // Billing's mocks don't know attendance's mock members: answer for this member only,
+      // so the dialog shows the invoice only if it was opened for the scanned member.
+      const sunil = mockMemberId(105);
+      server.use(
+        http.get(apiUrl('/members/:memberId/invoices'), ({ params }) =>
+          params.memberId === sunil
+            ? HttpResponse.json({
+                content: [
+                  {
+                    id: '77777777-0000-0000-0000-000000000105',
+                    number: 'INV-2026-000105',
+                    status: 'ISSUED',
+                    source: 'MEMBERSHIP',
+                    member: { id: sunil, memberNumber: 'MEM-000105', fullName: 'Sunil Rajapaksa' },
+                    branchId: '11111111-0000-0000-0000-000000000001',
+                    branchName: 'Colombo',
+                    issueDate: addDays(today, -8),
+                    dueDate: addDays(today, -1),
+                    total: 6500,
+                    amountPaid: 0,
+                    balanceDue: 6500,
+                    overdue: true,
+                  },
+                ],
+                page: 0,
+                size: 50,
+                totalElements: 1,
+                totalPages: 1,
+              })
+            : HttpResponse.json({ code: 'MEMBER_NOT_FOUND' }, { status: 404 }),
+        ),
+      );
       const { card, user } = await scan('QR-MEM-0105');
       expect(within(card).getByRole('link', { name: 'Renew' })).toHaveAttribute(
         'href',
@@ -105,8 +141,8 @@ describe('ReceptionHomePage', () => {
       );
 
       await user.click(within(card).getByRole('button', { name: 'Collect payment' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Collect payment' });
-      expect(dialog).toHaveTextContent('Sunil Rajapaksa');
+      const dialog = await screen.findByRole('dialog', { name: 'Record payment' });
+      expect(await within(dialog).findByText('INV-2026-000105')).toBeInTheDocument();
     });
 
     it('offers no membership actions for a branch restriction', async () => {
@@ -119,7 +155,7 @@ describe('ReceptionHomePage', () => {
       const { card, user } = await scan('QR-MEM-0111');
       expect(within(card).getByRole('heading', { name: 'Already checked in' })).toBeInTheDocument();
       expect(card).toHaveTextContent(/Already checked in at \d{2}:\d{2}/);
-      expect(card).toHaveTextContent('Anjali Ratnayake');
+      expect(card).toHaveTextContent('Ruwan Perera');
 
       await user.click(within(card).getByRole('button', { name: 'Check out' }));
       expect(await within(card).findByText('Checked out now')).toBeInTheDocument();
@@ -151,8 +187,8 @@ describe('ReceptionHomePage', () => {
     it('checks in a member found by search', async () => {
       const { user } = await renderReception();
       await user.click(screen.getByRole('tab', { name: 'Search member' }));
-      await user.type(screen.getByRole('searchbox', { name: 'Search member' }), 'ruwan');
-      await user.click(await screen.findByRole('button', { name: 'Check in Ruwan Bandara' }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search member' }), 'nuwan');
+      await user.click(await screen.findByRole('button', { name: 'Check in Nuwan Senanayake' }));
 
       const card = await screen.findByRole('region', { name: 'Check-in result' });
       expect(within(card).getByRole('heading', { name: 'Access granted' })).toBeInTheDocument();
