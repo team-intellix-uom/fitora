@@ -1,15 +1,18 @@
-import { CalendarClock, CalendarX, PhoneCall } from 'lucide-react';
+import { CalendarClock, CalendarX } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
+import type { UUID } from '@/lib/api/types';
 import { formatNumber } from '@/lib/utils/format';
 
 import type { Metric } from '../../types';
 
+import { OverdueFollowUpsCard } from './OverdueFollowUpsCard';
 import { OwnerListCard, type OwnerListItem } from './OwnerListCard';
 
-// TODO(contracts): GET /dashboards/owner has no lists yet, and the classes,
-// training, memberships and crm features export no hooks for them. Until one
-// of them does, these cards are empty and link to the owning module.
+// TODO(contracts): GET /dashboards/owner has no lists, and the classes,
+// training and memberships features export no hooks for them yet. Until one
+// of them does, those cards are empty and link to the owning module.
+// (Overdue follow-ups reads the CRM queue: OverdueFollowUpsCard.)
 const NO_ITEMS: OwnerListItem[] = [];
 
 interface ListProps {
@@ -36,10 +39,12 @@ export function UpcomingSessionsCard({ isLoading, className }: ListProps) {
 interface OwnerListsProps extends ListProps {
   /** For the expiring count while the list itself is missing. */
   metrics: Metric[];
+  /** The dashboard's branch filter; undefined = all branches. */
+  branchId?: UUID;
 }
 
 /** Expiring memberships and overdue lead follow-ups. */
-export function OwnerLists({ isLoading, metrics }: OwnerListsProps) {
+export function OwnerLists({ isLoading, metrics, branchId }: OwnerListsProps) {
   const expiring = metrics.find((m) => m.key === 'expiring_30d')?.value ?? null;
 
   return (
@@ -57,15 +62,7 @@ export function OwnerLists({ isLoading, metrics }: OwnerListsProps) {
         }
         action={{ label: 'View memberships', to: ROUTES.app.memberships }}
       />
-      <OwnerListCard
-        title="Overdue follow-ups"
-        icon={PhoneCall}
-        items={NO_ITEMS}
-        isLoading={isLoading}
-        emptyTitle="List not available yet"
-        emptyMessage="Open Leads to see follow-ups that are past due."
-        action={{ label: 'View leads', to: ROUTES.app.leads }}
-      />
+      <OverdueFollowUpsCard branchId={branchId} />
     </>
   );
 }

@@ -96,7 +96,7 @@ export function OwnerDashboard() {
           {isEmpty ? (
             <div className={SECTION_GRID}>
               <UpcomingSessionsCard isLoading={false} />
-              <OwnerLists isLoading={false} metrics={[]} />
+              <OwnerLists isLoading={false} metrics={[]} branchId={filters.branchId} />
             </div>
           ) : (
             <>
@@ -108,7 +108,11 @@ export function OwnerDashboard() {
                 />
               </div>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <OwnerLists isLoading={isPending} metrics={data?.metrics ?? []} />
+                <OwnerLists
+                  isLoading={isPending}
+                  metrics={data?.metrics ?? []}
+                  branchId={filters.branchId}
+                />
               </div>
             </>
           )}
