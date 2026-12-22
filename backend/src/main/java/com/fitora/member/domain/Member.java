@@ -1,0 +1,330 @@
+package com.fitora.member.domain;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+import org.hibernate.annotations.BatchSize;
+
+import com.fitora.common.domain.TenantScopedEntity;
+
+/**
+ * A gym member of one tenant (docs/api/members.md). Members are never deleted, only archived, so
+ * a member number is never reused.
+ */
+@Entity
+@Table(name = "member")
+public class Member extends TenantScopedEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "member_seq", nullable = false, updatable = false)
+    private int memberSeq;
+
+    @Column(name = "member_number", nullable = false, updatable = false, length = 10)
+    private String memberNumber;
+
+    @Column(name = "first_name", nullable = false, length = 60)
+    private String firstName;
+
+    @Column(name = "last_name", nullable = false, length = 60)
+    private String lastName;
+
+    @Column(name = "preferred_name", length = 60)
+    private String preferredName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Gender gender;
+
+    @Column(name = "date_of_birth", nullable = false)
+    private LocalDate dateOfBirth;
+
+    @Column(nullable = false, length = 16)
+    private String phone;
+
+    @Column(length = 254)
+    private String email;
+
+    @Embedded
+    private Address address;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "id_type", nullable = false, length = 20)
+    private IdType idType;
+
+    @Column(name = "id_number", nullable = false, length = 20)
+    private String idNumber;
+
+    @Column(name = "home_branch_id", nullable = false)
+    private UUID homeBranchId;
+
+    @Column(name = "assigned_trainer_id")
+    private UUID assignedTrainerId;
+
+    /** Storage key of the profile photo; the API returns a pre-signed URL instead. */
+    @Column(name = "photo_key")
+    private String photoKey;
+
+    @Column(name = "qr_token", nullable = false, length = 64)
+    private String qrToken;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "portal_access", nullable = false, length = 16)
+    private PortalAccess portalAccess = PortalAccess.NONE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private MemberStatus status = MemberStatus.ACTIVE;
+
+    @Column(name = "joined_on", nullable = false)
+    private LocalDate joinedOn;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    @Column(name = "archive_reason", length = 500)
+    private String archiveReason;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
+
+    @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position ASC")
+    @BatchSize(size = 100)
+    private List<EmergencyContact> emergencyContacts = new ArrayList<>();
+
+    @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("active DESC, createdAt ASC")
+    @BatchSize(size = 100)
+    private List<HealthWarning> healthWarnings = new ArrayList<>();
+
+    protected Member() {
+    }
+
+    /** A newly registered, ACTIVE member. Personal details are set with the setters. */
+    public Member(UUID tenantId, int memberSeq, String memberNumber, String qrToken, Instant now) {
+        super(tenantId);
+        this.memberSeq = memberSeq;
+        this.memberNumber = memberNumber;
+        this.qrToken = qrToken;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public void addEmergencyContact(String name, String relationship, String phone,
+            String alternatePhone) {
+        emergencyContacts.add(new EmergencyContact(
+                this, emergencyContacts.size(), name, relationship, phone, alternatePhone));
+    }
+
+    public void addHealthWarning(String condition, Severity severity, String notes, boolean active,
+            Instant now) {
+        healthWarnings.add(new HealthWarning(this, condition, severity, notes, active, now));
+    }
+
+    public boolean isArchived() {
+        return status == MemberStatus.ARCHIVED;
+    }
+
+    /** Only ACTIVE or INACTIVE; archiving goes through {@link #archive}. */
+    public void changeStatus(MemberStatus newStatus) {
+        if (newStatus == MemberStatus.ARCHIVED) {
+            throw new IllegalArgumentException("Use archive() to archive a member");
+        }
+        this.status = newStatus;
+    }
+
+    public void archive(String reason, Instant now) {
+        this.status = MemberStatus.ARCHIVED;
+        this.archivedAt = now;
+        this.archiveReason = reason;
+        this.updatedAt = now;
+    }
+
+    public void restore(Instant now) {
+        this.status = MemberStatus.ACTIVE;
+        this.archivedAt = null;
+        this.archiveReason = null;
+        this.updatedAt = now;
+    }
+
+    public void touch(Instant now) {
+        this.updatedAt = now;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public int getMemberSeq() {
+        return memberSeq;
+    }
+
+    public String getMemberNumber() {
+        return memberNumber;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public void setFirstName(String firstName) {
+        this.firstName = firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
+    }
+
+    public void setLastName(String lastName) {
+        this.lastName = lastName;
+    }
+
+    public String getPreferredName() {
+        return preferredName;
+    }
+
+    public void setPreferredName(String preferredName) {
+        this.preferredName = preferredName;
+    }
+
+    public Gender getGender() {
+        return gender;
+    }
+
+    public void setGender(Gender gender) {
+        this.gender = gender;
+    }
+
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
+
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public Address getAddress() {
+        return address;
+    }
+
+    public void setAddress(Address address) {
+        this.address = address;
+    }
+
+    public IdType getIdType() {
+        return idType;
+    }
+
+    public String getIdNumber() {
+        return idNumber;
+    }
+
+    public void setIdentity(IdType idType, String idNumber) {
+        this.idType = idType;
+        this.idNumber = idNumber;
+    }
+
+    public UUID getHomeBranchId() {
+        return homeBranchId;
+    }
+
+    public void setHomeBranchId(UUID homeBranchId) {
+        this.homeBranchId = homeBranchId;
+    }
+
+    public UUID getAssignedTrainerId() {
+        return assignedTrainerId;
+    }
+
+    public String getPhotoKey() {
+        return photoKey;
+    }
+
+    public String getQrToken() {
+        return qrToken;
+    }
+
+    public PortalAccess getPortalAccess() {
+        return portalAccess;
+    }
+
+    public MemberStatus getStatus() {
+        return status;
+    }
+
+    public LocalDate getJoinedOn() {
+        return joinedOn;
+    }
+
+    public void setJoinedOn(LocalDate joinedOn) {
+        this.joinedOn = joinedOn;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public String getArchiveReason() {
+        return archiveReason;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public List<EmergencyContact> getEmergencyContacts() {
+        return Collections.unmodifiableList(emergencyContacts);
+    }
+
+    public List<HealthWarning> getHealthWarnings() {
+        return Collections.unmodifiableList(healthWarnings);
+    }
+}
