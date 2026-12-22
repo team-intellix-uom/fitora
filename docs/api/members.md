@@ -1,7 +1,9 @@
 # Member Records API (Module 4)
 
-Status: **draft contract**. The backend is not built yet, and the frontend builds against mocks
-(`frontend/src/features/members/mocks.ts`). Change this file first, then the code.
+Status: **draft contract**. Backend: `com.fitora.member` (core subset: register, search, profile,
+update, archive, restore), still without real authentication (see
+[Development stand-ins](#development-stand-ins-until-auth)). Frontend: mocks in
+`frontend/src/features/members/mocks.ts`. Change this file first, then the code.
 
 - Base path: `/api/v1/members`
 - Member self-service: `/api/v1/me/profile`
@@ -49,7 +51,9 @@ branch; otherwise it returns `403 FORBIDDEN`.
 - **By-id endpoints** (`/{id}/…`) work for any member whose home branch is one of the caller's
   branches (owners: all branches), whatever `X-Branch-Id` is. A link to a member keeps working after
   the user switches branch. Any other member returns `403 FORBIDDEN`.
-- A missing `X-Branch-Id` on search or register returns `400 BRANCH_REQUIRED`.
+- A missing `X-Branch-Id` on search or register returns `400 BRANCH_REQUIRED`. An `X-Branch-Id`
+  that is not a branch of this gym (unknown, or another gym's) is never one of the caller's
+  branches, so it returns `403 FORBIDDEN`.
 
 ### Roles
 
@@ -170,6 +174,12 @@ interface MemberDocument {
 
 Applied on register and update. The frontend runs the same checks in its Zod schemas.
 
+Before validating, the server trims leading and trailing whitespace from `firstName`, `lastName`,
+`preferredName`, `phone`, `email`, `emergencyContacts[].name`, `emergencyContacts[].phone` and
+`emergencyContacts[].alternatePhone`. Length limits apply to the trimmed value. A value that is
+only whitespace counts as missing: `REQUIRED` for a required field, and no value for an optional
+one.
+
 | Field | Rule | `fieldErrors[].code` |
 | ----- | ---- | -------------------- |
 | `firstName`, `lastName` | required, trimmed, 1–60 chars | `REQUIRED`, `TOO_LONG` |
@@ -189,6 +199,14 @@ Applied on register and update. The frontend runs the same checks in its Zod sch
 | `emergencyContacts[].name`, `.relationship` | required, ≤ 60 chars | `REQUIRED`, `TOO_LONG` |
 | `healthWarnings[].condition` | required, ≤ 120 chars | `REQUIRED`, `TOO_LONG` |
 | `healthWarnings[].notes` | optional, ≤ 1000 chars | `TOO_LONG` |
+
+Two more field codes are not tied to a single rule. Both come in a `400 VALIDATION_FAILED`
+response, like the codes above.
+
+| `fieldErrors[].code` | Status | When |
+| -------------------- | ------ | ---- |
+| `INVALID_FORMAT` | 400 | A value cannot be parsed into its type: an unknown enum value (`gender`, `idType`, `severity`, `status`, …), a malformed date or UUID in the body, an unknown `status` on search, or an `X-Branch-Id` header that is not a UUID. `field` is the property path (e.g. `gender`, `healthWarnings[0].severity`), the query parameter or the header name. A body that is not valid JSON at all returns `VALIDATION_FAILED` with an empty `fieldErrors`. |
+| `INVALID_SORT` | 400 | Search `sort` names a field that is not sortable (see [Search](#get---search)). `field` is `sort`. |
 
 ## Members — `/api/v1/members`
 
@@ -408,3 +426,14 @@ Note text is never copied into the audit log.
 | `DOCUMENT_NOT_FOUND`             | 404    | documents |
 | `NOTE_NOT_FOUND`                 | 404    | notes |
 | `PIN_LIMIT_REACHED`              | 422    | notes |
+
+## Development stand-ins (until auth)
+
+There is no authentication yet (TODO(F5)). The backend uses the tenant module's stand-ins
+([`tenant.md`](tenant.md#development-stand-ins-until-auth)): the tenant comes from `TenantContext`,
+bound per request from `X-Dev-Tenant-Id` (default: Atlas Fitness, `…00aa`). Branches are checked
+through the tenant module's `BranchApi`, so `X-Branch-Id` and `homeBranchId` must be real branches
+of that gym. Run the backend with the `dev` profile to seed the demo gyms: Atlas Fitness (Colombo
+`…00b1`, Nugegoda `…00b2`) and Pulse Studio (`…00bb`; Kandy `…00b3`). Role checks and "the caller's
+own branches" (`403 FORBIDDEN`) come with auth; until then every request acts as an `OWNER`.
+**The `X-Dev-*` headers never reach production.**
