@@ -13,9 +13,16 @@ Owner: **Member 2**. Only the owner edits this folder.
 | `revenue`              | LKR     | in the range                            |
 | `visits_period`        | count   | in the range                            |
 | `expiring_30d`         | count   | from today                              |
-| `lead_conversion_rate` | percent | unavailable in the mocks (with warning) |
+| `lead_conversion_rate` | percent | CRM; `null` + warning when no leads were created in the range. Still `unavailable(...)` in the reporting mock (request to Member 5 in `docs/contracts.md`) |
+| `followups_due`        | count   | CRM; a "now" number (range ignored, no previous value). Not in the owner mock yet |
 
 Series: `revenue_daily` (one point per day, last 31 days of the range).
+
+Lists: **Overdue follow-ups** (`OverdueFollowUpsCard.tsx`) is not in the dashboard response. It
+reads `useFollowUpQueueQuery({ due: 'OVERDUE', size: 5, branchId })` from `@/features/crm`
+(`GET /leads/followups`). It follows the branch filter (`'ALL'` for all branches, since no
+`branchId` would mean the `X-Branch-Id` branch only); the date range does not apply (overdue =
+now).
 
 ## Usage
 
