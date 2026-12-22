@@ -1,0 +1,104 @@
+package com.fitora.member.web;
+
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import com.fitora.member.domain.MemberStatus;
+import com.fitora.member.service.MemberRuleException;
+import com.fitora.member.service.MemberService;
+import com.fitora.member.support.PageResponse;
+import com.fitora.member.web.dto.ArchiveMemberRequest;
+import com.fitora.member.web.dto.MemberResponse;
+import com.fitora.member.web.dto.MemberSummaryResponse;
+import com.fitora.member.web.dto.RegisterMemberRequest;
+import com.fitora.member.web.dto.UpdateMemberRequest;
+
+/**
+ * Member records, core subset of docs/api/members.md: register, search, profile, update, archive
+ * and restore.
+ *
+ * <p>TODO(F5): restrict to OWNER and RECEPTIONIST (TRAINER read-only for assigned members) and check
+ * that {@code X-Branch-Id} is one of the caller's branches, once the security core is merged.
+ */
+@RestController
+@RequestMapping("/api/v1/members")
+public class MemberController {
+
+    static final String BRANCH_HEADER = "X-Branch-Id";
+
+    private final MemberService service;
+
+    public MemberController(MemberService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    public ResponseEntity<MemberResponse> register(
+            @RequestHeader(name = BRANCH_HEADER, required = false) UUID branchId,
+            @Validated @RequestBody RegisterMemberRequest request) {
+        MemberResponse created = service.register(request, requireBranch(branchId));
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(created.id())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
+    }
+
+    @GetMapping
+    public PageResponse<MemberSummaryResponse> search(
+            @RequestHeader(name = BRANCH_HEADER, required = false) UUID branchId,
+            @RequestParam(required = false) String search,
+            @RequestParam(name = "status", required = false) List<MemberStatus> statuses,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+            Pageable pageable) {
+        return service.search(requireBranch(branchId), search, statuses, pageable);
+    }
+
+    @GetMapping("/{id}")
+    public MemberResponse get(@PathVariable UUID id) {
+        return service.get(id);
+    }
+
+    @PutMapping("/{id}")
+    public MemberResponse update(@PathVariable UUID id,
+            @Validated @RequestBody UpdateMemberRequest request) {
+        return service.update(id, request);
+    }
+
+    @PostMapping("/{id}/archive")
+    public MemberResponse archive(@PathVariable UUID id,
+            @Validated @RequestBody(required = false) ArchiveMemberRequest request) {
+        return service.archive(id, request);
+    }
+
+    @PostMapping("/{id}/restore")
+    public MemberResponse restore(@PathVariable UUID id) {
+        return service.restore(id);
+    }
+
+    private static UUID requireBranch(UUID branchId) {
+        if (branchId == null) {
+            throw new MemberRuleException(HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED",
+                    "Branch required", "Select a branch (X-Branch-Id header) first.");
+        }
+        return branchId;
+    }
+}
