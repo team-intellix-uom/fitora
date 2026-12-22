@@ -8,7 +8,13 @@ import {
   setMockTenant,
 } from '@/mocks/db';
 
-import { searchMembers } from './api';
+import {
+  findArchivedMemberById,
+  getMember,
+  registerMember,
+  restoreMember,
+  searchMembers,
+} from './api';
 import { signInAs } from './testUtils';
 
 /** The rejection of `promise`, as the ApiError the client turns it into. */
@@ -92,5 +98,51 @@ describe('members mock API (docs/api/members.md)', () => {
     const pulse = await searchMembers({ size: 100, branchId: 'ALL' });
     expect(pulse.content.length).toBeGreaterThan(0);
     expect(pulse.content.some((m) => atlasIds.includes(m.id))).toBe(false);
+  });
+
+  it('finds an archived member by ID number only when archived members are asked for', async () => {
+    signInAs('RECEPTIONIST');
+    const [hit] = (await searchMembers({ status: ['ARCHIVED'], size: 1 })).content;
+    if (!hit) throw new Error('no archived seed member in Colombo');
+    const archived = await getMember(hit.id);
+
+    const byId = await searchMembers({ search: archived.idNumber, status: ['ARCHIVED'] });
+    expect(byId.content.map((m) => m.id)).toEqual([archived.id]);
+    const byDefault = await searchMembers({ search: archived.idNumber });
+    expect(byDefault.content).toEqual([]);
+
+    const found = await findArchivedMemberById(archived.idType, archived.idNumber.toLowerCase());
+    expect(found?.id).toBe(archived.id);
+    const otherType = archived.idType === 'NIC' ? 'PASSPORT' : 'NIC';
+    expect(await findArchivedMemberById(otherType, archived.idNumber)).toBeNull();
+  });
+
+  it('refuses to restore a member whose ID another member took while archived', async () => {
+    signInAs('RECEPTIONIST');
+    const [hit] = (await searchMembers({ status: ['ARCHIVED'], size: 1 })).content;
+    if (!hit) throw new Error('no archived seed member in Colombo');
+    const archived = await getMember(hit.id);
+
+    await registerMember({
+      firstName: 'New',
+      lastName: 'Holder',
+      preferredName: null,
+      gender: 'OTHER',
+      dateOfBirth: '1990-01-01',
+      phone: '+94770000000',
+      email: null,
+      address: { line1: '1 Main St', line2: null, city: 'Colombo', postalCode: null },
+      idType: archived.idType,
+      idNumber: archived.idNumber,
+      emergencyContacts: [
+        { name: 'Someone', relationship: 'Friend', phone: '+94710000000', alternatePhone: null },
+      ],
+      healthWarnings: [],
+      createPortalAccess: false,
+    });
+
+    const error = await failure(restoreMember(archived.id));
+    expect(error.status).toBe(409);
+    expect(error.code).toBe('ID_NUMBER_ALREADY_EXISTS');
   });
 });

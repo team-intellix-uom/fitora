@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FormProvider, useForm, type FieldErrors, type Resolver } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
@@ -12,7 +12,13 @@ import { useAuth } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { cn } from '@/lib/utils/cn';
 
-import { useRegisterMemberMutation, useUploadMemberPhotoMutation } from '../api';
+import {
+  findArchivedMemberById,
+  useRegisterMemberMutation,
+  useRestoreArchivedMemberMutation,
+  useUploadMemberPhotoMutation,
+} from '../api';
+import { ArchivedMatchDialog } from '../components/registration/ArchivedMatchDialog';
 import { ContactStep } from '../components/registration/ContactStep';
 import { EmergencyContactsStep } from '../components/registration/EmergencyContactsStep';
 import { HealthWarningsStep } from '../components/registration/HealthWarningsStep';
@@ -35,6 +41,14 @@ import { useAllowedBranches } from '../useAllowedBranches';
 interface Registered {
   member: Member;
   photoFailed: boolean;
+}
+
+/** An archived member with the entered ID, waiting for the user's choice. */
+interface ArchivedMatch {
+  member: Member;
+  values: RegistrationValues;
+  error: string | null;
+  restoreBlocked: boolean;
 }
 
 /** The earliest step that has a validation error. */
@@ -64,6 +78,11 @@ export default function RegisterMemberPage() {
   const [furthest, setFurthest] = useState(0);
   const [photo, setPhoto] = useState<File | null>(null);
   const [registered, setRegistered] = useState<Registered | null>(null);
+  const [match, setMatch] = useState<ArchivedMatch | null>(null);
+  const [registeringNew, setRegisteringNew] = useState(false);
+  const restoreArchived = useRestoreArchivedMemberMutation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
 
   // Move focus to the step heading after navigating, so keyboard and screen
   // reader users land on the new step (not on mount).
@@ -107,29 +126,79 @@ export default function RegisterMemberPage() {
     }
   }
 
+  async function doRegister(values: RegistrationValues) {
+    let member: Member;
+    try {
+      member = await registerMember.mutateAsync(toRegisterRequest(values));
+    } catch (error) {
+      showServerError(error);
+      return;
+    }
+    let photoFailed = false;
+    if (photo) {
+      try {
+        await uploadPhoto.mutateAsync({ id: member.id, file: photo });
+      } catch {
+        photoFailed = true;
+      }
+    }
+    toast.success(`${memberFullName(member)} registered as ${member.memberNumber}`);
+    navigated.current = true;
+    setRegistered({ member, photoFailed });
+  }
+
   const submit = form.handleSubmit(
     async (values) => {
-      let member: Member;
+      // A returning member should be restored, not registered twice. The lookup
+      // is a convenience: if it fails, register as usual.
+      let archived: Member | null = null;
       try {
-        member = await registerMember.mutateAsync(toRegisterRequest(values));
-      } catch (error) {
-        showServerError(error);
+        archived = await findArchivedMemberById(values.idType, values.idNumber, {
+          allBranches: user?.role === 'OWNER',
+        });
+      } catch {
+        archived = null;
+      }
+      if (archived) {
+        setMatch({ member: archived, values, error: null, restoreBlocked: false });
         return;
       }
-      let photoFailed = false;
-      if (photo) {
-        try {
-          await uploadPhoto.mutateAsync({ id: member.id, file: photo });
-        } catch {
-          photoFailed = true;
-        }
-      }
-      toast.success(`${memberFullName(member)} registered as ${member.memberNumber}`);
-      navigated.current = true;
-      setRegistered({ member, photoFailed });
+      await doRegister(values);
     },
     (errors) => goTo(firstStepWithError(errors)),
   );
+
+  async function restoreMatch() {
+    if (!match) return;
+    const { member } = match;
+    try {
+      const restored = await restoreArchived.mutateAsync(member.id);
+      toast.success(`${memberFullName(restored)} restored as ${restored.memberNumber}`);
+      navigate(memberProfilePath(restored.id));
+    } catch (error) {
+      const err = toApiError(error);
+      const clash = err.code === 'ID_NUMBER_ALREADY_EXISTS';
+      setMatch({
+        ...match,
+        restoreBlocked: clash,
+        error: clash
+          ? `${member.memberNumber} can't be restored: another active member is now registered with this ID. Find that member in the members list instead.`
+          : getErrorMessage(err),
+      });
+    }
+  }
+
+  async function registerInstead() {
+    if (!match) return;
+    const { values } = match;
+    setMatch(null);
+    setRegisteringNew(true);
+    try {
+      await doRegister(values);
+    } finally {
+      setRegisteringNew(false);
+    }
+  }
 
   function startOver() {
     form.reset(emptyRegistration(defaultBranchId));
@@ -150,6 +219,7 @@ export default function RegisterMemberPage() {
 
   const current = STEPS[step] ?? STEPS[0];
   const isReview = step === REVIEW_STEP;
+  const busy = form.formState.isSubmitting || registeringNew;
 
   return (
     <>
@@ -172,7 +242,7 @@ export default function RegisterMemberPage() {
                 <button
                   type="button"
                   aria-current={i === step ? 'step' : undefined}
-                  disabled={i > furthest || form.formState.isSubmitting}
+                  disabled={i > furthest || busy}
                   onClick={() => goTo(i)}
                   className={cn(
                     'flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm',
@@ -244,13 +314,13 @@ export default function RegisterMemberPage() {
                 type="button"
                 variant="secondary"
                 leftIcon={<ChevronLeft aria-hidden="true" className="h-4 w-4" />}
-                disabled={step === 0 || form.formState.isSubmitting}
+                disabled={step === 0 || busy}
                 onClick={() => goTo(step - 1)}
               >
                 Back
               </Button>
               {isReview ? (
-                <Button type="submit" loading={form.formState.isSubmitting}>
+                <Button type="submit" loading={busy}>
                   Register member
                 </Button>
               ) : (
@@ -265,6 +335,16 @@ export default function RegisterMemberPage() {
           </Card>
         </form>
       </FormProvider>
+
+      <ArchivedMatchDialog
+        match={match?.member ?? null}
+        restoring={restoreArchived.isPending}
+        error={match?.error ?? null}
+        restoreBlocked={match?.restoreBlocked ?? false}
+        onRestore={() => void restoreMatch()}
+        onRegisterNew={() => void registerInstead()}
+        onCancel={() => setMatch(null)}
+      />
     </>
   );
 }
