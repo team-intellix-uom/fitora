@@ -12,8 +12,19 @@ export { handlers as mockHandlers } from './mocks';
 
 // Shared dashboard framework (see dashboards/<role>/README.md).
 export { getDashboard, useDashboard } from './api';
+export { BarChartCard, type BarChartCardProps } from './components/BarChartCard';
 export { BranchFilter, type BranchFilterProps } from './components/BranchFilter';
+export type { ChartCardProps } from './components/ChartCard';
+export { formatSeriesX, formatTick, summariseSeries } from './components/chartTheme';
+export { DashboardLayout, type DashboardLayoutProps } from './components/DashboardLayout';
 export { DateRangeFilter, type DateRangeFilterProps } from './components/DateRangeFilter';
+export { KpiGrid, type KpiGridProps } from './components/KpiGrid';
+export { LineChartCard, type LineChartCardProps } from './components/LineChartCard';
+export { ListCard, type ListCardItem, type ListCardProps } from './components/ListCard';
+export { ReportPage, type ReportColumn, type ReportPageProps } from './components/ReportPage';
+export { downloadCsv, toCsv, type CsvValue } from './csv';
+export { formatDateLine } from './dates';
+export { formatMetricValue, metricDelta, warningFor } from './metricFormat';
 export {
   DATE_RANGES,
   DATE_RANGE_LABEL,
