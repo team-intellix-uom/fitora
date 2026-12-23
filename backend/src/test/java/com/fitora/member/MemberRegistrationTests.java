@@ -15,9 +15,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -234,6 +236,33 @@ class MemberRegistrationTests extends MemberApiTestBase {
         body.put("homeBranchId", UUID.randomUUID().toString());
 
         assertProblem(register(body), HttpStatus.BAD_REQUEST, "BRANCH_NOT_IN_TENANT");
+    }
+
+    @Test
+    void aRefusedRegistrationUsesNoNumber() {
+        Map<String, Object> body = validRegisterBody();
+        registered(body);
+        assertProblem(register(body), HttpStatus.CONFLICT, "ID_NUMBER_ALREADY_EXISTS");
+
+        assertThat(registered(validRegisterBody()).get("memberNumber").asText())
+                .isEqualTo("MEM-000002");
+    }
+
+    /** Members registered before SequenceService: the migration starts the counter after them. */
+    @Test
+    void numberingContinuesAfterMembersFromBeforeTheSequence() {
+        registered(validRegisterBody());
+        registered(validRegisterBody());
+        jdbc.update("DELETE FROM tenant_sequences WHERE prefix = 'MEM'");
+
+        new ResourceDatabasePopulator(new ClassPathResource(
+                "db/migration/V202612231220__member_sequence_start.sql"))
+                .execute(jdbc.getDataSource());
+
+        assertThat(registered(validRegisterBody()).get("memberNumber").asText())
+                .isEqualTo("MEM-000003");
+        assertThat(registeredInPulse(validRegisterBody()).get("memberNumber").asText())
+                .isEqualTo("MEM-000001");
     }
 
     @Test

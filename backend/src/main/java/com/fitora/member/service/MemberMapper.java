@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
+import com.fitora.common.api.PageResponse;
 import com.fitora.member.api.MemberApiStatus;
 import com.fitora.member.api.MemberPickerItem;
 import com.fitora.member.api.MemberSummary;
@@ -17,7 +18,6 @@ import com.fitora.member.domain.HealthWarning;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.Severity;
 import com.fitora.member.support.MemberTrainerDirectory;
-import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.EmergencyContactResponse;
 import com.fitora.member.web.dto.HealthWarningResponse;
@@ -47,7 +47,7 @@ class MemberMapper {
     PageResponse<MemberSummaryResponse> toSummaryPage(Page<Member> page) {
         Map<UUID, BranchSummary> homeBranches = branches.findBranches(
                 page.getContent().stream().map(Member::getHomeBranchId).toList());
-        return PageResponse.of(page, m -> {
+        return PageResponse.from(page, m -> {
             BranchSummary branch = homeBranches.get(m.getHomeBranchId());
             return toSummary(m, branch == null ? null : branch.name());
         });

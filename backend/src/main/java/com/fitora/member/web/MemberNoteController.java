@@ -17,8 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import com.fitora.common.api.PageResponse;
 import com.fitora.member.service.MemberNoteService;
-import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.CreateNoteRequest;
 import com.fitora.member.web.dto.MemberNoteResponse;
 import com.fitora.member.web.dto.UpdateNoteRequest;

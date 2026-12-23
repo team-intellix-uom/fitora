@@ -28,6 +28,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.ApiException;
+import com.fitora.common.api.BusinessRuleException;
+import com.fitora.common.api.PageResponse;
+import com.fitora.common.api.SequenceService;
 import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.MemberNotFoundException;
 import com.fitora.member.api.MemberRuleException;
@@ -43,7 +47,6 @@ import com.fitora.member.domain.PortalAccess;
 import com.fitora.member.events.MemberCreatedEvent;
 import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.support.MemberTrainerDirectory;
-import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
 import com.fitora.member.web.dto.EmergencyContactInput;
@@ -73,6 +76,9 @@ public class MemberService {
 
     private static final int QR_TOKEN_ATTEMPTS = 3;
 
+    /** Member numbers are {@code MEM-000001}, {@code MEM-000002}, ... per tenant. */
+    private static final String NUMBER_PREFIX = "MEM";
+
     /** Sortable request fields and the entity properties behind them. */
     private static final Map<String, String> SORTABLE = Map.of(
             "memberNumber", "memberSeq",
@@ -84,7 +90,7 @@ public class MemberService {
             EnumSet.of(MemberStatus.ACTIVE, MemberStatus.INACTIVE);
 
     private final MemberRepository members;
-    private final MemberNumberGenerator numbers;
+    private final SequenceService sequences;
     private final MemberTenantLock tenantLock;
     private final QrTokenGenerator qrTokens;
     private final MemberMapper mapper;
@@ -94,13 +100,13 @@ public class MemberService {
     private final Clock clock;
     private final ZoneId zone;
 
-    public MemberService(MemberRepository members, MemberNumberGenerator numbers,
+    public MemberService(MemberRepository members, SequenceService sequences,
             MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
             BranchApi branches, MemberTrainerDirectory trainers,
             ApplicationEventPublisher events, Clock clock, ZoneId zone) {
         this.events = events;
         this.members = members;
-        this.numbers = numbers;
+        this.sequences = sequences;
         this.tenantLock = tenantLock;
         this.qrTokens = qrTokens;
         this.mapper = mapper;
@@ -135,12 +141,13 @@ public class MemberService {
         requireBranchOfTenant(homeBranchId);
         String idNumber = normaliseIdNumber(request.idNumber());
 
-        // The number generator takes the tenant lock, which also serialises the duplicate check.
-        MemberNumberGenerator.MemberNumber number = numbers.next(tenantId);
+        tenantLock.lock(tenantId);
         rejectDuplicateId(tenantId, request.idType(), idNumber, null);
+        String number = sequences.next(NUMBER_PREFIX);
+        int seq = Integer.parseInt(number.substring(NUMBER_PREFIX.length() + 1));
 
         Instant now = now();
-        Member member = new Member(tenantId, number.seq(), number.value(), unusedQrToken(), now);
+        Member member = new Member(tenantId, seq, number, unusedQrToken(), now);
         applyPersonalDetails(member, request.firstName(), request.lastName(), request.preferredName(),
                 request.phone(), request.email(), request.address());
         member.setGender(request.gender());
@@ -200,7 +207,7 @@ public class MemberService {
         requireBranchOfTenant(homeBranchId);
         String email = normaliseEmail(request.email());
         if (email == null && member.getPortalAccess() != PortalAccess.NONE) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "EMAIL_REQUIRED_FOR_PORTAL",
+            throw new BusinessRuleException("EMAIL_REQUIRED_FOR_PORTAL",
                     "Email required for portal access",
                     "This member has portal access, so the email can't be cleared.");
         }
@@ -304,7 +311,7 @@ public class MemberService {
     public MemberResponse archive(UUID id, ArchiveMemberRequest request) {
         Member member = find(id);
         if (member.isArchived()) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ALREADY_ARCHIVED",
+            throw new BusinessRuleException("MEMBER_ALREADY_ARCHIVED",
                     "Member already archived", "This member is already archived.");
         }
         // TODO(M2-auth): disable the member's portal user and revoke their sessions.
@@ -319,7 +326,7 @@ public class MemberService {
         UUID tenantId = TenantContext.requireTenantId();
         Member member = find(id);
         if (!member.isArchived()) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_NOT_ARCHIVED",
+            throw new BusinessRuleException("MEMBER_NOT_ARCHIVED",
                     "Member not archived", "Only an archived member can be restored.");
         }
         tenantLock.lock(tenantId);
@@ -351,7 +358,7 @@ public class MemberService {
      */
     private void requireCurrentBranch(UUID branchId) {
         if (!branches.isBranchOfCurrentTenant(branchId)) {
-            throw new MemberRuleException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
                     "You can't act in this branch.");
         }
     }

@@ -21,10 +21,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import com.fitora.member.api.MemberRuleException;
+import com.fitora.common.api.ApiException;
+import com.fitora.common.api.PageResponse;
 import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.service.MemberService;
-import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
 import com.fitora.member.web.dto.AssignTrainerRequest;
 import com.fitora.member.web.dto.EmergencyContactInput;
@@ -136,7 +136,7 @@ public class MemberController {
 
     private static UUID requireBranch(UUID branchId) {
         if (branchId == null) {
-            throw new MemberRuleException(HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED",
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED",
                     "Branch required", "Select a branch (X-Branch-Id header) first.");
         }
         return branchId;

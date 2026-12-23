@@ -125,6 +125,7 @@ abstract class MemberApiTestBase {
     @BeforeEach
     void cleanMembers() {
         jdbc.execute("TRUNCATE member CASCADE");
+        jdbc.update("DELETE FROM tenant_sequences WHERE prefix = 'MEM'");
         // Adds the demo gyms if missing (another suite on a shared database may have emptied them).
         seeder.run(null);
         // The JDK client can send PATCH; the default HttpURLConnection can't.

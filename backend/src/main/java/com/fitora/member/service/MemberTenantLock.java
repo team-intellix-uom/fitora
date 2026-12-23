@@ -9,8 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 
 /**
- * Serialises member writes that depend on other rows of the same tenant (next member number,
- * duplicate ID check) with a PostgreSQL transaction-level advisory lock. The lock is released at
+ * Serialises member writes that depend on other rows of the same tenant (duplicate ID check) with a PostgreSQL transaction-level advisory lock. The lock is released at
  * commit or rollback and is re-entrant within one transaction.
  */
 @Component

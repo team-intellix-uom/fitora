@@ -8,19 +8,19 @@ import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.BusinessRuleException;
+import com.fitora.common.api.NotFoundException;
+import com.fitora.common.api.PageResponse;
 import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.MemberNotFoundException;
-import com.fitora.member.api.MemberRuleException;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberNote;
 import com.fitora.member.repository.MemberNoteRepository;
 import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.support.MemberCurrentStaff;
-import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.CreateNoteRequest;
 import com.fitora.member.web.dto.MemberNoteResponse;
 import com.fitora.member.web.dto.UpdateNoteRequest;
@@ -56,7 +56,7 @@ public class MemberNoteService {
         UUID tenantId = TenantContext.requireTenantId();
         members.findByIdAndTenantId(memberId, tenantId).orElseThrow(MemberNotFoundException::new);
         int size = Math.min(Math.max(pageable.getPageSize(), 1), MemberService.MAX_PAGE_SIZE);
-        return PageResponse.of(notes.findByTenantIdAndMemberId(tenantId, memberId,
+        return PageResponse.from(notes.findByTenantIdAndMemberId(tenantId, memberId,
                 PageRequest.of(pageable.getPageNumber(), size, LIST_ORDER)), MemberNoteService::toResponse);
     }
 
@@ -106,15 +106,19 @@ public class MemberNoteService {
 
     private MemberNote findNote(Member member, UUID noteId) {
         return notes.findByIdAndTenantIdAndMemberId(noteId, member.getTenantId(), member.getId())
-                .orElseThrow(() -> new MemberRuleException(HttpStatus.NOT_FOUND, "NOTE_NOT_FOUND",
-                        "Note not found", "No such note on this member."));
+                .orElseThrow(MemberNoteService::noteNotFound);
+    }
+
+    /** {@code 404 NOTE_NOT_FOUND}; also for a note id that isn't a UUID. */
+    public static NotFoundException noteNotFound() {
+        return new NotFoundException("NOTE_NOT_FOUND", "Note not found",
+                "No such note on this member.");
     }
 
     private void requirePinRoom(Member member) {
         if (notes.countByTenantIdAndMemberIdAndPinnedTrue(member.getTenantId(), member.getId())
                 >= MemberNote.PIN_LIMIT) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "PIN_LIMIT_REACHED",
-                    "Pin limit reached",
+            throw new BusinessRuleException("PIN_LIMIT_REACHED", "Pin limit reached",
                     "At most " + MemberNote.PIN_LIMIT + " notes can be pinned. Unpin one first.");
         }
     }
