@@ -94,6 +94,10 @@ public class Member extends TenantScopedEntity {
     @Column(name = "portal_access", nullable = false, length = 16)
     private PortalAccess portalAccess = PortalAccess.NONE;
 
+    /** The portal user, or null without a portal account. TODO(M2-auth): set it with the account. */
+    @Column(name = "portal_user_id")
+    private UUID portalUserId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private MemberStatus status = MemberStatus.ACTIVE;
@@ -349,6 +353,10 @@ public class Member extends TenantScopedEntity {
 
     public PortalAccess getPortalAccess() {
         return portalAccess;
+    }
+
+    public UUID getPortalUserId() {
+        return portalUserId;
     }
 
     public MemberStatus getStatus() {

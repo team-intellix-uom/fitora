@@ -81,6 +81,16 @@ class MemberApiService implements MemberApi {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<UUID> findPortalUserId(UUID memberId) {
+        if (memberId == null) {
+            return Optional.empty();
+        }
+        return members.findByIdAndTenantId(memberId, TenantContext.requireTenantId())
+                .map(Member::getPortalUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<MemberSummary> findByTrainer(UUID trainerId) {
         if (trainerId == null) {
             return List.of();

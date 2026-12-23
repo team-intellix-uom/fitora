@@ -89,6 +89,23 @@ class MemberApiTests extends MemberApiTestBase {
     }
 
     @Test
+    void findPortalUserId() {
+        UUID id = UUID.fromString(registered(validRegisterBody()).get("id").asText());
+        assertThat(api.findPortalUserId(id)).as("no portal account").isEmpty();
+
+        // Nothing sets it before auth.
+        UUID user = UUID.randomUUID();
+        jdbc.update("UPDATE member SET portal_user_id = ? WHERE id = ?", user, id);
+
+        assertThat(api.findPortalUserId(id)).contains(user);
+        assertThat(api.findPortalUserId(UUID.randomUUID())).isEmpty();
+        assertThat(api.findPortalUserId(null)).isEmpty();
+        try (TenantContext.Scope ignored = TenantContext.enter(PULSE)) {
+            assertThat(api.findPortalUserId(id)).as("another gym's member").isEmpty();
+        }
+    }
+
+    @Test
     void findByTrainerReturnsActiveAndInactiveMembers() {
         String first = registered(validRegisterBody()).get("id").asText();
         String second = registered(validRegisterBody()).get("id").asText();
