@@ -2,11 +2,25 @@ import { ChartColumn, LayoutDashboard } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
 import type { Role } from '@/lib/auth';
-import type { FeatureModule } from '@/lib/router';
+import type { FeatureModule, FeatureRoute } from '@/lib/router';
+import { isMockApiEnabled } from '@/mocks/enabled';
 
 // TODO(contracts): confirm the role matrix with the backend authorisation rules.
 const DASHBOARD_ROLES = ['OWNER'] as const satisfies readonly Role[];
 const REPORTS_ROLES = ['OWNER', 'FINANCE'] as const satisfies readonly Role[];
+
+export const REPORTS_PREVIEW_PATH = `${ROUTES.app.reports}/preview`;
+
+/** Dev-only component preview; registered only when the mock API is on. No nav item. */
+const previewRoutes: FeatureRoute[] = isMockApiEnabled()
+  ? [
+      {
+        path: REPORTS_PREVIEW_PATH,
+        page: () => import('./pages/ReportsPreviewPage'),
+        roles: REPORTS_ROLES,
+      },
+    ]
+  : [];
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -20,6 +34,7 @@ export const routes: FeatureModule['routes'] = {
       page: () => import('./pages/ReportsPage'),
       roles: REPORTS_ROLES,
     },
+    ...previewRoutes,
   ],
 };
 
