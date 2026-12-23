@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +26,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -33,6 +35,7 @@ import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fitora.common.api.TenantContext;
 import com.fitora.tenant.support.DevCurrentCaller;
 import com.fitora.tenant.support.DevTenantSeeder;
 
@@ -117,12 +120,24 @@ abstract class MemberApiTestBase {
     DevTenantSeeder seeder;
 
     private int idCounter;
+    private TenantContext.Scope atlasScope;
 
     @BeforeEach
     void cleanMembers() {
         jdbc.execute("TRUNCATE member CASCADE");
+        jdbc.update("DELETE FROM tenant_sequences WHERE prefix = 'MEM'");
         // Adds the demo gyms if missing (another suite on a shared database may have emptied them).
         seeder.run(null);
+        // The JDK client can send PATCH; the default HttpURLConnection can't.
+        http.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
+        // For tests that call MemberApi directly, as another module would inside a request of Atlas.
+        // HTTP requests run on the server's threads and bind their own tenant.
+        atlasScope = TenantContext.enter(ATLAS);
+    }
+
+    @AfterEach
+    void leaveAtlas() {
+        atlasScope.close();
     }
 
     /** A valid register body with a fresh NIC; tweak it with {@code put}. */
@@ -213,6 +228,19 @@ abstract class MemberApiTestBase {
 
     ResponseEntity<JsonNode> put(String path, Object body) {
         return call(HttpMethod.PUT, path, body, MAIN_BRANCH);
+    }
+
+    ResponseEntity<JsonNode> patch(String path, Object body) {
+        return call(HttpMethod.PATCH, path, body, MAIN_BRANCH);
+    }
+
+    ResponseEntity<JsonNode> delete(String path) {
+        return call(HttpMethod.DELETE, path, null, MAIN_BRANCH);
+    }
+
+    /** A request as an OWNER of Pulse in its Kandy branch. */
+    ResponseEntity<JsonNode> asPulse(HttpMethod method, String path, Object body) {
+        return callAs(PULSE, method, path, body, PULSE_BRANCH);
     }
 
     /** Registers {@code body} in tenant B (Pulse, Kandy branch), failing the test unless 201. */

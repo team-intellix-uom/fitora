@@ -1,6 +1,7 @@
 package com.fitora.member.domain;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.fitora.common.domain.TenantScopedEntity;
@@ -24,6 +25,10 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "member_health_warning")
 public class HealthWarning extends TenantScopedEntity {
+
+    /** The editable fields of a warning; {@code id} names an existing row to keep, or is null. */
+    public record Data(UUID id, String condition, Severity severity, String notes, boolean active) {
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -65,6 +70,24 @@ public class HealthWarning extends TenantScopedEntity {
         this.active = active;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    /**
+     * Overwrites the editable fields. {@code updatedAt} moves only when something changed, and
+     * {@code createdAt} is kept, so a deactivated warning stays in the history as it was.
+     */
+    void update(Data data, Instant now) {
+        boolean changed = !Objects.equals(condition, data.condition())
+                || severity != data.severity()
+                || !Objects.equals(notes, data.notes())
+                || active != data.active();
+        if (changed) {
+            this.condition = data.condition();
+            this.severity = data.severity();
+            this.notes = data.notes();
+            this.active = data.active();
+            this.updatedAt = now;
+        }
     }
 
     public UUID getId() {

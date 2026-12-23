@@ -21,19 +21,25 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import com.fitora.common.api.ApiException;
+import com.fitora.common.api.PageResponse;
 import com.fitora.member.domain.MemberStatus;
-import com.fitora.member.service.MemberRuleException;
 import com.fitora.member.service.MemberService;
-import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
+import com.fitora.member.web.dto.AssignTrainerRequest;
+import com.fitora.member.web.dto.EmergencyContactInput;
+import com.fitora.member.web.dto.EmergencyContactResponse;
+import com.fitora.member.web.dto.HealthWarningInput;
+import com.fitora.member.web.dto.HealthWarningResponse;
 import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
+import com.fitora.member.web.dto.QrTokenResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
 import com.fitora.member.web.dto.UpdateMemberRequest;
 
 /**
- * Member records, core subset of docs/api/members.md: register, search, profile, update, archive
- * and restore.
+ * Member records (docs/api/members.md): register, search, profile, update, emergency contacts,
+ * health warnings, trainer, QR token, archive and restore.
  *
  * <p>TODO(F5): restrict to OWNER and RECEPTIONIST (TRAINER read-only for assigned members) and check
  * that {@code X-Branch-Id} is one of the caller's branches, once the security core is merged.
@@ -44,10 +50,15 @@ public class MemberController {
 
     static final String BRANCH_HEADER = "X-Branch-Id";
 
-    private final MemberService service;
+    /** As on register (docs/api/members.md#field-rules). */
+    static final int MAX_EMERGENCY_CONTACTS = 5;
 
-    public MemberController(MemberService service) {
+    private final MemberService service;
+    private final ListBodyValidator lists;
+
+    public MemberController(MemberService service, ListBodyValidator lists) {
         this.service = service;
+        this.lists = lists;
     }
 
     @PostMapping
@@ -83,6 +94,35 @@ public class MemberController {
         return service.update(id, request);
     }
 
+    /** Replaces the list; 1 to 5 contacts. */
+    @PutMapping("/{id}/emergency-contacts")
+    public List<EmergencyContactResponse> replaceEmergencyContacts(@PathVariable UUID id,
+            @RequestBody List<EmergencyContactInput> contacts) {
+        return service.replaceEmergencyContacts(id,
+                lists.validate(contacts, "emergencyContacts", 1, MAX_EMERGENCY_CONTACTS));
+    }
+
+    /** Replaces the list; may be empty. History is kept with {@code active: false}. */
+    @PutMapping("/{id}/health-warnings")
+    public List<HealthWarningResponse> replaceHealthWarnings(@PathVariable UUID id,
+            @RequestBody List<HealthWarningInput> warnings) {
+        return service.replaceHealthWarnings(id,
+                lists.validate(warnings, "healthWarnings", 0, Integer.MAX_VALUE));
+    }
+
+    /** {@code trainerId: null} unassigns. */
+    @PutMapping("/{id}/trainer")
+    public MemberResponse assignTrainer(@PathVariable UUID id,
+            @RequestBody AssignTrainerRequest request) {
+        return service.assignTrainer(id, request.trainerId());
+    }
+
+    /** No body. The attendance module resolves tokens through {@code MemberApi}. */
+    @PostMapping("/{id}/qr-token")
+    public QrTokenResponse regenerateQrToken(@PathVariable UUID id) {
+        return service.regenerateQrToken(id);
+    }
+
     @PostMapping("/{id}/archive")
     public MemberResponse archive(@PathVariable UUID id,
             @Validated @RequestBody(required = false) ArchiveMemberRequest request) {
@@ -96,7 +136,7 @@ public class MemberController {
 
     private static UUID requireBranch(UUID branchId) {
         if (branchId == null) {
-            throw new MemberRuleException(HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED",
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED",
                     "Branch required", "Select a branch (X-Branch-Id header) first.");
         }
         return branchId;

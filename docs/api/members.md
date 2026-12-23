@@ -1,9 +1,20 @@
 # Member Records API (Module 4)
 
-Status: **draft contract**. Backend: `com.fitora.member` (core subset: register, search, profile,
-update, archive, restore), still without real authentication (see
-[Development stand-ins](#development-stand-ins-until-auth)). Frontend: mocks in
-`frontend/src/features/members/mocks.ts`. Change this file first, then the code.
+Change this file first, then the code. The frontend mocks
+(`frontend/src/features/members/mocks.ts`) follow the same contract.
+
+**Backend status** (`com.fitora.member`):
+
+| Endpoints | Status |
+| --------- | ------ |
+| Search, register, profile, update, archive, restore | Built |
+| Emergency contacts, health warnings, trainer, QR token, notes | Built |
+| [Module API](#module-api-for-other-modules) (`MemberApi`, `MemberCreatedEvent`) | Built |
+| Photo, documents ([Files](#files)) | **Not built yet** (mocks only) |
+| `/me/profile` | **Not built yet** (mocks only) |
+
+The built endpoints still run without real authentication and without an audit log; see
+[Development stand-ins](#development-stand-ins-until-auth).
 
 - Base path: `/api/v1/members`
 - Member self-service: `/api/v1/me/profile`
@@ -139,7 +150,7 @@ interface Member extends MemberSummary {
   qrToken: string;
   portalAccess: PortalAccess;
   emergencyContacts: EmergencyContact[];   // at least one
-  healthWarnings: HealthWarning[];         // active and inactive, active first
+  healthWarnings: HealthWarning[];         // active and inactive: active first, then oldest first
   archivedAt: string | null;
   archiveReason: string | null;
   createdAt: string;
@@ -289,17 +300,29 @@ Phone numbers are **not** unique (families share phones).
 
 ### `PUT /{id}/emergency-contacts`
 
-- The body is `EmergencyContactInput[]`, i.e. `EmergencyContact` without `id` (an `id` may be sent
-  to keep an existing row). The list **replaces** the current one.
-- At least one contact is required.
+- The body is a JSON array of `EmergencyContactInput`, i.e. `EmergencyContact` with an optional
+  `id`. The list **replaces** the current one, in the order sent.
+- A row whose `id` is sent is kept (same `id`) and updated. A contact without `id`, or with an `id`
+  this member doesn't have (or one already used earlier in the list), is added as a new row. Rows
+  left out are deleted.
+- 1 to 5 contacts. The [field rules](#field-rules) apply to each one.
 - `200 EmergencyContact[]`.
+- Field paths name the list as on register: `emergencyContacts` for the size (`MIN_ONE`,
+  `TOO_MANY`) and `emergencyContacts[1].phone` for an item. A body that isn't an array is
+  `400 VALIDATION_FAILED` with an empty `fieldErrors`.
+- Errors: `400 VALIDATION_FAILED`, `422 MEMBER_ARCHIVED`.
 
 ### `PUT /{id}/health-warnings`
 
-- The body is `HealthWarningInput[]`, i.e. `{ id?, condition, severity, notes, active }`. The list
-  **replaces** the current one.
+- The body is a JSON array of `HealthWarningInput`, i.e. `{ id?, condition, severity, notes, active }`.
+  `active` defaults to `true`. The list **replaces** the current one; it may be empty.
+- `id` works as for emergency contacts: a kept row keeps its `id` and `createdAt`, and its
+  `updatedAt` changes only if a field changed. Rows left out are deleted.
 - To keep history, the UI deactivates a warning (`active: false`) rather than dropping it.
-- `200 HealthWarning[]`.
+- `200 HealthWarning[]`, active first, then oldest first.
+- Field paths: `healthWarnings[0].condition`, `healthWarnings[0].severity` (`REQUIRED`, or
+  `INVALID_FORMAT` for an unknown value), …
+- Errors: `400 VALIDATION_FAILED`, `422 MEMBER_ARCHIVED`.
 
 ### `POST /{id}/archive`
 
@@ -323,6 +346,8 @@ Phone numbers are **not** unique (families share phones).
 
 ### `PUT /{id}/photo` — upload or replace
 
+**Not built yet** (mocks only).
+
 - `multipart/form-data` with a single part `file`: JPEG, PNG or WebP, at most 5 MB.
 - The server strips EXIF data and stores a square crop of at most 512 × 512 pixels.
 - `200 { "photoUrl": "…" }`.
@@ -332,7 +357,7 @@ Phone numbers are **not** unique (families share phones).
 
 ### `DELETE /{id}/photo`
 
-`204`. `photoUrl` becomes `null`.
+**Not built yet** (mocks only). `204`. `photoUrl` becomes `null`.
 
 ### `PUT /{id}/trainer` — assign trainer
 
@@ -340,15 +365,19 @@ Phone numbers are **not** unique (families share phones).
 - `200 Member`.
 - `trainerId` must be an `ACTIVE` staff user with role `TRAINER` whose branches include the
   member's home branch.
-- Errors: `422 TRAINER_NOT_ELIGIBLE` (also as a field error on `trainerId`).
+- Errors:
+  - `422 TRAINER_NOT_ELIGIBLE`, also with `fieldErrors: [{ field: "trainerId", code: "TRAINER_NOT_ELIGIBLE" }]`.
+  - `400 VALIDATION_FAILED` with `trainerId:INVALID_FORMAT` when `trainerId` is not a UUID.
+  - `422 MEMBER_ARCHIVED`.
 
 ### `POST /{id}/qr-token` — regenerate QR
 
 - No body.
-- `200 { "qrToken": "…" }`. The old token stops working immediately, so a printed card is
-  invalidated.
-- The attendance module resolves tokens through the member module's `api` package. There is no
-  public lookup endpoint here.
+- `200 { "qrToken": "…" }`: a fresh random URL-safe token (256 bits, 43 characters), unique
+  across all members. The old token stops working immediately, so a printed card is invalidated.
+- The attendance module resolves tokens with `MemberApi.findByQrToken` (see
+  [Module API](#module-api-for-other-modules)). There is no public lookup endpoint here.
+- Errors: `422 MEMBER_ARCHIVED`.
 
 ### Notes — `/{id}/notes`
 
@@ -360,9 +389,19 @@ Phone numbers are **not** unique (families share phones).
 | `DELETE /{id}/notes/{noteId}` | —                            | `204`                      | `404 NOTE_NOT_FOUND` |
 
 - Notes are for OWNER and RECEPTIONIST only. Either role can edit, pin or delete any note.
-- At most **5** notes can be pinned. A sixth returns `422 PIN_LIMIT_REACHED`.
+- At most **5** notes can be pinned. A sixth returns `422 PIN_LIMIT_REACHED`, on `POST` with
+  `pinned: true` and on `PATCH`. Sending `pinned: true` for a note that is already pinned is fine.
+- `body` is trimmed, then must be 1–2000 chars: `fieldErrors` `body:REQUIRED` or `body:TOO_LONG`.
+- `PATCH` changes only the fields sent (a missing or `null` field is left as it is). `updatedAt`
+  changes only if something changed.
+- `GET` ignores `sort` (the order is fixed) and caps `size` at 100. It works for archived members;
+  `POST`, `PATCH` and `DELETE` on an archived member return `422 MEMBER_ARCHIVED`.
+- A `noteId` that is not a note of this member (or not a UUID) is `404 NOTE_NOT_FOUND`.
+- `authorId` / `authorName` are the signed-in staff user; the name is stored with the note.
 
 ### Documents — `/{id}/documents`
+
+**Not built yet** (mocks only).
 
 | Method & path                       | Body                                                      | Success                     | Errors |
 | ----------------------------------- | --------------------------------------------------------- | --------------------------- | ------ |
@@ -381,6 +420,8 @@ from the response that returned it. A refetch of the member or the document list
 
 ## Member self-service — `/api/v1/me/profile` (role `MEMBER`)
 
+**Not built yet** (mocks only).
+
 `memberId` comes from `CurrentUser`, never from the URL.
 
 | Method & path       | Body | Success |
@@ -390,6 +431,43 @@ from the response that returned it. A refetch of the member or the document list
 
 Not used by the staff UI. It is listed here so that the portal (Member 5) and the backend share one
 shape.
+
+## Module API for other modules
+
+Other modules use the member module only through `com.fitora.member.api` and
+`com.fitora.member.events` (docs/contracts.md). Everything is scoped to the current tenant, and
+no entity is exposed.
+
+### `MemberApi` (`com.fitora.member.api`)
+
+| Method | Returns |
+| ------ | ------- |
+| `getSummary(memberId)` | `Optional<MemberSummary>`, any status |
+| `findByQrToken(qrToken)` | `Optional<MemberSummary>`, any status (the caller decides what an archived or inactive member may do). A regenerated (old) token finds nobody. |
+| `findPortalUserId(memberId)` | `Optional<UUID>`: the member's portal (`MEMBER`) user id; empty without a portal account (always, until auth creates them) or for an unknown member |
+| `findByTrainer(trainerId)` | `List<MemberSummary>`: ACTIVE and INACTIVE members assigned to the trainer, by member number |
+| `assignTrainer(memberId, trainerId)` | `MemberSummary`. Same rules as `PUT /{id}/trainer`; `null` unassigns. |
+| `searchForPicker(query, limit)` | `List<MemberPickerItem>`: ACTIVE and INACTIVE members matching `query` as [search](#get---search) does, by last name. A query under 2 characters returns nothing; `limit` is clamped to 1–50. |
+| `createFromLead(CreateMemberFromLead)` | `MemberSummary`. Registers an ACTIVE member exactly as `POST /` does (same [field rules](#field-rules) and field paths); `homeBranchId` is required, and `gender` / `idType` are the enum names as strings. |
+
+- `MemberSummary`: `id`, `memberNumber`, `firstName`, `lastName`, `preferredName`, `photoUrl`,
+  `status` (`MemberApiStatus`), `homeBranchId`, `homeBranchName`, `assignedTrainerId`,
+  `hasActiveHealthWarnings`, and `fullName()`.
+- `MemberPickerItem`: `id`, `memberNumber`, `firstName`, `lastName`, `preferredName`, `phone`,
+  `photoUrl`, `status`.
+- Errors are exceptions in the same package, carrying the codes of this document:
+  `MemberNotFoundException` (`MEMBER_NOT_FOUND`), `MemberRuleException` (`getStatus()`,
+  `getCode()`, e.g. `MEMBER_ARCHIVED`, `TRAINER_NOT_ELIGIBLE`, `ID_NUMBER_ALREADY_EXISTS`) and
+  `MemberValidationException` (`VALIDATION_FAILED` / `BRANCH_NOT_IN_TENANT` with field problems).
+  They extend `NotFoundException` / `ApiException` from `common`, so the shared handler renders them
+  on any endpoint, `fieldErrors` included.
+
+### `MemberCreatedEvent` (`com.fitora.member.events`)
+
+`MemberCreatedEvent(memberId, tenantId, memberNumber, homeBranchId, leadId, occurredAt)` is
+published as a Spring application event whenever a member is registered: at the desk (`leadId`
+null) or with `createFromLead`. It is published inside the registering transaction, so listen
+with `@TransactionalEventListener` (after commit) to ignore registrations that are rolled back.
 
 ## Audit
 
@@ -439,3 +517,6 @@ of that gym. Run the backend with the `dev` profile to seed the demo gyms: Atlas
 `…00b1`, Nugegoda `…00b2`) and Pulse Studio (`…00bb`; Kandy `…00b3`). Role checks and "the caller's
 own branches" (`403 FORBIDDEN`) come with auth; until then every request acts as an `OWNER`.
 **The `X-Dev-*` headers never reach production.**
+
+Staff users don't exist yet either: every trainer id counts as eligible and has no name (M2-3), and
+notes are written by the mock-auth receptionist (F5).

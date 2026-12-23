@@ -24,11 +24,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 @EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberTenantIsolationTests extends MemberApiTestBase {
 
-    /** A request as an OWNER of Pulse in its Kandy branch. */
-    private ResponseEntity<JsonNode> asPulse(HttpMethod method, String path, Object body) {
-        return callAs(PULSE, method, path, body, PULSE_BRANCH);
-    }
-
     @Test
     void storesTheTenantOnTheMemberAndItsChildRows() {
         UUID id = UUID.fromString(registered(validRegisterBody()).get("id").asText());

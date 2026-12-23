@@ -28,6 +28,14 @@ public interface MemberApi {
      */
     Optional<MemberSummary> findByQrToken(String qrToken);
 
+    /**
+     * The member's portal ({@code MEMBER}) user id, e.g. to notify them; empty when the member has
+     * no portal account or isn't in this tenant. The auth module will set it with the account.
+     */
+    default Optional<UUID> findPortalUserId(UUID memberId) {
+        return Optional.empty();
+    }
+
     /** Active and inactive members assigned to {@code trainerId}, by member number. */
     List<MemberSummary> findByTrainer(UUID trainerId);
 

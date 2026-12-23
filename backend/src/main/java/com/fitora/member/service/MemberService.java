@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,21 +28,34 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.ApiException;
+import com.fitora.common.api.BusinessRuleException;
+import com.fitora.common.api.PageResponse;
+import com.fitora.common.api.SequenceService;
 import com.fitora.common.api.TenantContext;
+import com.fitora.member.api.MemberNotFoundException;
+import com.fitora.member.api.MemberRuleException;
+import com.fitora.member.api.MemberValidationException;
+import com.fitora.member.api.MemberValidationException.FieldProblem;
 import com.fitora.member.domain.Address;
+import com.fitora.member.domain.EmergencyContact;
+import com.fitora.member.domain.HealthWarning;
 import com.fitora.member.domain.IdType;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.domain.PortalAccess;
+import com.fitora.member.events.MemberCreatedEvent;
 import com.fitora.member.repository.MemberRepository;
-import com.fitora.member.service.MemberValidationException.FieldProblem;
-import com.fitora.member.support.PageResponse;
+import com.fitora.member.support.MemberTrainerDirectory;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.ArchiveMemberRequest;
 import com.fitora.member.web.dto.EmergencyContactInput;
+import com.fitora.member.web.dto.EmergencyContactResponse;
 import com.fitora.member.web.dto.HealthWarningInput;
+import com.fitora.member.web.dto.HealthWarningResponse;
 import com.fitora.member.web.dto.MemberResponse;
 import com.fitora.member.web.dto.MemberSummaryResponse;
+import com.fitora.member.web.dto.QrTokenResponse;
 import com.fitora.member.web.dto.RegisterMemberRequest;
 import com.fitora.member.web.dto.UpdateMemberRequest;
 import com.fitora.tenant.api.BranchApi;
@@ -60,6 +74,11 @@ public class MemberService {
 
     public static final int MAX_PAGE_SIZE = 100;
 
+    private static final int QR_TOKEN_ATTEMPTS = 3;
+
+    /** Member numbers are {@code MEM-000001}, {@code MEM-000002}, ... per tenant. */
+    private static final String NUMBER_PREFIX = "MEM";
+
     /** Sortable request fields and the entity properties behind them. */
     private static final Map<String, String> SORTABLE = Map.of(
             "memberNumber", "memberSeq",
@@ -71,23 +90,28 @@ public class MemberService {
             EnumSet.of(MemberStatus.ACTIVE, MemberStatus.INACTIVE);
 
     private final MemberRepository members;
-    private final MemberNumberGenerator numbers;
+    private final SequenceService sequences;
     private final MemberTenantLock tenantLock;
     private final QrTokenGenerator qrTokens;
     private final MemberMapper mapper;
     private final BranchApi branches;
+    private final MemberTrainerDirectory trainers;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final ZoneId zone;
 
-    public MemberService(MemberRepository members, MemberNumberGenerator numbers,
+    public MemberService(MemberRepository members, SequenceService sequences,
             MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
-            BranchApi branches, Clock clock, ZoneId zone) {
+            BranchApi branches, MemberTrainerDirectory trainers,
+            ApplicationEventPublisher events, Clock clock, ZoneId zone) {
+        this.events = events;
         this.members = members;
-        this.numbers = numbers;
+        this.sequences = sequences;
         this.tenantLock = tenantLock;
         this.qrTokens = qrTokens;
         this.mapper = mapper;
         this.branches = branches;
+        this.trainers = trainers;
         this.clock = clock;
         this.zone = zone;
     }
@@ -101,18 +125,29 @@ public class MemberService {
      */
     @Transactional
     public MemberResponse register(RegisterMemberRequest request, UUID currentBranchId) {
-        UUID tenantId = TenantContext.requireTenantId();
         requireCurrentBranch(currentBranchId);
+        return mapper.toResponse(registerMember(request, currentBranchId, null));
+    }
+
+    /**
+     * Shared by the endpoint and {@code MemberApi.createFromLead}; call inside a transaction.
+     * Publishes {@link MemberCreatedEvent} ({@code leadId} may be null). The caller checks
+     * {@code currentBranchId} when it is an {@code X-Branch-Id}; a home branch outside this gym is
+     * {@code BRANCH_NOT_IN_TENANT} here.
+     */
+    Member registerMember(RegisterMemberRequest request, UUID currentBranchId, UUID leadId) {
+        UUID tenantId = TenantContext.requireTenantId();
         UUID homeBranchId = request.homeBranchId() != null ? request.homeBranchId() : currentBranchId;
         requireBranchOfTenant(homeBranchId);
         String idNumber = normaliseIdNumber(request.idNumber());
 
-        // The number generator takes the tenant lock, which also serialises the duplicate check.
-        MemberNumberGenerator.MemberNumber number = numbers.next(tenantId);
+        tenantLock.lock(tenantId);
         rejectDuplicateId(tenantId, request.idType(), idNumber, null);
+        String number = sequences.next(NUMBER_PREFIX);
+        int seq = Integer.parseInt(number.substring(NUMBER_PREFIX.length() + 1));
 
         Instant now = now();
-        Member member = new Member(tenantId, number.seq(), number.value(), qrTokens.newToken(), now);
+        Member member = new Member(tenantId, seq, number, unusedQrToken(), now);
         applyPersonalDetails(member, request.firstName(), request.lastName(), request.preferredName(),
                 request.phone(), request.email(), request.address());
         member.setGender(request.gender());
@@ -133,7 +168,10 @@ public class MemberService {
         // TODO(M2-auth): when createPortalAccess is true, ask the auth module to invite a MEMBER
         // user (409 EMAIL_ALREADY_EXISTS) and set portalAccess to INVITED. Until then it stays NONE.
         // TODO(F6): AuditService.record(MEMBER_REGISTERED).
-        return mapper.toResponse(members.saveAndFlush(member));
+        Member saved = members.saveAndFlush(member);
+        events.publishEvent(new MemberCreatedEvent(saved.getId(), tenantId, saved.getMemberNumber(),
+                saved.getHomeBranchId(), leadId, saved.getCreatedAt()));
+        return saved;
     }
 
     /**
@@ -169,7 +207,7 @@ public class MemberService {
         requireBranchOfTenant(homeBranchId);
         String email = normaliseEmail(request.email());
         if (email == null && member.getPortalAccess() != PortalAccess.NONE) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "EMAIL_REQUIRED_FOR_PORTAL",
+            throw new BusinessRuleException("EMAIL_REQUIRED_FOR_PORTAL",
                     "Email required for portal access",
                     "This member has portal access, so the email can't be cleared.");
         }
@@ -192,11 +230,88 @@ public class MemberService {
         return mapper.toResponse(members.saveAndFlush(member));
     }
 
+    /** Replaces the emergency contacts (already validated: 1 to 5). */
+    @Transactional
+    public List<EmergencyContactResponse> replaceEmergencyContacts(UUID id,
+            List<EmergencyContactInput> contacts) {
+        Member member = find(id);
+        requireNotArchived(member);
+        member.replaceEmergencyContacts(contacts.stream()
+                .map(c -> new EmergencyContact.Data(c.id(), c.name().strip(),
+                        c.relationship().strip(), c.phone(), blankToNull(c.alternatePhone())))
+                .toList());
+        member.touch(now());
+        // TODO(F6): AuditService.record(MEMBER_EMERGENCY_CONTACTS_UPDATED).
+        return mapper.toContacts(members.saveAndFlush(member));
+    }
+
+    /** Replaces the health warnings (already validated). Inactive ones are the history. */
+    @Transactional
+    public List<HealthWarningResponse> replaceHealthWarnings(UUID id,
+            List<HealthWarningInput> warnings) {
+        Member member = find(id);
+        requireNotArchived(member);
+        Instant now = now();
+        member.replaceHealthWarnings(warnings.stream()
+                .map(w -> new HealthWarning.Data(w.id(), w.condition().strip(), w.severity(),
+                        blankToNull(w.notes()), w.active() == null || w.active()))
+                .toList(), now);
+        member.touch(now);
+        // TODO(F6): AuditService.record(MEMBER_HEALTH_WARNINGS_UPDATED).
+        return mapper.toWarnings(members.saveAndFlush(member));
+    }
+
+    /** Assigns {@code trainerId}, or unassigns when it is {@code null}. */
+    @Transactional
+    public MemberResponse assignTrainer(UUID id, UUID trainerId) {
+        return mapper.toResponse(assignTrainerTo(id, trainerId));
+    }
+
+    /** Shared by the endpoint and {@code MemberApi}; call inside a transaction. */
+    Member assignTrainerTo(UUID id, UUID trainerId) {
+        Member member = find(id);
+        requireNotArchived(member);
+        if (trainerId != null
+                && !trainers.isEligible(member.getTenantId(), trainerId, member.getHomeBranchId())) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "TRAINER_NOT_ELIGIBLE",
+                    "Trainer not eligible",
+                    "Choose an active trainer who works at this member's home branch.",
+                    List.of(new FieldProblem("trainerId", "TRAINER_NOT_ELIGIBLE")));
+        }
+        member.assignTrainer(trainerId, now());
+        // TODO(F6): AuditService.record(MEMBER_TRAINER_ASSIGNED).
+        return members.saveAndFlush(member);
+    }
+
+    /** A fresh random token; the old one stops working. */
+    @Transactional
+    public QrTokenResponse regenerateQrToken(UUID id) {
+        Member member = find(id);
+        requireNotArchived(member);
+        member.regenerateQrToken(unusedQrToken(), now());
+        // TODO(F6): AuditService.record(MEMBER_QR_REGENERATED).
+        return new QrTokenResponse(members.saveAndFlush(member).getQrToken());
+    }
+
+    /**
+     * A token no member has. With 256 random bits a clash is practically impossible; the check
+     * makes it explicit and {@code uq_member_qr_token} is the backstop.
+     */
+    private String unusedQrToken() {
+        for (int attempt = 0; attempt < QR_TOKEN_ATTEMPTS; attempt++) {
+            String token = qrTokens.newToken();
+            if (!members.existsByQrToken(token)) {
+                return token;
+            }
+        }
+        throw new IllegalStateException("No unused QR token after " + QR_TOKEN_ATTEMPTS + " attempts");
+    }
+
     @Transactional
     public MemberResponse archive(UUID id, ArchiveMemberRequest request) {
         Member member = find(id);
         if (member.isArchived()) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ALREADY_ARCHIVED",
+            throw new BusinessRuleException("MEMBER_ALREADY_ARCHIVED",
                     "Member already archived", "This member is already archived.");
         }
         // TODO(M2-auth): disable the member's portal user and revoke their sessions.
@@ -211,7 +326,7 @@ public class MemberService {
         UUID tenantId = TenantContext.requireTenantId();
         Member member = find(id);
         if (!member.isArchived()) {
-            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_NOT_ARCHIVED",
+            throw new BusinessRuleException("MEMBER_NOT_ARCHIVED",
                     "Member not archived", "Only an archived member can be restored.");
         }
         tenantLock.lock(tenantId);
@@ -227,7 +342,8 @@ public class MemberService {
                 .orElseThrow(MemberNotFoundException::new);
     }
 
-    private static void requireNotArchived(Member member) {
+    /** {@code 422 MEMBER_ARCHIVED}: every write except restore needs a non-archived member. */
+    static void requireNotArchived(Member member) {
         if (member.isArchived()) {
             throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ARCHIVED",
                     "Member archived", "Restore the member before changing it.");
@@ -242,7 +358,7 @@ public class MemberService {
      */
     private void requireCurrentBranch(UUID branchId) {
         if (!branches.isBranchOfCurrentTenant(branchId)) {
-            throw new MemberRuleException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
                     "You can't act in this branch.");
         }
     }
