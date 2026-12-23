@@ -444,6 +444,7 @@ no entity is exposed.
 | ------ | ------- |
 | `getSummary(memberId)` | `Optional<MemberSummary>`, any status |
 | `findByQrToken(qrToken)` | `Optional<MemberSummary>`, any status (the caller decides what an archived or inactive member may do). A regenerated (old) token finds nobody. |
+| `findPortalUserId(memberId)` | `Optional<UUID>`: the member's portal (`MEMBER`) user id; empty without a portal account (always, until auth creates them) or for an unknown member |
 | `findByTrainer(trainerId)` | `List<MemberSummary>`: ACTIVE and INACTIVE members assigned to the trainer, by member number |
 | `assignTrainer(memberId, trainerId)` | `MemberSummary`. Same rules as `PUT /{id}/trainer`; `null` unassigns. |
 | `searchForPicker(query, limit)` | `List<MemberPickerItem>`: ACTIVE and INACTIVE members matching `query` as [search](#get---search) does, by last name. A query under 2 characters returns nothing; `limit` is clamped to 1–50. |
@@ -458,6 +459,8 @@ no entity is exposed.
   `MemberNotFoundException` (`MEMBER_NOT_FOUND`), `MemberRuleException` (`getStatus()`,
   `getCode()`, e.g. `MEMBER_ARCHIVED`, `TRAINER_NOT_ELIGIBLE`, `ID_NUMBER_ALREADY_EXISTS`) and
   `MemberValidationException` (`VALIDATION_FAILED` / `BRANCH_NOT_IN_TENANT` with field problems).
+  They extend `NotFoundException` / `ApiException` from `common`, so the shared handler renders them
+  on any endpoint, `fieldErrors` included.
 
 ### `MemberCreatedEvent` (`com.fitora.member.events`)
 
