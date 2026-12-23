@@ -12,7 +12,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -21,10 +23,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fitora.member.api.MemberApi;
 import com.fitora.member.api.MemberRuleException;
 import com.fitora.member.api.MemberValidationException.FieldProblem;
-import com.fitora.member.support.DevMemberTenantProvider;
 import com.fitora.member.support.MemberTrainerDirectory;
 
 /** {@code PUT /api/v1/members/{id}/trainer}. Staff users don't exist yet, so eligibility is mocked. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberTrainerTests extends MemberApiTestBase {
 
     static final UUID TRAINER = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
@@ -39,7 +41,7 @@ class MemberTrainerTests extends MemberApiTestBase {
     @BeforeEach
     void eligibleTrainer() {
         when(trainers.isEligible(any(), any(), any())).thenReturn(false);
-        when(trainers.isEligible(DevMemberTenantProvider.DEV_TENANT_ID, TRAINER, MAIN_BRANCH))
+        when(trainers.isEligible(ATLAS, TRAINER, MAIN_BRANCH))
                 .thenReturn(true);
         when(trainers.trainerName(eq(TRAINER))).thenReturn("Saman Kumara");
     }
@@ -122,6 +124,15 @@ class MemberTrainerTests extends MemberApiTestBase {
     void anUnknownMemberIsNotFound() {
         assertProblem(put(trainerPath(UUID.randomUUID().toString()), Map.of("trainerId", TRAINER)),
                 HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+    }
+
+    @Test
+    void anotherTenantsMemberIsNotFound() {
+        String id = registered(validRegisterBody()).get("id").asText();
+
+        assertProblem(asPulse(HttpMethod.PUT, trainerPath(id), Map.of("trainerId", TRAINER)),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertThat(get(MEMBERS + "/" + id).getBody().get("assignedTrainerId").isNull()).isTrue();
     }
 
     private static String trainerPath(String id) {

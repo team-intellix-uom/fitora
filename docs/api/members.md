@@ -13,9 +13,8 @@ Change this file first, then the code. The frontend mocks
 | Photo, documents ([Files](#files)) | **Not built yet** (mocks only) |
 | `/me/profile` | **Not built yet** (mocks only) |
 
-Until the shared core is merged, the built endpoints run with stand-ins: one fixed dev tenant
-(F4), no authentication, role or branch-access checks and no audit log (F5/F6), every trainer id
-counts as eligible (staff users, M2-3), and note authors are the mock-auth receptionist (F5).
+The built endpoints still run without real authentication and without an audit log; see
+[Development stand-ins](#development-stand-ins-until-auth).
 
 - Base path: `/api/v1/members`
 - Member self-service: `/api/v1/me/profile`
@@ -63,7 +62,9 @@ branch; otherwise it returns `403 FORBIDDEN`.
 - **By-id endpoints** (`/{id}/…`) work for any member whose home branch is one of the caller's
   branches (owners: all branches), whatever `X-Branch-Id` is. A link to a member keeps working after
   the user switches branch. Any other member returns `403 FORBIDDEN`.
-- A missing `X-Branch-Id` on search or register returns `400 BRANCH_REQUIRED`.
+- A missing `X-Branch-Id` on search or register returns `400 BRANCH_REQUIRED`. An `X-Branch-Id`
+  that is not a branch of this gym (unknown, or another gym's) is never one of the caller's
+  branches, so it returns `403 FORBIDDEN`.
 
 ### Roles
 
@@ -340,6 +341,8 @@ Phone numbers are **not** unique (families share phones).
   - `422 MEMBER_NOT_ARCHIVED`.
   - `409 ID_NUMBER_ALREADY_EXISTS`, when another member registered with the same ID while this one
     was archived.
+- UI: before registering, the wizard searches `status=ARCHIVED` by the entered ID (confirming
+  `idType` + `idNumber` on the profile) and, on a match, offers Restore / Register as new / Cancel.
 
 ### `PUT /{id}/photo` — upload or replace
 
@@ -500,3 +503,17 @@ Note text is never copied into the audit log.
 | `DOCUMENT_NOT_FOUND`             | 404    | documents |
 | `NOTE_NOT_FOUND`                 | 404    | notes |
 | `PIN_LIMIT_REACHED`              | 422    | notes |
+
+## Development stand-ins (until auth)
+
+There is no authentication yet (TODO(F5)). The backend uses the tenant module's stand-ins
+([`tenant.md`](tenant.md#development-stand-ins-until-auth)): the tenant comes from `TenantContext`,
+bound per request from `X-Dev-Tenant-Id` (default: Atlas Fitness, `…00aa`). Branches are checked
+through the tenant module's `BranchApi`, so `X-Branch-Id` and `homeBranchId` must be real branches
+of that gym. Run the backend with the `dev` profile to seed the demo gyms: Atlas Fitness (Colombo
+`…00b1`, Nugegoda `…00b2`) and Pulse Studio (`…00bb`; Kandy `…00b3`). Role checks and "the caller's
+own branches" (`403 FORBIDDEN`) come with auth; until then every request acts as an `OWNER`.
+**The `X-Dev-*` headers never reach production.**
+
+Staff users don't exist yet either: every trainer id counts as eligible and has no name (M2-3), and
+notes are written by the mock-auth receptionist (F5).

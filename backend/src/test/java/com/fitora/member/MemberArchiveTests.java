@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code POST /api/v1/members/{id}/archive} and {@code /restore}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberArchiveTests extends MemberApiTestBase {
 
     @Test

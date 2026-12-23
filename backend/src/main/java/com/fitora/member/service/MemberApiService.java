@@ -19,6 +19,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.CreateMemberFromLead;
 import com.fitora.member.api.MemberApi;
 import com.fitora.member.api.MemberPickerItem;
@@ -30,7 +31,6 @@ import com.fitora.member.domain.IdType;
 import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.repository.MemberRepository;
-import com.fitora.member.support.MemberTenantProvider;
 import com.fitora.member.web.dto.AddressDto;
 import com.fitora.member.web.dto.EmergencyContactInput;
 import com.fitora.member.web.dto.RegisterMemberRequest;
@@ -49,15 +49,13 @@ class MemberApiService implements MemberApi {
     private final MemberRepository members;
     private final MemberService service;
     private final MemberMapper mapper;
-    private final MemberTenantProvider tenants;
     private final Validator validator;
 
     MemberApiService(MemberRepository members, MemberService service, MemberMapper mapper,
-            MemberTenantProvider tenants, Validator validator) {
+            Validator validator) {
         this.members = members;
         this.service = service;
         this.mapper = mapper;
-        this.tenants = tenants;
         this.validator = validator;
     }
 
@@ -67,7 +65,7 @@ class MemberApiService implements MemberApi {
         if (memberId == null) {
             return Optional.empty();
         }
-        return members.findByIdAndTenantId(memberId, tenants.currentTenantId())
+        return members.findByIdAndTenantId(memberId, TenantContext.requireTenantId())
                 .map(mapper::toApiSummary);
     }
 
@@ -77,7 +75,7 @@ class MemberApiService implements MemberApi {
         if (qrToken == null || qrToken.isBlank()) {
             return Optional.empty();
         }
-        return members.findByQrTokenAndTenantId(qrToken.strip(), tenants.currentTenantId())
+        return members.findByQrTokenAndTenantId(qrToken.strip(), TenantContext.requireTenantId())
                 .map(mapper::toApiSummary);
     }
 
@@ -88,7 +86,7 @@ class MemberApiService implements MemberApi {
             return List.of();
         }
         return members.findByTenantIdAndAssignedTrainerIdAndStatusNotOrderByMemberSeqAsc(
-                        tenants.currentTenantId(), trainerId, MemberStatus.ARCHIVED)
+                        TenantContext.requireTenantId(), trainerId, MemberStatus.ARCHIVED)
                 .stream()
                 .map(mapper::toApiSummary)
                 .toList();
@@ -109,7 +107,7 @@ class MemberApiService implements MemberApi {
         }
         int size = Math.min(Math.max(limit, 1), MAX_PICKER_LIMIT);
         return members.findAll(
-                        inTenant(tenants.currentTenantId()).and(hasStatusIn(NOT_ARCHIVED)).and(match),
+                        inTenant(TenantContext.requireTenantId()).and(hasStatusIn(NOT_ARCHIVED)).and(match),
                         PageRequest.of(0, size, PICKER_ORDER))
                 .stream()
                 .map(mapper::toPickerItem)

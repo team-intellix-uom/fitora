@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -13,6 +14,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,7 @@ import org.springframework.http.ResponseEntity;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code POST /api/v1/members}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberRegistrationTests extends MemberApiTestBase {
 
     @Test
@@ -41,7 +44,7 @@ class MemberRegistrationTests extends MemberApiTestBase {
         assertThat(member.get("email").asText()).isEqualTo("nimal@example.com");
         assertThat(member.get("idNumber").asText()).isEqualTo("199407201234");
         assertThat(member.get("homeBranchId").asText()).isEqualTo(MAIN_BRANCH.toString());
-        assertThat(member.get("homeBranchName").asText()).isEqualTo("Main branch");
+        assertThat(member.get("homeBranchName").asText()).isEqualTo(MAIN_BRANCH_NAME);
         assertThat(member.get("joinedOn").asText()).isEqualTo(today().toString());
         assertThat(member.get("portalAccess").asText()).isEqualTo("NONE");
         assertThat(member.get("qrToken").asText()).matches("[A-Za-z0-9_-]{43}");
@@ -101,7 +104,10 @@ class MemberRegistrationTests extends MemberApiTestBase {
         Map<String, Object> body = validRegisterBody();
         body.put("homeBranchId", OTHER_BRANCH.toString());
 
-        assertThat(registered(body).get("homeBranchId").asText()).isEqualTo(OTHER_BRANCH.toString());
+        JsonNode member = registered(body);
+
+        assertThat(member.get("homeBranchId").asText()).isEqualTo(OTHER_BRANCH.toString());
+        assertThat(member.get("homeBranchName").asText()).isEqualTo(OTHER_BRANCH_NAME);
     }
 
     @Test
@@ -200,6 +206,34 @@ class MemberRegistrationTests extends MemberApiTestBase {
     void requiresTheBranchHeader() {
         assertProblem(call(HttpMethod.POST, MEMBERS, validRegisterBody(), null),
                 HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED");
+    }
+
+    @Test
+    void forbidsABranchHeaderOutsideThisGym() {
+        assertProblem(call(HttpMethod.POST, MEMBERS, validRegisterBody(), PULSE_BRANCH),
+                HttpStatus.FORBIDDEN, "FORBIDDEN");
+        assertProblem(call(HttpMethod.POST, MEMBERS, validRegisterBody(), UUID.randomUUID()),
+                HttpStatus.FORBIDDEN, "FORBIDDEN");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member", Long.class)).isZero();
+    }
+
+    @Test
+    void rejectsAHomeBranchOfAnotherGym() {
+        Map<String, Object> body = validRegisterBody();
+        body.put("homeBranchId", PULSE_BRANCH.toString());
+
+        JsonNode problem = assertProblem(register(body), HttpStatus.BAD_REQUEST,
+                "BRANCH_NOT_IN_TENANT");
+
+        assertThat(fieldErrors(problem)).containsExactly("homeBranchId:BRANCH_NOT_IN_TENANT");
+    }
+
+    @Test
+    void rejectsAnUnknownHomeBranch() {
+        Map<String, Object> body = validRegisterBody();
+        body.put("homeBranchId", UUID.randomUUID().toString());
+
+        assertProblem(register(body), HttpStatus.BAD_REQUEST, "BRANCH_NOT_IN_TENANT");
     }
 
     @Test

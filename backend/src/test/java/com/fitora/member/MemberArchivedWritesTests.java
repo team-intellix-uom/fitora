@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import com.fitora.member.api.MemberRuleException;
  * Every write to an archived member other than restore is {@code 422 MEMBER_ARCHIVED}
  * (docs/api/members.md), and leaves the member unchanged.
  */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberArchivedWritesTests extends MemberApiTestBase {
 
     @Autowired

@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.MemberNotFoundException;
 import com.fitora.member.api.MemberRuleException;
 import com.fitora.member.domain.Member;
@@ -19,7 +20,6 @@ import com.fitora.member.domain.MemberNote;
 import com.fitora.member.repository.MemberNoteRepository;
 import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.support.MemberCurrentStaff;
-import com.fitora.member.support.MemberTenantProvider;
 import com.fitora.member.support.PageResponse;
 import com.fitora.member.web.dto.CreateNoteRequest;
 import com.fitora.member.web.dto.MemberNoteResponse;
@@ -39,15 +39,13 @@ public class MemberNoteService {
 
     private final MemberRepository members;
     private final MemberNoteRepository notes;
-    private final MemberTenantProvider tenants;
     private final MemberCurrentStaff currentStaff;
     private final Clock clock;
 
     public MemberNoteService(MemberRepository members, MemberNoteRepository notes,
-            MemberTenantProvider tenants, MemberCurrentStaff currentStaff, Clock clock) {
+            MemberCurrentStaff currentStaff, Clock clock) {
         this.members = members;
         this.notes = notes;
-        this.tenants = tenants;
         this.currentStaff = currentStaff;
         this.clock = clock;
     }
@@ -55,7 +53,7 @@ public class MemberNoteService {
     /** Also for archived members. Any {@code sort} in the request is ignored. */
     @Transactional(readOnly = true)
     public PageResponse<MemberNoteResponse> list(UUID memberId, Pageable pageable) {
-        UUID tenantId = tenants.currentTenantId();
+        UUID tenantId = TenantContext.requireTenantId();
         members.findByIdAndTenantId(memberId, tenantId).orElseThrow(MemberNotFoundException::new);
         int size = Math.min(Math.max(pageable.getPageSize(), 1), MemberService.MAX_PAGE_SIZE);
         return PageResponse.of(notes.findByTenantIdAndMemberId(tenantId, memberId,
@@ -100,7 +98,7 @@ public class MemberNoteService {
     }
 
     private Member lockWritable(UUID memberId) {
-        Member member = members.findForUpdate(memberId, tenants.currentTenantId())
+        Member member = members.findForUpdate(memberId, TenantContext.requireTenantId())
                 .orElseThrow(MemberNotFoundException::new);
         MemberService.requireNotArchived(member);
         return member;

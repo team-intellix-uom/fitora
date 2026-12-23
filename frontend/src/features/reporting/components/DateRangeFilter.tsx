@@ -1,4 +1,4 @@
-import { FormField, Input } from '@/components/ui';
+import { FormField, Input, Select } from '@/components/ui';
 import { cn } from '@/lib/utils/cn';
 
 import {
@@ -7,8 +7,6 @@ import {
   useDashboardFilters,
   type DateRangePreset,
 } from '../useDashboardFilters';
-
-import { Select } from './Select';
 
 export interface DateRangeFilterProps {
   className?: string;

@@ -3,6 +3,8 @@ package com.fitora.member.domain;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.fitora.common.domain.TenantScopedEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -17,7 +19,7 @@ import jakarta.persistence.Version;
  */
 @Entity
 @Table(name = "member_note")
-public class MemberNote {
+public class MemberNote extends TenantScopedEntity {
 
     /** Pinned notes per member (docs/api/members.md). */
     public static final int PIN_LIMIT = 5;
@@ -25,10 +27,6 @@ public class MemberNote {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    // TODO(F4): extend TenantScopedEntity once the tenant core is merged.
-    @Column(name = "tenant_id", nullable = false, updatable = false)
-    private UUID tenantId;
 
     @Column(name = "member_id", nullable = false, updatable = false)
     private UUID memberId;
@@ -60,7 +58,7 @@ public class MemberNote {
 
     public MemberNote(Member member, String body, boolean pinned, UUID authorId, String authorName,
             Instant now) {
-        this.tenantId = member.getTenantId();
+        super(member.getTenantId());
         this.memberId = member.getId();
         this.body = body;
         this.pinned = pinned;
@@ -86,10 +84,6 @@ public class MemberNote {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getTenantId() {
-        return tenantId;
     }
 
     public UUID getMemberId() {

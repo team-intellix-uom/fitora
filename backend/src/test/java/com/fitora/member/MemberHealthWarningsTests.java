@@ -7,12 +7,15 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code PUT /api/v1/members/{id}/health-warnings}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberHealthWarningsTests extends MemberApiTestBase {
 
     @Test
@@ -109,9 +112,9 @@ class MemberHealthWarningsTests extends MemberApiTestBase {
     @Test
     void anotherTenantsMemberIsNotFound() {
         String id = registered(validRegisterBody()).get("id").asText();
-        moveToOtherTenant(id);
 
-        assertProblem(put(warningsPath(id), List.of()), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertProblem(asPulse(HttpMethod.PUT, warningsPath(id), List.of()),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
     }
 
     private static String warningsPath(String id) {

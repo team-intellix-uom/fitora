@@ -9,12 +9,15 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code PUT /api/v1/members/{id}/emergency-contacts}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberEmergencyContactsTests extends MemberApiTestBase {
 
     @Test
@@ -118,9 +121,8 @@ class MemberEmergencyContactsTests extends MemberApiTestBase {
     @Test
     void anotherTenantsMemberIsNotFound() {
         String id = registered(validRegisterBody()).get("id").asText();
-        moveToOtherTenant(id);
 
-        assertProblem(put(contactsPath(id),
+        assertProblem(asPulse(HttpMethod.PUT, contactsPath(id),
                         List.of(contact(null, "Ravi Silva", "Brother", "+94713334445", null))),
                 HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
     }

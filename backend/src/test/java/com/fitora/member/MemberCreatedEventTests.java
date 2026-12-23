@@ -11,6 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.http.HttpStatus;
@@ -21,12 +22,12 @@ import com.fitora.member.api.MemberApi;
 import com.fitora.member.api.MemberRuleException;
 import com.fitora.member.api.MemberSummary;
 import com.fitora.member.events.MemberCreatedEvent;
-import com.fitora.member.support.DevMemberTenantProvider;
 
 /**
  * {@link MemberCreatedEvent}, seen the way another module would: an after-commit listener. Only
  * committed registrations are announced.
  */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberCreatedEventTests extends MemberApiTestBase {
 
     /** A test configuration is itself a bean, so it can listen. */
@@ -58,7 +59,7 @@ class MemberCreatedEventTests extends MemberApiTestBase {
 
         assertThat(listener.received).singleElement().satisfies(event -> {
             assertThat(event.memberId()).hasToString(member.get("id").asText());
-            assertThat(event.tenantId()).isEqualTo(DevMemberTenantProvider.DEV_TENANT_ID);
+            assertThat(event.tenantId()).isEqualTo(ATLAS);
             assertThat(event.memberNumber()).isEqualTo("MEM-000001");
             assertThat(event.homeBranchId()).isEqualTo(MAIN_BRANCH);
             assertThat(event.leadId()).isNull();

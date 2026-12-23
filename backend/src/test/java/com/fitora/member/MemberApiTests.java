@@ -10,10 +10,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.CreateMemberFromLead;
 import com.fitora.member.api.MemberApi;
 import com.fitora.member.api.MemberApiStatus;
@@ -25,6 +27,7 @@ import com.fitora.member.api.MemberValidationException;
 import com.fitora.member.api.MemberValidationException.FieldProblem;
 
 /** {@link MemberApi}, the member module's API for other modules. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberApiTests extends MemberApiTestBase {
 
     static final UUID TRAINER = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
@@ -45,7 +48,7 @@ class MemberApiTests extends MemberApiTestBase {
         assertThat(summary.photoUrl()).isNull();
         assertThat(summary.status()).isEqualTo(MemberApiStatus.ACTIVE);
         assertThat(summary.homeBranchId()).isEqualTo(MAIN_BRANCH);
-        assertThat(summary.homeBranchName()).isEqualTo("Main branch");
+        assertThat(summary.homeBranchName()).isEqualTo(MAIN_BRANCH_NAME);
         assertThat(summary.hasActiveHealthWarnings()).isTrue();
 
         put(MEMBERS + "/" + id + "/health-warnings", List.of());
@@ -58,9 +61,10 @@ class MemberApiTests extends MemberApiTestBase {
     @Test
     void getSummaryDoesNotFindUnknownOrOtherTenantMembers() {
         String id = registered(validRegisterBody()).get("id").asText();
-        moveToOtherTenant(id);
 
-        assertThat(api.getSummary(UUID.fromString(id))).isEmpty();
+        try (TenantContext.Scope ignored = TenantContext.enter(PULSE)) {
+            assertThat(api.getSummary(UUID.fromString(id))).isEmpty();
+        }
         assertThat(api.getSummary(UUID.randomUUID())).isEmpty();
         assertThat(api.getSummary(null)).isEmpty();
     }
@@ -79,8 +83,9 @@ class MemberApiTests extends MemberApiTestBase {
         assertThat(api.findByQrToken("")).isEmpty();
         assertThat(api.findByQrToken(null)).isEmpty();
 
-        moveToOtherTenant(id);
-        assertThat(api.findByQrToken(fresh)).isEmpty();
+        try (TenantContext.Scope ignored = TenantContext.enter(PULSE)) {
+            assertThat(api.findByQrToken(fresh)).isEmpty();
+        }
     }
 
     @Test

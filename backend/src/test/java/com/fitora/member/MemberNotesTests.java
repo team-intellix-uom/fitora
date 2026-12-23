@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -16,6 +18,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fitora.member.support.DevMemberCurrentStaff;
 
 /** {@code /api/v1/members/{id}/notes}: list, add, edit/pin, delete. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberNotesTests extends MemberApiTestBase {
 
     @Test
@@ -167,11 +170,19 @@ class MemberNotesTests extends MemberApiTestBase {
     void anotherTenantsMemberIsNotFound() {
         String id = registered(validRegisterBody()).get("id").asText();
         String noteId = addNote(id, "Text", false);
-        moveToOtherTenant(id);
 
-        assertProblem(get(notesPath(id)), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
-        assertProblem(post(notesPath(id), Map.of("body", "New")), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
-        assertProblem(delete(notePath(id, noteId)), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertProblem(asPulse(HttpMethod.GET, notesPath(id), null),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertProblem(asPulse(HttpMethod.POST, notesPath(id), Map.of("body", "New")),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertProblem(asPulse(HttpMethod.PATCH, notePath(id, noteId), Map.of("body", "Hijack")),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertProblem(asPulse(HttpMethod.DELETE, notePath(id, noteId), null),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertThat(get(notesPath(id)).getBody().get("content").get(0).get("body").asText())
+                .isEqualTo("Text");
+        assertThat(jdbc.queryForList("SELECT tenant_id FROM member_note", UUID.class))
+                .containsExactly(ATLAS);
     }
 
     private String addNote(String memberId, String body, boolean pinned) {

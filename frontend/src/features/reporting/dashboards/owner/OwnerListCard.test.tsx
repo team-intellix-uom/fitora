@@ -1,5 +1,7 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Inbox } from 'lucide-react';
+import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/render';
 
@@ -48,5 +50,28 @@ describe('OwnerListCard', () => {
       'href',
       '/app/classes',
     );
+  });
+
+  it('shows the error with Retry instead of the items, and keeps the module link', async () => {
+    const onRetry = vi.fn();
+    renderWithProviders(
+      <OwnerListCard
+        title="Overdue follow-ups"
+        icon={Inbox}
+        emptyTitle="None"
+        emptyMessage="Nothing here"
+        action={{ label: 'View leads', to: '/app/leads' }}
+        items={[{ id: '1', title: 'Should not show' }]}
+        error={{ message: 'Could not load follow-ups', onRetry }}
+      />,
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Could not load follow-ups');
+    expect(screen.queryByText('Should not show')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing here')).not.toBeInTheDocument();
+    await userEvent.setup().click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'View leads' })).toHaveAttribute('href', '/app/leads');
   });
 });

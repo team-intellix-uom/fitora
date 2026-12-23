@@ -10,6 +10,7 @@ export const OWNER_KPI_ORDER = [
   'visits_period',
   'expiring_30d',
   'lead_conversion_rate',
+  'followups_due',
 ] as const;
 
 /** The response's metrics in OWNER_KPI_ORDER, extra metrics appended. */

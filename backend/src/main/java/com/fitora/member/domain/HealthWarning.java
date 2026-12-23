@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.fitora.common.domain.TenantScopedEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -22,7 +24,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "member_health_warning")
-public class HealthWarning {
+public class HealthWarning extends TenantScopedEntity {
 
     /** The editable fields of a warning; {@code id} names an existing row to keep, or is null. */
     public record Data(UUID id, String condition, Severity severity, String notes, boolean active) {
@@ -31,9 +33,6 @@ public class HealthWarning {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    @Column(name = "tenant_id", nullable = false, updatable = false)
-    private UUID tenantId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "member_id", nullable = false, updatable = false)
@@ -63,8 +62,8 @@ public class HealthWarning {
 
     HealthWarning(Member member, String condition, Severity severity, String notes, boolean active,
             Instant now) {
+        super(member.getTenantId());
         this.member = member;
-        this.tenantId = member.getTenantId();
         this.condition = condition;
         this.severity = severity;
         this.notes = notes;
@@ -93,10 +92,6 @@ public class HealthWarning {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getTenantId() {
-        return tenantId;
     }
 
     public Member getMember() {

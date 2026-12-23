@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** {@code POST /api/v1/members/{id}/qr-token}. */
+@EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
 class MemberQrTokenTests extends MemberApiTestBase {
 
     @Test
@@ -60,9 +63,9 @@ class MemberQrTokenTests extends MemberApiTestBase {
     @Test
     void anotherTenantsMemberIsNotFound() {
         String id = registered(validRegisterBody()).get("id").asText();
-        moveToOtherTenant(id);
 
-        assertProblem(post(qrPath(id), null), HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        assertProblem(asPulse(HttpMethod.POST, qrPath(id), null),
+                HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
     }
 
     private static String qrPath(String id) {

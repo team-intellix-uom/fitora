@@ -1,12 +1,10 @@
 import { Clock, DoorOpen, ShieldX, Users } from 'lucide-react';
 
-import { Button, EmptyState, FormField, Input, Skeleton } from '@/components/ui';
+import { Button, EmptyState, FormField, Input, KpiCard, Skeleton } from '@/components/ui';
 import { formatDate } from '@/lib/utils/date';
 
 import { useDailySummaryQuery } from '../api';
 import { formatHour } from '../dates';
-
-import { KpiCard } from './KpiCard';
 
 /** Gym opening hours shown on the chart; busier hours outside it still count in the totals. */
 const FIRST_HOUR = 5;
@@ -48,25 +46,25 @@ export function DailySummaryView({ date, onDateChange }: DailySummaryViewProps) 
             <KpiCard
               label="Visits"
               icon={DoorOpen}
-              isLoading={summary.isPending}
+              loading={summary.isPending}
               value={data?.totalVisits}
             />
             <KpiCard
               label="Members"
               icon={Users}
-              isLoading={summary.isPending}
+              loading={summary.isPending}
               value={data?.uniqueMembers}
             />
             <KpiCard
               label="Denied at the desk"
               icon={ShieldX}
-              isLoading={summary.isPending}
+              loading={summary.isPending}
               value={data?.deniedAttempts}
             />
             <KpiCard
               label="Busiest hour"
               icon={Clock}
-              isLoading={summary.isPending}
+              loading={summary.isPending}
               value={data?.peakHour == null ? '—' : formatHour(data.peakHour)}
             />
           </div>
