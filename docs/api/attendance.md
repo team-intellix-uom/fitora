@@ -1,7 +1,10 @@
 # Attendance & Gym Access API (Module 9)
 
-Status: **draft contract**. The backend is not built yet, and the frontend builds against mocks
-(`frontend/src/features/attendance/mocks.ts`). Change this file first, then the code.
+Status: **backend in progress (M5-2)**. `POST /check-in` and `POST /{visitId}/check-out` are served
+by `com.fitora.attendance`; the other endpoints still run only on the mocks
+(`frontend/src/features/attendance/mocks.ts`). Where this file and the frontend
+(`types.ts`, `api.ts`, `mocks.ts`) disagreed, the frontend was taken as correct. Change this file
+first, then the code.
 
 - Base path: `/api/v1/attendance`
 - Content type: `application/json` (CSV export: `text/csv`).
@@ -39,18 +42,20 @@ Members see their own visits through `/api/v1/me/attendance`. That endpoint is n
 ## Access reason codes
 
 The check-in decision comes from Member 3's `MembershipValidationApi`. Attendance adds no codes of its own.
+`MEMBER_ARCHIVED` is decided by attendance from the member's status, before the membership is checked.
+`message` is a fixed English text per code (last column).
 
-| `reasonCode`           | `allowed` | Meaning                                                       | Context fields used by the UI |
-| ---------------------- | --------- | ------------------------------------------------------------- | ----------------------------- |
-| `OK`                   | true      | Valid membership, right branch, inside allowed hours           | `planName`, `endDate`, `daysLeft` |
-| `NO_MEMBERSHIP`        | false     | Member has never had a membership, or none is current          | — |
-| `NOT_STARTED`          | false     | The next membership starts later                               | `startDate` |
-| `EXPIRED`              | false     | The latest membership ended                                    | `endDate` |
-| `FROZEN`               | false     | Membership is frozen                                           | `frozenUntil` |
-| `CANCELLED`            | false     | Membership was cancelled                                       | — |
-| `BRANCH_NOT_ALLOWED`   | false     | The plan is not valid at the current branch                    | `allowedBranchNames` |
-| `OUTSIDE_ALLOWED_TIME` | false     | The plan has allowed hours (e.g. off-peak) and now is outside them | `allowedHours` |
-| `MEMBER_ARCHIVED`      | false     | The member record is archived                                  | — |
+| `reasonCode`           | `allowed` | Meaning                                                       | Context fields used by the UI | `message` |
+| ---------------------- | --------- | ------------------------------------------------------------- | ----------------------------- | --------- |
+| `OK`                   | true      | Valid membership, right branch, inside allowed hours           | `planName`, `endDate`, `daysLeft` | Access granted |
+| `NO_MEMBERSHIP`        | false     | Member has never had a membership, or none is current          | — | No active membership |
+| `NOT_STARTED`          | false     | The next membership starts later                               | `startDate` | Membership has not started |
+| `EXPIRED`              | false     | The latest membership ended                                    | `endDate` | Membership expired |
+| `FROZEN`               | false     | Membership is frozen                                           | `frozenUntil` | Membership is frozen |
+| `CANCELLED`            | false     | Membership was cancelled                                       | — | Membership was cancelled |
+| `BRANCH_NOT_ALLOWED`   | false     | The plan is not valid at the current branch                    | `allowedBranchNames` | Membership is not valid at this branch |
+| `OUTSIDE_ALLOWED_TIME` | false     | The plan has allowed hours (e.g. off-peak) and now is outside them | `allowedHours` | Outside the allowed hours of the plan |
+| `MEMBER_ARCHIVED`      | false     | The member record is archived                                  | — | Member is archived |
 
 ## Types
 
@@ -65,8 +70,8 @@ interface MemberSummary {
   id: UUID;
   memberNumber: string;      // "MEM-000123"
   fullName: string;
-  phone: string | null;
-  photoUrl: string | null;   // served after a tenant check; null = show initials
+  phone: string | null;      // null until Member Records' summary carries it (Requests in contracts.md)
+  photoUrl: string | null;   // served after a tenant check; null = show initials (always null in visit lists)
 }
 
 interface MembershipSnapshot {
@@ -128,8 +133,12 @@ Request — exactly one of:
 { "memberId": "7a1c…" }
 ```
 
-`qrToken` comes from the member card (camera or USB scanner). `memberId` is sent after a staff
-member search (`method = MANUAL`).
+`qrToken` comes from the member card (camera or USB scanner, `method = QR`). `memberId` is sent after
+a staff member search (`method = MANUAL`). A blank `qrToken` counts as missing.
+
+The checks run in this order, and the first failure answers: role (403) → `X-Branch-Id` (400
+`BRANCH_REQUIRED`) → exactly one of `qrToken` / `memberId` (400) → member (404) → open visit at this
+branch (409) → decision (200).
 
 `200` returns a `CheckInResult` for **both** granted and denied decisions. A denied attempt is a
 normal, recorded outcome, so it is not an error. It counts in `deniedAttempts` and is audited with
@@ -139,7 +148,7 @@ normal, recorded outcome, so it is not an error. It counts in `deniedAttempts` a
 {
   "allowed": false,
   "reasonCode": "EXPIRED",
-  "message": "Membership expired on 2026-10-12",
+  "message": "Membership expired",
   "visitId": null,
   "checkedInAt": null,
   "member": { "id": "…", "memberNumber": "MEM-000104", "fullName": "Kamal Silva", "phone": "+94771234567", "photoUrl": null },
@@ -153,9 +162,9 @@ normal, recorded outcome, so it is not an error. It counts in `deniedAttempts` a
 
 | Status | code                 | Meaning / UI |
 | ------ | -------------------- | ------------ |
-| 409    | `ALREADY_CHECKED_IN` | The member has an open visit at this branch. Extensions: `visitId`, `checkedInAt`, `member` (`MemberSummary`). UI: "Already checked in at 08:15" with a Check-out action. |
+| 409    | `ALREADY_CHECKED_IN` | The member has an open visit at this branch (an open visit at another branch doesn't block). Extensions: `visitId`, `checkedInAt`, `member` (`MemberSummary`). UI: "Already checked in at 08:15" with a Check-out action. |
 | 404    | `MEMBER_NOT_FOUND`   | Unknown QR token or member id, **including another tenant's member**. |
-| 400    | `VALIDATION_FAILED`  | Neither or both of `qrToken` / `memberId`. |
+| 400    | `VALIDATION_FAILED`  | Neither or both of `qrToken` / `memberId` (`fieldErrors`: `qrToken` / `INVALID`), or a malformed `memberId`. |
 
 ### `POST /attendance/{visitId}/check-out`
 
@@ -164,9 +173,19 @@ No body. `200` returns the closed `Visit`.
 | Status | code                  | Meaning |
 | ------ | --------------------- | ------- |
 | 409    | `ALREADY_CHECKED_OUT` | The visit is already closed. |
-| 404    | `NOT_FOUND`           | Unknown visit, or another branch/tenant's visit. |
+| 404    | `NOT_FOUND`           | Unknown visit, or another branch/tenant's visit (also a non-UUID `visitId`). |
 
-Open visits are closed automatically at midnight `Asia/Colombo` (`checkedOutAt` = 23:59:59 local).
+Open visits are closed automatically at midnight `Asia/Colombo` (`checkedOutAt` = 23:59:59 local of
+the check-in day). The backend closes a gym's visits from earlier days at the start of its next
+attendance request, so a visit is never seen open on a later day.
+
+## Development stand-ins (until auth and membership)
+
+- **Caller**: until F5's `CurrentUser`, the role and branches come from `X-Dev-Role` and
+  `X-Dev-Branch-Ids` (defaults `fitora.dev.role` / `fitora.dev.branch-ids`), and the gym from
+  `X-Dev-Tenant-Id`, as in [tenant.md](tenant.md). Never sent in production.
+- **Decision**: until Member 3's `MembershipValidationApi`, every member who isn't archived gets
+  `OK` with `membership: null`.
 
 ### `GET /attendance/occupancy`
 
