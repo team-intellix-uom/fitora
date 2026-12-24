@@ -389,6 +389,40 @@ Profile `dev` only, never in production. Passwords come from
 An account is created only when it is missing, so changing a password in the file does not change an
 existing account.
 
+## Calling the API locally
+
+Start the backend with profile `dev` (see the [README](../../README.md#backend)) and use a
+[dev account](#dev-accounts).
+
+**bash / Git Bash**
+
+```bash
+# 1. Log in. Leave out tenantSlug for the super admin.
+curl -s http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"tenantSlug":"atlas-fitness","email":"owner@atlasfitness.lk","password":"Password1"}'
+
+# 2. Copy the value of "accessToken" from the response.
+TOKEN="<token>"
+
+# 3. Call another endpoint, here the members of the Colombo branch.
+curl -s http://localhost:8080/api/v1/members \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-Branch-Id: 00000000-0000-0000-0000-0000000000b1"
+```
+
+**PowerShell**
+
+```powershell
+$login = Invoke-RestMethod http://localhost:8080/api/v1/auth/login -Method Post -ContentType application/json -Body '{"tenantSlug":"atlas-fitness","email":"owner@atlasfitness.lk","password":"Password1"}'
+Invoke-RestMethod http://localhost:8080/api/v1/members -Headers @{ Authorization = "Bearer $($login.accessToken)"; "X-Branch-Id" = "00000000-0000-0000-0000-0000000000b1" }
+```
+
+- Branch ids: `GET /api/v1/branches` with the token (no `X-Branch-Id` needed). The demo ones are Colombo
+  `…00b1`, Nugegoda `…00b2` (Atlas) and Kandy `…00b3` (Pulse).
+- The token lasts 15 minutes; after that you get `401 UNAUTHENTICATED`, so log in again.
+- `403 FORBIDDEN` means the role isn't allowed or the branch isn't one of the user's.
+
 ## Error code index
 
 | code                            | Status | Endpoint(s)                     |
