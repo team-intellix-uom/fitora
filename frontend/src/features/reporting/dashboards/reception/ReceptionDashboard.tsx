@@ -6,6 +6,8 @@ import { DateRangeFilter } from '../../components/DateRangeFilter';
 import { formatDateLine } from '../../dates';
 
 import { BusyHoursCard } from './BusyHoursCard';
+import { ExpiringSoonCard } from './ExpiringSoonCard';
+import { FollowUpsDueCard } from './FollowUpsDueCard';
 import { useReceptionDashboard } from './receptionData';
 import { ReceptionKpis } from './ReceptionKpis';
 
@@ -43,6 +45,8 @@ export function ReceptionDashboard() {
       }
     >
       {!isError && <BusyHoursCard className="md:col-span-2" data={data} loading={isPending} />}
+      {!isError && <ExpiringSoonCard data={data} loading={isPending} />}
+      <FollowUpsDueCard />
     </DashboardLayout>
   );
 }
