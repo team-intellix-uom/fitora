@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 
+import { tokenStore } from '@/lib/auth';
+import { createMockUser } from '@/lib/auth/mockAuth';
 import { ATLAS_COLOMBO_BRANCH_ID, ATLAS_NUGEGODA_BRANCH_ID } from '@/mocks/db';
 import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
@@ -58,8 +60,12 @@ function serveReception(): Array<Record<string, string>> {
   return seen;
 }
 
-const renderDashboard = (route = '/app/reception') =>
-  renderWithProviders(<ReceptionDashboard />, { route, user: 'RECEPTIONIST' });
+function renderDashboard(route = '/app/reception') {
+  // The CRM mocks (Follow-ups due card) read the caller from the token.
+  const user = createMockUser('RECEPTIONIST');
+  tokenStore.set(`mock.${user.id}`);
+  return renderWithProviders(<ReceptionDashboard />, { route, user });
+}
 
 const card = (label: string) => screen.getByText(label).closest('li')!;
 
@@ -90,6 +96,18 @@ describe('ReceptionDashboard', () => {
     const region = await screen.findByRole('region', { name: 'Busy hours' });
     const summary = summariseSeries(DATA.series, 'count');
     await waitFor(() => expect(region).toHaveTextContent(summary));
+  });
+
+  it('shows the Expiring soon and Follow-ups due lists', async () => {
+    serveReception();
+    renderDashboard();
+
+    const expiring = await screen.findByRole('region', { name: 'Expiring soon' });
+    await waitFor(() =>
+      expect(expiring).toHaveTextContent('9 memberships expire in the next 7 days.'),
+    );
+    const followUps = screen.getByRole('region', { name: 'Follow-ups due' });
+    expect(await within(followUps).findByText('Nimali Perera')).toBeInTheDocument();
   });
 
   it('loads this month for the receptionist’s own branch, ignoring a branchId in the URL', async () => {
