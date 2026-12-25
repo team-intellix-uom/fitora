@@ -4,5 +4,7 @@ package com.fitora.member.api;
 public enum MemberApiStatus {
     ACTIVE,
     INACTIVE,
-    ARCHIVED
+    ARCHIVED,
+    /** Personal data erased; the name reads "Erased member". Treat it like ARCHIVED. */
+    ERASED
 }

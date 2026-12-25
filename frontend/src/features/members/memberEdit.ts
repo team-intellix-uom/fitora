@@ -50,20 +50,20 @@ export function detailsDefaults(m: Member): MemberDetailsInput {
     lastName: m.lastName,
     preferredName: m.preferredName ?? '',
     gender: m.gender,
-    dateOfBirth: m.dateOfBirth,
+    dateOfBirth: m.dateOfBirth ?? '',
     homeBranchId: m.homeBranchId,
     joinedOn: m.joinedOn,
-    phone: formatPhone(m.phone),
+    phone: formatPhone(m.phone ?? ''),
     email: m.email ?? '',
     address: {
-      line1: m.address.line1,
-      line2: m.address.line2 ?? '',
-      city: m.address.city,
-      postalCode: m.address.postalCode ?? '',
+      line1: m.address?.line1 ?? '',
+      line2: m.address?.line2 ?? '',
+      city: m.address?.city ?? '',
+      postalCode: m.address?.postalCode ?? '',
     },
-    idType: m.idType,
-    idNumber: m.idNumber,
-    // An archived member can't be edited; the drawer is not offered for them.
+    idType: m.idType ?? '',
+    idNumber: m.idNumber ?? '',
+    // An archived or erased member can't be edited; the drawer is not offered for them.
     status: m.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
   };
 }

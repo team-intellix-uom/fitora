@@ -104,6 +104,12 @@ export async function restoreMember(id: UUID) {
   return data;
 }
 
+/** OWNER only, archived members only; can't be undone. */
+export async function eraseMember(id: UUID) {
+  const { data } = await apiClient.post<Member>(`/members/${id}/erase`);
+  return data;
+}
+
 /**
  * The archived member registered with this exact ID, or null. Search has no ID
  * filter and its rows carry no ID, so each hit is confirmed against the profile.
@@ -126,7 +132,7 @@ export async function findArchivedMemberById(
     if (
       member.status === 'ARCHIVED' &&
       member.idType === idType &&
-      normalizeIdNumber(member.idNumber) === normalized
+      normalizeIdNumber(member.idNumber ?? '') === normalized
     ) {
       return member;
     }
@@ -350,6 +356,20 @@ export function useArchiveMemberMutation(id: UUID) {
 export function useRestoreMemberMutation(id: UUID) {
   const saved = useMemberSaved();
   return useMutation({ mutationFn: () => restoreMember(id), onSuccess: saved });
+}
+
+export function useEraseMemberMutation(id: UUID) {
+  const qc = useQueryClient();
+  const saved = useMemberSaved();
+  return useMutation({
+    mutationFn: () => eraseMember(id),
+    onSuccess: (member) => {
+      // Don't keep the deleted notes and documents in the cache.
+      void qc.resetQueries({ queryKey: memberKeys.notes(id) });
+      void qc.resetQueries({ queryKey: memberKeys.documents(id) });
+      return saved(member);
+    },
+  });
 }
 
 /** Restore with the id chosen at call time (the registration wizard's archived match). */
