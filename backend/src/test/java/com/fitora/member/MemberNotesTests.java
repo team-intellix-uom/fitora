@@ -15,7 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fitora.member.support.DevMemberCurrentStaff;
 
 /** {@code /api/v1/members/{id}/notes}: list, add, edit/pin, delete. */
 @EnabledIf("com.fitora.member.MemberApiTestBase#databaseAvailable")
@@ -31,8 +30,8 @@ class MemberNotesTests extends MemberApiTestBase {
         JsonNode note = response.getBody();
         assertThat(note.get("body").asText()).isEqualTo("Prefers mornings");
         assertThat(note.get("pinned").asBoolean()).isFalse();
-        assertThat(note.get("authorId").asText()).isEqualTo(DevMemberCurrentStaff.DEV_USER_ID.toString());
-        assertThat(note.get("authorName").asText()).isEqualTo(DevMemberCurrentStaff.DEV_USER_NAME);
+        assertThat(note.get("authorId").asText()).isEqualTo("00000000-0000-0000-0000-000000000002");
+        assertThat(note.get("authorName").asText()).isEqualTo("Nimal Perera");
         assertThat(note.get("createdAt").asText()).isEqualTo(note.get("updatedAt").asText());
         assertThat(response.getHeaders().getLocation()).hasToString(
                 http.getRootUri() + notesPath(id) + "/" + note.get("id").asText());

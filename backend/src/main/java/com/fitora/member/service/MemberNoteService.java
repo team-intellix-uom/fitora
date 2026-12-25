@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.auth.api.CurrentUser;
 import com.fitora.common.api.BusinessRuleException;
 import com.fitora.common.api.NotFoundException;
 import com.fitora.common.api.PageResponse;
@@ -20,7 +21,6 @@ import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberNote;
 import com.fitora.member.repository.MemberNoteRepository;
 import com.fitora.member.repository.MemberRepository;
-import com.fitora.member.support.MemberCurrentStaff;
 import com.fitora.member.web.dto.CreateNoteRequest;
 import com.fitora.member.web.dto.MemberNoteResponse;
 import com.fitora.member.web.dto.UpdateNoteRequest;
@@ -39,14 +39,14 @@ public class MemberNoteService {
 
     private final MemberRepository members;
     private final MemberNoteRepository notes;
-    private final MemberCurrentStaff currentStaff;
+    private final CurrentUser currentUser;
     private final Clock clock;
 
     public MemberNoteService(MemberRepository members, MemberNoteRepository notes,
-            MemberCurrentStaff currentStaff, Clock clock) {
+            CurrentUser currentUser, Clock clock) {
         this.members = members;
         this.notes = notes;
-        this.currentStaff = currentStaff;
+        this.currentUser = currentUser;
         this.clock = clock;
     }
 
@@ -67,9 +67,8 @@ public class MemberNoteService {
         if (pinned) {
             requirePinRoom(member);
         }
-        // TODO(F5): author from CurrentUser.
-        MemberNote note = new MemberNote(member, request.body(), pinned, currentStaff.userId(),
-                currentStaff.fullName(), now());
+        MemberNote note = new MemberNote(member, request.body(), pinned, currentUser.id(),
+                currentUser.fullName(), now());
         return toResponse(notes.saveAndFlush(note));
     }
 
