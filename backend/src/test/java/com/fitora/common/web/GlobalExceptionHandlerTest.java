@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -43,8 +46,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 
 /** Every mapping of {@link GlobalExceptionHandler}, against a throwaway controller. */
 class GlobalExceptionHandlerTest {
@@ -241,21 +242,14 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void accessDeniedIs403AndAuthenticationFailureIs401() throws Exception {
-        problem(throwing(named("org.springframework.security.access.AccessDeniedException")),
-                HttpStatus.FORBIDDEN, "FORBIDDEN");
-        problem(throwing(named("org.springframework.security.core.AuthenticationException")),
+        problem(throwing(new AccessDeniedException("denied")), HttpStatus.FORBIDDEN, "FORBIDDEN");
+        problem(throwing(new InsufficientAuthenticationException("no token")),
                 HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
     }
 
     @Test
     void subclassesOfAccessDeniedAreMatchedToo() throws Exception {
-        Class<? extends RuntimeException> denied =
-                type("org.springframework.security.access.AccessDeniedException");
-        Class<? extends RuntimeException> sub = new ByteBuddy().subclass(denied)
-                .name("org.springframework.security.authorization.AuthorizationDeniedException")
-                .make().load(denied.getClassLoader(), ClassLoadingStrategy.Default.WRAPPER)
-                .getLoaded();
-        problem(throwing(sub.getDeclaredConstructor().newInstance()), HttpStatus.FORBIDDEN,
+        problem(throwing(new AuthorizationDeniedException("denied")), HttpStatus.FORBIDDEN,
                 "FORBIDDEN");
     }
 
@@ -282,17 +276,5 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail").value("Something went wrong."))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("hunter2", "IllegalStateException", "db-01");
-    }
-
-    private static RuntimeException named(String className) throws Exception {
-        return type(className).getDeclaredConstructor().newInstance();
-    }
-
-    /** A stand-in for a Spring Security exception, which isn't on the classpath. */
-    private static Class<? extends RuntimeException> type(String className) {
-        return new ByteBuddy().subclass(RuntimeException.class).name(className).make()
-                .load(GlobalExceptionHandlerTest.class.getClassLoader(),
-                        ClassLoadingStrategy.Default.WRAPPER)
-                .getLoaded();
     }
 }

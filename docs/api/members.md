@@ -507,16 +507,15 @@ Note text is never copied into the audit log.
 | `NOTE_NOT_FOUND`                 | 404    | notes |
 | `PIN_LIMIT_REACHED`              | 422    | notes |
 
-## Development stand-ins (until auth)
+## Not enforced yet
 
-There is no authentication yet (TODO(F5)). The backend uses the tenant module's stand-ins
-([`tenant.md`](tenant.md#development-stand-ins-until-auth)): the tenant comes from `TenantContext`,
-bound per request from `X-Dev-Tenant-Id` (default: Atlas Fitness, `…00aa`). Branches are checked
-through the tenant module's `BranchApi`, so `X-Branch-Id` and `homeBranchId` must be real branches
-of that gym. Run the backend with the `dev` profile to seed the demo gyms: Atlas Fitness (Colombo
-`…00b1`, Nugegoda `…00b2`) and Pulse Studio (`…00bb`; Kandy `…00b3`). Role checks and "the caller's
-own branches" (`403 FORBIDDEN`) come with auth; until then every request acts as an `OWNER`.
-**The `X-Dev-*` headers never reach production.**
+Authentication is in place ([`auth.md`](auth.md)): every endpoint needs an `OWNER` or `RECEPTIONIST`,
+`X-Branch-Id` must be one of the caller's branches, and notes carry the signed-in user as their author.
+Run the backend with the `dev` profile for the demo gyms and [dev accounts](auth.md#dev-accounts).
 
-Staff users don't exist yet either: every trainer id counts as eligible and has no name (M2-3), and
-notes are written by the mock-auth receptionist (F5).
+Still to do in this module:
+
+- `TRAINER` gets `403 FORBIDDEN` everywhere, instead of read-only access to assigned members.
+- A receptionist can open or change, by id, a member of another branch of the same gym, and can set a
+  `homeBranchId` outside their own branches.
+- Every trainer id counts as eligible and has no name (M2-3).

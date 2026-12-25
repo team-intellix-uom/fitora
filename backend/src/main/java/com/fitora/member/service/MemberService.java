@@ -66,8 +66,8 @@ import com.fitora.tenant.api.BranchApi;
  * it: a member of another tenant is simply not found. Branches are checked through
  * {@link BranchApi}.
  *
- * <p>TODO(F5): role checks and "caller may act in this branch" (403 FORBIDDEN) once auth's
- * {@code CurrentUser} is merged.
+ * <p>TODO(M2): for non-owners also check that the member's home branch is one of the caller's
+ * ({@code CurrentUser.canActIn}, 403 FORBIDDEN). Roles are checked by the controllers.
  */
 @Service
 public class MemberService {
@@ -354,7 +354,7 @@ public class MemberService {
      * {@code 403 FORBIDDEN} unless the {@code X-Branch-Id} is a branch of this gym: it can't be one
      * of the caller's branches otherwise (docs/api/members.md#branch-access).
      *
-     * <p>TODO(F5): also 403 when it isn't one of the caller's own branches (non-owners).
+     * <p>TODO(M2): also 403 when it isn't one of the caller's own branches (non-owners).
      */
     private void requireCurrentBranch(UUID branchId) {
         if (!branches.isBranchOfCurrentTenant(branchId)) {
@@ -363,7 +363,7 @@ public class MemberService {
         }
     }
 
-    // TODO(F5): also check that the caller may act in this branch (403 FORBIDDEN otherwise).
+    // TODO(M2): also check that the caller may act in this branch (403 FORBIDDEN otherwise).
     private void requireBranchOfTenant(UUID branchId) {
         if (!branches.isBranchOfCurrentTenant(branchId)) {
             throw new MemberValidationException("BRANCH_NOT_IN_TENANT",

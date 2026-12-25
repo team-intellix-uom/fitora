@@ -1,6 +1,9 @@
 spring:
   application:
     name: fitora
+  autoconfigure:
+    # Users come from the auth module; without this Spring Boot adds a generated-password user.
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   # Local default = the docker-compose database; override with env vars elsewhere.
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/fitora}
@@ -43,6 +46,15 @@ management:
 fitora:
   # Business dates (LocalDate) use this zone unless a gym/branch sets its own.
   default-timezone: Asia/Colombo
+  auth:
+    # Signs the access tokens (HS256): at least 32 bytes, required except with profile "dev", which
+    # makes up a random one per start.
+    jwt-secret: ${JWT_SECRET:}
+    # The browser origin allowed to call the API (CORS).
+    frontend-url: ${FRONTEND_URL:http://localhost:5173}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    refresh-cookie-secure: true
   # Temporary caller while there is no authentication (tenant module's DevCurrentCaller): requests
   # act as this role, gym and branches unless X-Dev-Role / X-Dev-Tenant-Id / X-Dev-Branch-Ids say
   # otherwise. Ids are the frontend's demo data (Atlas Fitness, Colombo); run with profile "dev"

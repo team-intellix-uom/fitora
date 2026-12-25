@@ -1,0 +1,11 @@
+# Profile "dev" only: local development with demo data. Never use it in production.
+fitora:
+  auth:
+    # http://localhost: not every browser stores Secure cookies there.
+    refresh-cookie-secure: false
+    # Demo accounts (docs/api/auth.md#dev-accounts), created by DevUserSeeder.
+    dev-accounts:
+      super-admin-password: Password1
+      owner-password: Password1
+      receptionist-password: Password1
+      trainer-password: Password1
