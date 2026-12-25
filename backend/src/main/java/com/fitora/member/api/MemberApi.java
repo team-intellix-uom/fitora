@@ -19,7 +19,7 @@ public interface MemberApi {
     /** Pickers return at most this many rows. */
     int MAX_PICKER_LIMIT = 50;
 
-    /** Any status, archived included. */
+    /** Any status, archived and erased included. */
     Optional<MemberSummary> getSummary(UUID memberId);
 
     /**
@@ -44,7 +44,8 @@ public interface MemberApi {
      * {@code PUT /api/v1/members/{id}/trainer}.
      *
      * @throws MemberNotFoundException no such member in this tenant
-     * @throws MemberRuleException {@code 422 MEMBER_ARCHIVED} or {@code 422 TRAINER_NOT_ELIGIBLE}
+     * @throws MemberRuleException {@code 422 MEMBER_ARCHIVED}, {@code 422 MEMBER_ERASED} or
+     *         {@code 422 TRAINER_NOT_ELIGIBLE}
      */
     MemberSummary assignTrainer(UUID memberId, UUID trainerId);
 
