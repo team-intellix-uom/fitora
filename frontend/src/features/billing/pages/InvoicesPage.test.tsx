@@ -11,10 +11,8 @@ import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
 import { MOCK_MEMBERS } from '../mocks';
-import { allowSlowRenders, signInAs } from '../testUtils';
+import { signInAs } from '../testUtils';
 import type { CreateServiceInvoiceRequest, InvoiceSummary } from '../types';
-
-allowSlowRenders();
 
 const ROUTE = '/app/billing/invoices';
 

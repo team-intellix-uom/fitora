@@ -7,12 +7,10 @@ import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderWithProviders } from '@/test/render';
 
 import { computeTotals, type LineInput } from '../lib/money';
-import { allowSlowRenders, signInAs } from '../testUtils';
+import { signInAs } from '../testUtils';
 import type { Invoice } from '../types';
 
 import { ServiceInvoiceForm } from './ServiceInvoiceForm';
-
-allowSlowRenders();
 
 type TestLine = LineInput & { description: string };
 
