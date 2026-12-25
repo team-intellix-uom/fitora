@@ -1,6 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 
+import { formatMetricValue, getDashboard, summariseSeries } from '@/features/reporting';
+import { tokenStore } from '@/lib/auth';
+import { createMockUser } from '@/lib/auth/mockAuth';
+import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
@@ -14,11 +18,26 @@ beforeAll(async () => {
   await import('./ReceptionHomePage');
 }, 30_000);
 
+// The busy-hours chart (Recharts) needs ResizeObserver, which jsdom does not have.
+beforeAll(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
 /** First app mount in a worker can exceed 1 s on a busy machine; it's setup. */
 const PAGE_READY_TIMEOUT_MS = 5_000;
 
 async function renderReception() {
-  const ui = renderApp({ route: '/app/reception', user: 'RECEPTIONIST' });
+  // The CRM mocks (Follow-ups due) read the caller from the token.
+  const receptionist = createMockUser('RECEPTIONIST');
+  tokenStore.set(`mock.${receptionist.id}`);
+  const ui = renderApp({ route: '/app/reception', user: receptionist });
   await screen.findByRole('heading', { name: 'Reception' }, { timeout: PAGE_READY_TIMEOUT_MS });
   return ui;
 }
@@ -202,9 +221,77 @@ describe('ReceptionHomePage', () => {
     });
   });
 
-  it('shows the placeholder widgets', async () => {
-    await renderReception();
-    expect(screen.getByRole('heading', { name: 'Expiring today' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Follow-ups' })).toBeInTheDocument();
+  describe('overview', () => {
+    /** The reception mock's answer for this month at the receptionist's branch (Colombo). */
+    const expected = () => {
+      const today = colomboToday();
+      return getDashboard('reception', {
+        from: `${today.slice(0, 8)}01`,
+        to: today,
+        branchId: ATLAS_COLOMBO_BRANCH_ID,
+      });
+    };
+
+    it('shows the KPI values for this month, with occupancy only once', async () => {
+      const data = await expected();
+      await renderReception();
+
+      const kpis = await screen.findByRole('list', { name: 'Key figures' });
+      const labels = ['Check-ins today', 'Visits', 'Expiring in 7 days', 'Lead follow-ups due'];
+      const cards = within(kpis).getAllByRole('listitem');
+      expect(cards).toHaveLength(labels.length);
+      labels.forEach((label, i) => {
+        const metric = data.metrics.find((m) => m.label === label)!;
+        expect(cards[i]).toHaveTextContent(label);
+        expect(cards[i]).toHaveTextContent(formatMetricValue(metric.value!, metric.unit));
+      });
+      expect(within(kpis).queryByText('Inside now')).toBeNull();
+      expect(screen.getAllByText('In the gym now')).toHaveLength(1);
+    });
+
+    it('shows the busy-hours chart summary', async () => {
+      const data = await expected();
+      await renderReception();
+
+      const chart = await screen.findByRole('region', { name: 'Busy hours' });
+      const series = data.series.filter((s) => s.key === 'checkins_by_hour');
+      await waitFor(() => expect(chart).toHaveTextContent(summariseSeries(series, 'count')));
+    });
+
+    it('shows the Expiring soon and Follow-ups due lists', async () => {
+      const data = await expected();
+      const expiring = data.metrics.find((m) => m.key === 'expiring_7d')!.value!;
+      await renderReception();
+
+      const expiringCard = await screen.findByRole('region', { name: 'Expiring soon' });
+      const count = formatMetricValue(expiring, 'count');
+      const message = new RegExp(`${count} memberships? expires? in the next 7 days`);
+      await waitFor(() => expect(expiringCard).toHaveTextContent(message));
+      expect(within(expiringCard).getByRole('link', { name: 'View all' })).toHaveAttribute(
+        'href',
+        '/app/memberships/expiring?days=7',
+      );
+
+      const followUps = screen.getByRole('region', { name: 'Follow-ups due' });
+      expect(await within(followUps).findByText('Nimali Perera')).toBeInTheDocument();
+      expect(within(followUps).getByRole('link', { name: 'View all' })).toHaveAttribute(
+        'href',
+        '/app/leads?followUp=DUE',
+      );
+    });
+
+    it('shows a banner with Try again when the overview fails, and check-in still works', async () => {
+      server.use(
+        http.get(apiUrl('/dashboards/reception'), () =>
+          HttpResponse.json({ title: 'Boom' }, { status: 500 }),
+        ),
+      );
+      const { user } = await renderReception();
+
+      expect(await screen.findByText('Could not load the overview')).toBeInTheDocument();
+      await user.type(screen.getByLabelText('Card code'), 'QR-MEM-0102{Enter}');
+      const card = await screen.findByRole('region', { name: 'Check-in result' });
+      expect(within(card).getByRole('heading', { name: 'Access granted' })).toBeInTheDocument();
+    });
   });
 });
