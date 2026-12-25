@@ -21,7 +21,7 @@ import {
   useMemberQuery,
   useUploadMemberDocumentMutation,
 } from '../../api';
-import { DOCUMENT_CATEGORY_LABEL, formatBytes } from '../../display';
+import { DOCUMENT_CATEGORY_LABEL, formatBytes, isReadOnlyMember } from '../../display';
 import {
   DOCUMENT_DESCRIPTION_MAX,
   DOCUMENT_LIMIT,
@@ -38,14 +38,16 @@ export default function DocumentsTab({ memberId }: MemberProfileTabProps) {
   const remove = useDeleteMemberDocumentMutation(memberId);
   const [deleting, setDeleting] = useState<MemberDocument | null>(null);
 
-  const readOnly = member?.status === 'ARCHIVED';
+  const readOnly = !!member && isReadOnlyMember(member);
   const count = documents.data?.length ?? 0;
 
   return (
     <div className="flex flex-col gap-4">
       {readOnly ? (
         <p className="rounded-lg border border-border bg-carbon-50 p-3 text-sm text-muted">
-          This member is archived. Restore them to add or remove documents.
+          {member.status === 'ERASED'
+            ? "This member's personal data was erased, documents included."
+            : 'This member is archived. Restore them to add or remove documents.'}
         </p>
       ) : (
         <UploadForm memberId={memberId} full={count >= DOCUMENT_LIMIT} />

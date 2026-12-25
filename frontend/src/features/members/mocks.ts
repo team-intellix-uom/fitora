@@ -198,6 +198,11 @@ function createMembersMocks() {
     problem({ status: 403, code: 'FORBIDDEN', message });
   const memberNotFound = () => notFound('MEMBER_NOT_FOUND', 'Member not found');
   const unprocessable = (code: string, message: string) => problem({ status: 422, code, message });
+  const erasedProblem = () =>
+    unprocessable(
+      'MEMBER_ERASED',
+      "This member's personal data was erased, so the record can't be changed.",
+    );
 
   // -------------------------------------------------------------------------
   // Seed data
@@ -356,6 +361,7 @@ function createMembersMocks() {
       healthWarnings,
       archivedAt: status === 'ARCHIVED' ? daysAgo(3 + i) : null,
       archiveReason: status === 'ARCHIVED' ? 'Moved abroad' : null,
+      erasedAt: null,
       createdAt,
       updatedAt: createdAt,
     };
@@ -545,10 +551,11 @@ function createMembersMocks() {
     return member;
   }
 
-  /** loadMember + a writable (not archived) check. */
+  /** loadMember + a writable (not archived or erased) check. */
   function loadWritable(caller: Caller, id: string | readonly string[] | undefined) {
     const member = loadMember(caller, id);
     if (member instanceof Response) return member;
+    if (member.status === 'ERASED') return erasedProblem();
     if (member.status === 'ARCHIVED') {
       return unprocessable('MEMBER_ARCHIVED', 'Restore this member before changing them');
     }
@@ -772,7 +779,7 @@ function createMembersMocks() {
   function matchesSearch(m: StoredMember, raw: string): boolean {
     const q = raw.trim().toLowerCase();
     if (q.length < 2) return true;
-    const words = [m.firstName, m.lastName, m.preferredName ?? '', m.email ?? '', m.idNumber]
+    const words = [m.firstName, m.lastName, m.preferredName ?? '', m.email ?? '', m.idNumber ?? '']
       .join(' ')
       .toLowerCase();
     if (words.includes(q) || `${m.firstName} ${m.lastName}`.toLowerCase().includes(q)) return true;
@@ -781,10 +788,11 @@ function createMembersMocks() {
     // Member number without "MEM-", or a phone number in local or E.164 form.
     const digits = q.replace(/\D/g, '');
     if (digits.length < 2 || !/^(mem-?)?[\d\s+()-]+$/.test(q)) return false;
-    const localPhone = m.phone.startsWith('+94') ? `0${m.phone.slice(3)}` : m.phone;
+    const phone = m.phone ?? '';
+    const localPhone = phone.startsWith('+94') ? `0${phone.slice(3)}` : phone;
     return (
       m.memberNumber.slice('MEM-'.length).includes(digits) ||
-      m.phone.includes(digits) ||
+      phone.includes(digits) ||
       localPhone.includes(digits)
     );
   }
@@ -925,6 +933,7 @@ function createMembersMocks() {
         healthWarnings: toWarnings(valid.healthWarnings ?? []),
         archivedAt: null,
         archiveReason: null,
+        erasedAt: null,
         createdAt: at,
         updatedAt: at,
       };
@@ -1031,6 +1040,7 @@ function createMembersMocks() {
       if (caller instanceof Response) return caller;
       const member = loadMember(caller, params.id);
       if (member instanceof Response) return member;
+      if (member.status === 'ERASED') return erasedProblem();
       if (member.status === 'ARCHIVED') {
         return unprocessable('MEMBER_ALREADY_ARCHIVED', 'This member is already archived');
       }
@@ -1054,10 +1064,11 @@ function createMembersMocks() {
       if (caller instanceof Response) return caller;
       const member = loadMember(caller, params.id);
       if (member instanceof Response) return member;
+      if (member.status === 'ERASED') return erasedProblem();
       if (member.status !== 'ARCHIVED') {
         return unprocessable('MEMBER_NOT_ARCHIVED', 'This member is not archived');
       }
-      const dup = duplicateId(member.idType, member.idNumber, member.id);
+      const dup = duplicateId(member.idType ?? '', member.idNumber ?? '', member.id);
       if (dup) return dup;
       Object.assign(member, {
         status: 'ACTIVE',
@@ -1065,6 +1076,46 @@ function createMembersMocks() {
         archiveReason: null,
         updatedAt: now(),
       } satisfies Partial<StoredMember>);
+      return HttpResponse.json(view(member));
+    }),
+
+    http.post<IdParams>(apiUrl('/members/:id/erase'), ({ request, params }) => {
+      const caller = authorize(request);
+      if (caller instanceof Response) return caller;
+      if (caller.role !== 'OWNER') return forbidden('Only the owner can erase personal data');
+      const member = loadMember(caller, params.id);
+      if (member instanceof Response) return member;
+      if (member.status === 'ERASED') return erasedProblem();
+      if (member.status !== 'ARCHIVED') {
+        return unprocessable(
+          'MEMBER_NOT_ARCHIVED',
+          'Archive the member before erasing their personal data',
+        );
+      }
+      const at = now();
+      Object.assign(member, {
+        status: 'ERASED',
+        erasedAt: at,
+        firstName: 'Erased',
+        lastName: 'member',
+        preferredName: null,
+        dateOfBirth: null,
+        phone: null,
+        email: null,
+        address: null,
+        idType: null,
+        idNumber: null,
+        photoUrl: null,
+        archiveReason: null,
+        assignedTrainerId: null,
+        portalAccess: 'NONE',
+        emergencyContacts: [],
+        healthWarnings: [],
+        qrToken: newQrToken(),
+        updatedAt: at,
+      } satisfies Partial<StoredMember>);
+      notes = notes.filter((n) => n.memberId !== member.id);
+      documents = documents.filter((d) => d.memberId !== member.id);
       return HttpResponse.json(view(member));
     }),
 

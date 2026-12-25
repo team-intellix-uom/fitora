@@ -11,7 +11,10 @@ import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.domain.PortalAccess;
 import com.fitora.member.domain.Severity;
 
-/** The full profile ({@code Member} in docs/api/members.md): the summary fields, then the rest. */
+/**
+ * The full profile ({@code Member} in docs/api/members.md): the summary fields, then the rest.
+ * Phone, date of birth, address and ID are null only when ERASED.
+ */
 public record MemberResponse(
         UUID id,
         String memberNumber,
@@ -40,6 +43,7 @@ public record MemberResponse(
         List<HealthWarningResponse> healthWarnings,
         Instant archivedAt,
         String archiveReason,
+        Instant erasedAt,
         Instant createdAt,
         Instant updatedAt) {
 }

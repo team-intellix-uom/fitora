@@ -7,7 +7,7 @@ Change this file first, then the code. The frontend mocks
 
 | Endpoints | Status |
 | --------- | ------ |
-| Search, register, profile, update, archive, restore | Built |
+| Search, register, profile, update, archive, restore, erase | Built |
 | Emergency contacts, health warnings, trainer, QR token, notes | Built |
 | [Module API](#module-api-for-other-modules) (`MemberApi`, `MemberCreatedEvent`) | Built |
 | Photo, documents ([Files](#files)) | **Not built yet** (mocks only) |
@@ -47,7 +47,8 @@ Common codes for every endpoint below:
 | 400    | `BRANCH_REQUIRED`    | `X-Branch-Id` missing on search or register            |
 | 403    | `FORBIDDEN`          | Role not allowed, `X-Branch-Id` not one of the caller's branches, member outside the caller's branches, or (TRAINER) member not assigned to the caller. See [Branch access](#branch-access) and [Roles](#roles). |
 | 404    | `MEMBER_NOT_FOUND`   | No such member **in this tenant**                      |
-| 422    | `MEMBER_ARCHIVED`    | Any write to an archived member other than `restore`   |
+| 422    | `MEMBER_ARCHIVED`    | Any write to an archived member other than `restore` or `erase` |
+| 422    | `MEMBER_ERASED`      | Any write to a member whose personal data was [erased](#post-iderase), `restore` and `erase` included |
 
 ### Branch access
 
@@ -76,6 +77,7 @@ branch; otherwise it returns `403 FORBIDDEN`.
 | Documents (list, upload, download, delete)                   |   ✓   |      ✓       |                    |
 | Notes (read, add, pin, edit, delete)                         |   ✓   |      ✓       |                    |
 | Archive, restore                                             |   ✓   |      ✓       |                    |
+| Erase personal data                                          |   ✓   |              |                    |
 | `branchId` filter across branches                            |   ✓   |              |                    |
 
 - **OWNER and RECEPTIONIST** manage members.
@@ -88,7 +90,7 @@ branch; otherwise it returns `403 FORBIDDEN`.
 ## Types
 
 ```ts
-type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' | 'ERASED';
 type Gender = 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY';
 type IdType = 'NIC' | 'PASSPORT' | 'DRIVING_LICENCE';
 type Severity = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -127,7 +129,7 @@ interface MemberSummary {
   firstName: string;
   lastName: string;
   preferredName: string | null;
-  phone: string;
+  phone: string | null;          // null only when ERASED
   email: string | null;
   photoUrl: string | null;
   status: MemberStatus;
@@ -143,16 +145,18 @@ interface MemberSummary {
 /** Full profile. */
 interface Member extends MemberSummary {
   gender: Gender;
-  dateOfBirth: string;           // YYYY-MM-DD
-  address: Address;
-  idType: IdType;
-  idNumber: string;
+  // The next four are null only when ERASED.
+  dateOfBirth: string | null;    // YYYY-MM-DD
+  address: Address | null;
+  idType: IdType | null;
+  idNumber: string | null;
   qrToken: string;
   portalAccess: PortalAccess;
-  emergencyContacts: EmergencyContact[];   // at least one
+  emergencyContacts: EmergencyContact[];   // at least one, none when ERASED
   healthWarnings: HealthWarning[];         // active and inactive: active first, then oldest first
   archivedAt: string | null;
   archiveReason: string | null;
+  erasedAt: string | null;       // set when ERASED
   createdAt: string;
   updatedAt: string;
 }
@@ -228,7 +232,7 @@ Query parameters (all optional):
 | Param | Meaning |
 | ----- | ------- |
 | `search` | Case-insensitive match on first/last/preferred name, `memberNumber` (with or without `MEM-`), phone (local `07…` or E.164), email and `idNumber`. Ignored when shorter than 2 chars. |
-| `status` | Repeatable (`status=ACTIVE&status=INACTIVE`). **Default `ACTIVE` + `INACTIVE`**: archived members only appear when asked for. |
+| `status` | Repeatable (`status=ACTIVE&status=INACTIVE`). **Default `ACTIVE` + `INACTIVE`**: archived and erased members only appear when asked for. |
 | `branchId` | **OWNER only.** Replaces the `X-Branch-Id` scope: a branch id of this tenant, or `ALL` for every branch. Sent by any other role, it returns `403 FORBIDDEN`. An unknown branch returns `400 BRANCH_NOT_IN_TENANT`. |
 | `trainerId` | Assigned trainer. `trainerId=none` means members without a trainer. |
 | `gender` | One `Gender`. |
@@ -277,7 +281,7 @@ Query parameters (all optional):
 | ------ | --------------------------- | ---- |
 | 400    | `VALIDATION_FAILED`         | See [Field rules](#field-rules). |
 | 400    | `BRANCH_NOT_IN_TENANT`      | `homeBranchId` is not a branch of this tenant (also as a field error). |
-| 409    | `ID_NUMBER_ALREADY_EXISTS`  | Another non-archived member of this tenant has the same `idType` + `idNumber`. Extension `existingMemberId`, `existingMemberNumber`. |
+| 409    | `ID_NUMBER_ALREADY_EXISTS`  | Another member that is neither archived nor erased of this tenant has the same `idType` + `idNumber`. Extension `existingMemberId`, `existingMemberNumber`. |
 | 409    | `EMAIL_ALREADY_EXISTS`      | `createPortalAccess` and a user with this email already exists in the tenant. |
 
 Phone numbers are **not** unique (families share phones).
@@ -295,7 +299,7 @@ Phone numbers are **not** unique (families share phones).
 - Emergency contacts, health warnings, photo, trainer and QR have their own endpoints.
 - `200 Member`.
 - Errors: as register, plus `422 MEMBER_ARCHIVED`, and `400 VALIDATION_FAILED` with field code
-  `INVALID_STATUS` when `status` is `ARCHIVED`.
+  `INVALID_STATUS` when `status` is `ARCHIVED` or `ERASED`.
 - Clearing `email` while `portalAccess` is not `NONE` returns `422 EMAIL_REQUIRED_FOR_PORTAL`.
 
 ### `PUT /{id}/emergency-contacts`
@@ -343,6 +347,34 @@ Phone numbers are **not** unique (families share phones).
     was archived.
 - UI: before registering, the wizard searches `status=ARCHIVED` by the entered ID (confirming
   `idType` + `idNumber` on the profile) and, on a match, offers Restore / Register as new / Cancel.
+
+### `POST /{id}/erase`
+
+Erases the personal data of an **archived** member. **OWNER only**, and it can't be undone.
+
+- No body. `200 Member` with `status: ERASED` and `erasedAt` set. Who erased it is stored as well.
+- Kept, so that payments, attendance and other history still point at a member: the row, `id`,
+  `memberNumber`, `gender`, `homeBranchId`, `joinedOn`, `createdAt` and `archivedAt`.
+- The name becomes "Erased member" (`firstName: "Erased"`, `lastName: "member"`).
+- Cleared: `preferredName`, `phone`, `email`, `address`, `dateOfBirth`, `idType`, `idNumber`,
+  `photoUrl`, `archiveReason` and the assigned trainer.
+- Deleted: emergency contacts, health warnings, notes and the photo file.
+- The portal user is unlinked (`portalAccess: NONE`), and `qrToken` is replaced, so an old card stops
+  working.
+- The same person can register again: an erased member never counts as a duplicate ID.
+- Errors:
+  - `403 FORBIDDEN` for every role but `OWNER`.
+  - `422 MEMBER_NOT_ARCHIVED`: archive the member first.
+  - `422 MEMBER_ERASED`: already erased.
+- UI: the owner types the member number to confirm.
+
+Known follow-ups:
+
+- **Portal user (auth module)**: erasing only unlinks the portal user. Its `users` row keeps the name,
+  email, phone and login. Auth must offer a way to delete or anonymise that user and revoke its
+  sessions **before** portal accounts are created through members.
+- **Photo upload and documents** aren't built yet. When they are, erasing must delete the member's
+  documents and their files too (the mocks already do).
 
 ### `PUT /{id}/photo` — upload or replace
 
@@ -395,7 +427,8 @@ Phone numbers are **not** unique (families share phones).
 - `PATCH` changes only the fields sent (a missing or `null` field is left as it is). `updatedAt`
   changes only if something changed.
 - `GET` ignores `sort` (the order is fixed) and caps `size` at 100. It works for archived members;
-  `POST`, `PATCH` and `DELETE` on an archived member return `422 MEMBER_ARCHIVED`.
+  `POST`, `PATCH` and `DELETE` on an archived member return `422 MEMBER_ARCHIVED`. An erased member
+  has no notes, and writes return `422 MEMBER_ERASED`.
 - A `noteId` that is not a note of this member (or not a UUID) is `404 NOTE_NOT_FOUND`.
 - `authorId` / `authorName` are the signed-in staff user; the name is stored with the note.
 
@@ -442,7 +475,7 @@ no entity is exposed.
 
 | Method | Returns |
 | ------ | ------- |
-| `getSummary(memberId)` | `Optional<MemberSummary>`, any status |
+| `getSummary(memberId)` | `Optional<MemberSummary>`, any status. An `ERASED` member is named "Erased member"; treat it like an archived one. |
 | `findByQrToken(qrToken)` | `Optional<MemberSummary>`, any status (the caller decides what an archived or inactive member may do). A regenerated (old) token finds nobody. |
 | `findPortalUserId(memberId)` | `Optional<UUID>`: the member's portal (`MEMBER`) user id; empty without a portal account (always, until auth creates them) or for an unknown member |
 | `findByTrainer(trainerId)` | `List<MemberSummary>`: ACTIVE and INACTIVE members assigned to the trainer, by member number |
@@ -477,6 +510,7 @@ The members module records these actions with `entityType: "MEMBER"` (see
 - `MEMBER_REGISTERED`
 - `MEMBER_UPDATED` (`{ before, after }` of the changed fields)
 - `MEMBER_ARCHIVED`, `MEMBER_RESTORED`
+- `MEMBER_ERASED` (never with the erased values)
 - `MEMBER_PHOTO_CHANGED`
 - `MEMBER_TRAINER_ASSIGNED`
 - `MEMBER_QR_REGENERATED`
@@ -490,14 +524,15 @@ Note text is never copied into the audit log.
 | code                             | Status | Endpoint(s) |
 | -------------------------------- | ------ | ----------- |
 | `MEMBER_NOT_FOUND`               | 404    | every `/{id}` endpoint |
-| `MEMBER_ARCHIVED`                | 422    | every write except restore |
+| `MEMBER_ARCHIVED`                | 422    | every write except restore and erase |
+| `MEMBER_ERASED`                  | 422    | every write |
 | `BRANCH_REQUIRED`                | 400    | search, register (no `X-Branch-Id`) |
 | `BRANCH_NOT_IN_TENANT`           | 400    | register, update, search (`branchId`) |
 | `ID_NUMBER_ALREADY_EXISTS`       | 409    | register, update, restore (`existingMemberId`, `existingMemberNumber`) |
 | `EMAIL_ALREADY_EXISTS`           | 409    | register (`createPortalAccess`), update |
 | `EMAIL_REQUIRED_FOR_PORTAL`      | 422    | update |
 | `MEMBER_ALREADY_ARCHIVED`        | 422    | archive |
-| `MEMBER_NOT_ARCHIVED`            | 422    | restore |
+| `MEMBER_NOT_ARCHIVED`            | 422    | restore, erase |
 | `MEMBER_HAS_ACTIVE_MEMBERSHIP`   | 422    | archive (reserved for Module 5) |
 | `TRAINER_NOT_ELIGIBLE`           | 422    | assign trainer |
 | `UNSUPPORTED_FILE_TYPE`          | 400    | photo, documents |

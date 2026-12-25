@@ -69,7 +69,7 @@ public class MemberFieldsValidator implements ConstraintValidator<ValidMemberFie
             valid = reject(context, "email", "REQUIRED");
         }
 
-        if (input.status() == MemberStatus.ARCHIVED) {
+        if (input.status() == MemberStatus.ARCHIVED || input.status() == MemberStatus.ERASED) {
             valid = reject(context, "status", "INVALID_STATUS");
         }
         return valid;

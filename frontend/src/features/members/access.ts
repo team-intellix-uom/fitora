@@ -12,3 +12,6 @@ export const MEMBER_MANAGER_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies
 
 export const canManageMembers = (role: Role | undefined): boolean =>
   !!role && (MEMBER_MANAGER_ROLES as readonly Role[]).includes(role);
+
+/** Erasing personal data can't be undone: OWNER only. */
+export const canEraseMembers = (role: Role | undefined): boolean => role === 'OWNER';

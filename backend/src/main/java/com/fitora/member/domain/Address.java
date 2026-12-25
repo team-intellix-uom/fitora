@@ -7,13 +7,13 @@ import jakarta.persistence.Embeddable;
 @Embeddable
 public class Address {
 
-    @Column(name = "address_line1", nullable = false, length = 120)
+    @Column(name = "address_line1", length = 120)
     private String line1;
 
     @Column(name = "address_line2", length = 120)
     private String line2;
 
-    @Column(name = "address_city", nullable = false, length = 120)
+    @Column(name = "address_city", length = 120)
     private String city;
 
     @Column(name = "address_postal_code", length = 20)

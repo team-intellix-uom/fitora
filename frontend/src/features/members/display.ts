@@ -16,6 +16,7 @@ export const MEMBER_STATUS_BADGE: Record<MemberStatus, { label: string; variant:
   ACTIVE: { label: 'Active', variant: 'active' },
   INACTIVE: { label: 'Inactive', variant: 'pending' },
   ARCHIVED: { label: 'Archived', variant: 'neutral' },
+  ERASED: { label: 'Erased', variant: 'expired' },
 };
 
 export const GENDER_LABEL: Record<Gender, string> = {
@@ -36,6 +37,10 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   MEDIUM: 'Medium',
   HIGH: 'High',
 };
+
+/** Archived and erased members can't be changed (server: MEMBER_ARCHIVED, MEMBER_ERASED). */
+export const isReadOnlyMember = (m: Pick<MemberSummary, 'status'>) =>
+  m.status === 'ARCHIVED' || m.status === 'ERASED';
 
 type Named = Pick<MemberSummary, 'firstName' | 'lastName'>;
 

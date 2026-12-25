@@ -104,6 +104,7 @@ class MemberMapper {
                 toWarnings(m),
                 m.getArchivedAt(),
                 m.getArchiveReason(),
+                m.getErasedAt(),
                 m.getCreatedAt(),
                 m.getUpdatedAt());
     }
@@ -178,6 +179,9 @@ class MemberMapper {
     }
 
     private static AddressDto toDto(Address a) {
+        if (a == null) {
+            return null; // erased
+        }
         return new AddressDto(a.getLine1(), a.getLine2(), a.getCity(), a.getPostalCode());
     }
 
