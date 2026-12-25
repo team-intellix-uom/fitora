@@ -9,13 +9,19 @@ import {
 } from '@/mocks/db';
 
 import {
+  archiveMember,
+  createMemberNote,
+  eraseMember,
   findArchivedMemberById,
   getMember,
+  listMemberDocuments,
+  listMemberNotes,
   registerMember,
   restoreMember,
   searchMembers,
 } from './api';
 import { signInAs } from './testUtils';
+import type { Member, RegisterMemberRequest } from './types';
 
 /** The rejection of `promise`, as the ApiError the client turns it into. */
 async function failure(promise: Promise<unknown>): Promise<ApiError> {
@@ -25,6 +31,28 @@ async function failure(promise: Promise<unknown>): Promise<ApiError> {
     return error as ApiError;
   }
   throw new Error('Expected the request to fail');
+}
+
+/** A register body for someone with the ID document (and phone) of `member`. */
+function newHolderOf(member: Member): RegisterMemberRequest {
+  if (!member.idType || !member.idNumber || !member.phone) throw new Error('member was erased');
+  return {
+    firstName: 'New',
+    lastName: 'Holder',
+    preferredName: null,
+    gender: 'OTHER',
+    dateOfBirth: '1990-01-01',
+    phone: member.phone,
+    email: null,
+    address: { line1: '1 Main St', line2: null, city: 'Colombo', postalCode: null },
+    idType: member.idType,
+    idNumber: member.idNumber,
+    emergencyContacts: [
+      { name: 'Someone', relationship: 'Friend', phone: '+94710000000', alternatePhone: null },
+    ],
+    healthWarnings: [],
+    createPortalAccess: false,
+  };
 }
 
 describe('members mock API (docs/api/members.md)', () => {
@@ -81,7 +109,7 @@ describe('members mock API (docs/api/members.md)', () => {
     const byNumber = await searchMembers({ search: first.memberNumber.slice(4), size: 100 });
     expect(byNumber.content.map((m) => m.id)).toContain(first.id);
 
-    const localPhone = `0${first.phone.slice(3)}`;
+    const localPhone = `0${first.phone!.slice(3)}`;
     const byPhone = await searchMembers({ search: localPhone });
     expect(byPhone.content.map((m) => m.id)).toEqual([first.id]);
   });
@@ -106,15 +134,17 @@ describe('members mock API (docs/api/members.md)', () => {
     if (!hit) throw new Error('no archived seed member in Colombo');
     const archived = await getMember(hit.id);
 
-    const byId = await searchMembers({ search: archived.idNumber, status: ['ARCHIVED'] });
+    const { idType, idNumber } = archived;
+    if (!idType || !idNumber) throw new Error('an archived member keeps their ID');
+    const byId = await searchMembers({ search: idNumber, status: ['ARCHIVED'] });
     expect(byId.content.map((m) => m.id)).toEqual([archived.id]);
-    const byDefault = await searchMembers({ search: archived.idNumber });
+    const byDefault = await searchMembers({ search: idNumber });
     expect(byDefault.content).toEqual([]);
 
-    const found = await findArchivedMemberById(archived.idType, archived.idNumber.toLowerCase());
+    const found = await findArchivedMemberById(idType, idNumber.toLowerCase());
     expect(found?.id).toBe(archived.id);
-    const otherType = archived.idType === 'NIC' ? 'PASSPORT' : 'NIC';
-    expect(await findArchivedMemberById(otherType, archived.idNumber)).toBeNull();
+    const otherType = idType === 'NIC' ? 'PASSPORT' : 'NIC';
+    expect(await findArchivedMemberById(otherType, idNumber)).toBeNull();
   });
 
   it('refuses to restore a member whose ID another member took while archived', async () => {
@@ -123,26 +153,55 @@ describe('members mock API (docs/api/members.md)', () => {
     if (!hit) throw new Error('no archived seed member in Colombo');
     const archived = await getMember(hit.id);
 
-    await registerMember({
-      firstName: 'New',
-      lastName: 'Holder',
-      preferredName: null,
-      gender: 'OTHER',
-      dateOfBirth: '1990-01-01',
-      phone: '+94770000000',
-      email: null,
-      address: { line1: '1 Main St', line2: null, city: 'Colombo', postalCode: null },
-      idType: archived.idType,
-      idNumber: archived.idNumber,
-      emergencyContacts: [
-        { name: 'Someone', relationship: 'Friend', phone: '+94710000000', alternatePhone: null },
-      ],
-      healthWarnings: [],
-      createPortalAccess: false,
-    });
+    await registerMember(newHolderOf(archived));
 
     const error = await failure(restoreMember(archived.id));
     expect(error.status).toBe(409);
     expect(error.code).toBe('ID_NUMBER_ALREADY_EXISTS');
+  });
+
+  it('erases an archived member for the owner only, and for good', async () => {
+    // MEM-000036: has notes and a document.
+    const id = '22222222-0000-0000-0000-000000000001';
+    signInAs('OWNER');
+    const before = await getMember(id);
+    expect((await failure(eraseMember(id))).code).toBe('MEMBER_NOT_ARCHIVED');
+    await archiveMember(id);
+
+    signInAs('RECEPTIONIST');
+    expect((await failure(eraseMember(id))).status).toBe(403);
+
+    signInAs('OWNER');
+    const erased = await eraseMember(id);
+    expect(erased).toMatchObject({
+      id,
+      memberNumber: before.memberNumber,
+      status: 'ERASED',
+      firstName: 'Erased',
+      lastName: 'member',
+      phone: null,
+      email: null,
+      dateOfBirth: null,
+      address: null,
+      idType: null,
+      idNumber: null,
+      emergencyContacts: [],
+      healthWarnings: [],
+    });
+    expect((await listMemberNotes(id, 0)).content).toEqual([]);
+    expect(await listMemberDocuments(id)).toEqual([]);
+
+    for (const write of [
+      eraseMember(id),
+      restoreMember(id),
+      archiveMember(id),
+      createMemberNote(id, { body: 'New', pinned: false }),
+    ]) {
+      expect((await failure(write)).code).toBe('MEMBER_ERASED');
+    }
+
+    // The same person can register again.
+    const again = await registerMember(newHolderOf(before));
+    expect(again.idNumber).toBe(before.idNumber);
   });
 });
