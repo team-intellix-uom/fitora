@@ -28,10 +28,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.auth.api.CurrentUser;
 import com.fitora.common.api.ApiException;
 import com.fitora.common.api.BusinessRuleException;
 import com.fitora.common.api.PageResponse;
 import com.fitora.common.api.SequenceService;
+import com.fitora.common.api.StorageService;
 import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.MemberNotFoundException;
 import com.fitora.member.api.MemberRuleException;
@@ -45,6 +47,7 @@ import com.fitora.member.domain.Member;
 import com.fitora.member.domain.MemberStatus;
 import com.fitora.member.domain.PortalAccess;
 import com.fitora.member.events.MemberCreatedEvent;
+import com.fitora.member.repository.MemberNoteRepository;
 import com.fitora.member.repository.MemberRepository;
 import com.fitora.member.support.MemberTrainerDirectory;
 import com.fitora.member.web.dto.AddressDto;
@@ -90,28 +93,34 @@ public class MemberService {
             EnumSet.of(MemberStatus.ACTIVE, MemberStatus.INACTIVE);
 
     private final MemberRepository members;
+    private final MemberNoteRepository notes;
     private final SequenceService sequences;
     private final MemberTenantLock tenantLock;
     private final QrTokenGenerator qrTokens;
     private final MemberMapper mapper;
     private final BranchApi branches;
     private final MemberTrainerDirectory trainers;
+    private final StorageService storage;
+    private final CurrentUser currentUser;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final ZoneId zone;
 
-    public MemberService(MemberRepository members, SequenceService sequences,
+    public MemberService(MemberRepository members, MemberNoteRepository notes, SequenceService sequences,
             MemberTenantLock tenantLock, QrTokenGenerator qrTokens, MemberMapper mapper,
-            BranchApi branches, MemberTrainerDirectory trainers,
-            ApplicationEventPublisher events, Clock clock, ZoneId zone) {
+            BranchApi branches, MemberTrainerDirectory trainers, StorageService storage,
+            CurrentUser currentUser, ApplicationEventPublisher events, Clock clock, ZoneId zone) {
         this.events = events;
         this.members = members;
+        this.notes = notes;
         this.sequences = sequences;
         this.tenantLock = tenantLock;
         this.qrTokens = qrTokens;
         this.mapper = mapper;
         this.branches = branches;
         this.trainers = trainers;
+        this.storage = storage;
+        this.currentUser = currentUser;
         this.clock = clock;
         this.zone = zone;
     }
@@ -176,7 +185,7 @@ public class MemberService {
 
     /**
      * Members whose home branch is {@code branchId} (the {@code X-Branch-Id}; {@code 403 FORBIDDEN}
-     * unless a branch of this gym). Archived only when asked for.
+     * unless a branch of this gym). Archived and erased only when asked for.
      */
     @Transactional(readOnly = true)
     public PageResponse<MemberSummaryResponse> search(UUID branchId, String search,
@@ -310,6 +319,7 @@ public class MemberService {
     @Transactional
     public MemberResponse archive(UUID id, ArchiveMemberRequest request) {
         Member member = find(id);
+        requireNotErased(member);
         if (member.isArchived()) {
             throw new BusinessRuleException("MEMBER_ALREADY_ARCHIVED",
                     "Member already archived", "This member is already archived.");
@@ -325,6 +335,7 @@ public class MemberService {
     public MemberResponse restore(UUID id) {
         UUID tenantId = TenantContext.requireTenantId();
         Member member = find(id);
+        requireNotErased(member);
         if (!member.isArchived()) {
             throw new BusinessRuleException("MEMBER_NOT_ARCHIVED",
                     "Member not archived", "Only an archived member can be restored.");
@@ -337,16 +348,56 @@ public class MemberService {
         return mapper.toResponse(members.saveAndFlush(member));
     }
 
+    /**
+     * Clears an archived member's personal data for good. The row, its id and its member number stay,
+     * because other modules' history refers to them. The row lock keeps a note from being added
+     * meanwhile.
+     */
+    @Transactional
+    public MemberResponse erase(UUID id) {
+        UUID tenantId = TenantContext.requireTenantId();
+        Member member = members.findForUpdate(id, tenantId).orElseThrow(MemberNotFoundException::new);
+        requireNotErased(member);
+        if (!member.isArchived()) {
+            throw new BusinessRuleException("MEMBER_NOT_ARCHIVED", "Member not archived",
+                    "Archive the member before erasing their personal data");
+        }
+        String photoKey = member.getPhotoKey();
+        notes.deleteAllOfMember(tenantId, id);
+        member.erase(currentUser.id(), unusedQrToken(), now());
+        // TODO(M2-auth): delete or anonymise the unlinked portal user and revoke their sessions.
+        // TODO(M2): delete the member's documents and their files once documents are built.
+        // TODO(F6): AuditService.record(MEMBER_ERASED), without the erased values.
+        Member erased = members.saveAndFlush(member);
+        if (photoKey != null) {
+            // Last, so a failure rolls everything back and the owner can try again.
+            storage.delete(photoKey);
+        }
+        return mapper.toResponse(erased);
+    }
+
     private Member find(UUID id) {
         return members.findByIdAndTenantId(id, TenantContext.requireTenantId())
                 .orElseThrow(MemberNotFoundException::new);
     }
 
-    /** {@code 422 MEMBER_ARCHIVED}: every write except restore needs a non-archived member. */
+    /**
+     * {@code 422 MEMBER_ARCHIVED} or {@code MEMBER_ERASED}: every write except restore and erase
+     * needs a member that is neither.
+     */
     static void requireNotArchived(Member member) {
+        requireNotErased(member);
         if (member.isArchived()) {
             throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ARCHIVED",
                     "Member archived", "Restore the member before changing it.");
+        }
+    }
+
+    private static void requireNotErased(Member member) {
+        if (member.isErased()) {
+            throw new MemberRuleException(HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ERASED",
+                    "Member erased",
+                    "This member's personal data was erased, so the record can't be changed.");
         }
     }
 
@@ -372,7 +423,10 @@ public class MemberService {
         }
     }
 
-    /** {@code 409} when another non-archived member of the tenant has this ID document. */
+    /**
+     * {@code 409} when another non-archived member of the tenant has this ID document. Erased members
+     * have none, so they never match.
+     */
     private void rejectDuplicateId(UUID tenantId, IdType idType, String idNumber, UUID excludedId) {
         Optional<Member> existing = excludedId == null
                 ? members.findFirstByTenantIdAndIdTypeAndIdNumberAndStatusNot(

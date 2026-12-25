@@ -40,7 +40,7 @@ import com.fitora.member.web.dto.UpdateMemberRequest;
 
 /**
  * Member records (docs/api/members.md): register, search, profile, update, emergency contacts,
- * health warnings, trainer, QR token, archive and restore.
+ * health warnings, trainer, QR token, archive, restore and erase.
  *
  * <p>{@code X-Branch-Id} is checked against the caller's branches by auth's filter.
  *
@@ -136,6 +136,13 @@ public class MemberController {
     @PostMapping("/{id}/restore")
     public MemberResponse restore(@PathVariable UUID id) {
         return service.restore(id);
+    }
+
+    /** Clears an archived member's personal data for good. OWNER only. */
+    @PreAuthorize("hasRole('OWNER')")
+    @PostMapping("/{id}/erase")
+    public MemberResponse erase(@PathVariable UUID id) {
+        return service.erase(id);
     }
 
     private static UUID requireBranch(UUID branchId) {

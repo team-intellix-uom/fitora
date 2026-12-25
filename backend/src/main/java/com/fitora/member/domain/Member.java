@@ -29,7 +29,8 @@ import com.fitora.common.domain.TenantScopedEntity;
 
 /**
  * A gym member of one tenant (docs/api/members.md). Members are never deleted, only archived, so
- * a member number is never reused.
+ * a member number is never reused. Erasing an archived member clears the personal data and keeps
+ * the row; phone, date of birth, address and ID are null only then.
  */
 @Entity
 @Table(name = "member")
@@ -58,10 +59,10 @@ public class Member extends TenantScopedEntity {
     @Column(nullable = false, length = 20)
     private Gender gender;
 
-    @Column(name = "date_of_birth", nullable = false)
+    @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
 
-    @Column(nullable = false, length = 16)
+    @Column(length = 16)
     private String phone;
 
     @Column(length = 254)
@@ -71,10 +72,10 @@ public class Member extends TenantScopedEntity {
     private Address address;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "id_type", nullable = false, length = 20)
+    @Column(name = "id_type", length = 20)
     private IdType idType;
 
-    @Column(name = "id_number", nullable = false, length = 20)
+    @Column(name = "id_number", length = 20)
     private String idNumber;
 
     @Column(name = "home_branch_id", nullable = false)
@@ -110,6 +111,13 @@ public class Member extends TenantScopedEntity {
 
     @Column(name = "archive_reason", length = 500)
     private String archiveReason;
+
+    @Column(name = "erased_at")
+    private Instant erasedAt;
+
+    /** The user who erased the personal data. */
+    @Column(name = "erased_by")
+    private UUID erasedBy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -204,10 +212,17 @@ public class Member extends TenantScopedEntity {
         return status == MemberStatus.ARCHIVED;
     }
 
-    /** Only ACTIVE or INACTIVE; archiving goes through {@link #archive}. */
+    public boolean isErased() {
+        return status == MemberStatus.ERASED;
+    }
+
+    /**
+     * Only ACTIVE or INACTIVE; archiving goes through {@link #archive}, erasing through
+     * {@link #erase}.
+     */
     public void changeStatus(MemberStatus newStatus) {
-        if (newStatus == MemberStatus.ARCHIVED) {
-            throw new IllegalArgumentException("Use archive() to archive a member");
+        if (newStatus == MemberStatus.ARCHIVED || newStatus == MemberStatus.ERASED) {
+            throw new IllegalArgumentException("Use archive() or erase()");
         }
         this.status = newStatus;
     }
@@ -224,6 +239,33 @@ public class Member extends TenantScopedEntity {
         this.archivedAt = null;
         this.archiveReason = null;
         this.updatedAt = now;
+    }
+
+    /**
+     * Clears the personal data for good. The caller checks that the member is archived and deletes
+     * what isn't stored here: the notes and the photo file.
+     */
+    public void erase(UUID erasedBy, String newQrToken, Instant now) {
+        this.status = MemberStatus.ERASED;
+        this.erasedAt = now;
+        this.erasedBy = erasedBy;
+        this.firstName = "Erased";
+        this.lastName = "member";
+        this.preferredName = null;
+        this.dateOfBirth = null;
+        this.phone = null;
+        this.email = null;
+        this.address = null;
+        this.idType = null;
+        this.idNumber = null;
+        this.photoKey = null;
+        this.archiveReason = null;
+        this.assignedTrainerId = null;
+        this.portalAccess = PortalAccess.NONE;
+        this.portalUserId = null;
+        this.emergencyContacts.clear();
+        this.healthWarnings.clear();
+        regenerateQrToken(newQrToken, now);
     }
 
     /** The old token stops working at once (a printed card is invalidated). */
@@ -377,6 +419,14 @@ public class Member extends TenantScopedEntity {
 
     public String getArchiveReason() {
         return archiveReason;
+    }
+
+    public Instant getErasedAt() {
+        return erasedAt;
+    }
+
+    public UUID getErasedBy() {
+        return erasedBy;
     }
 
     public Instant getCreatedAt() {
