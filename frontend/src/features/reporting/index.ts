@@ -43,3 +43,18 @@ export {
   type Series,
   type SeriesPoint,
 } from './types';
+
+// Reception dashboard (Member 5): the full page and the parts used on the reception home page.
+export {
+  BusyHoursCard,
+  ExpiringSoonCard,
+  FollowUpsDueCard,
+  RECEPTION_KPI_KEYS,
+  ReceptionDashboard,
+  ReceptionKpis,
+  useReceptionDashboard,
+  type BusyHoursCardProps,
+  type ExpiringSoonCardProps,
+  type ReceptionKpiKey,
+  type ReceptionKpisProps,
+} from './dashboards/reception';

@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,9 +27,9 @@ import com.fitora.member.web.dto.UpdateNoteRequest;
 /**
  * Notes on a member (docs/api/members.md#notes--idnotes).
  *
- * <p>TODO(F5): OWNER and RECEPTIONIST only (trainers get no notes), once the security core is
- * merged.
+ * <p>OWNER and RECEPTIONIST only: trainers get no notes.
  */
+@PreAuthorize("hasAnyRole('OWNER', 'RECEPTIONIST')")
 @RestController
 @RequestMapping("/api/v1/members/{id}/notes")
 public class MemberNoteController {

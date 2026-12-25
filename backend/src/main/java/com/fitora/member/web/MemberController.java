@@ -9,6 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,9 +42,12 @@ import com.fitora.member.web.dto.UpdateMemberRequest;
  * Member records (docs/api/members.md): register, search, profile, update, emergency contacts,
  * health warnings, trainer, QR token, archive and restore.
  *
- * <p>TODO(F5): restrict to OWNER and RECEPTIONIST (TRAINER read-only for assigned members) and check
- * that {@code X-Branch-Id} is one of the caller's branches, once the security core is merged.
+ * <p>{@code X-Branch-Id} is checked against the caller's branches by auth's filter.
+ *
+ * <p>TODO(M2): TRAINER read-only access to assigned members (docs/api/members.md#roles); trainers
+ * get 403 until then.
  */
+@PreAuthorize("hasAnyRole('OWNER', 'RECEPTIONIST')")
 @RestController
 @RequestMapping("/api/v1/members")
 public class MemberController {

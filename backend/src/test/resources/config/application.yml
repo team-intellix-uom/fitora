@@ -1,0 +1,4 @@
+# Added to the main application.yml in tests only.
+fitora:
+  auth:
+    jwt-secret: test-only-secret-0123456789-0123456789-abcdef
