@@ -23,6 +23,11 @@ public interface AttendanceCaller {
         return null;
     }
 
+    /** The member record of a {@code MEMBER} user; {@code null} for staff. */
+    default UUID memberId() {
+        return null;
+    }
+
     default boolean hasRole(AttendanceRole... roles) {
         return Arrays.asList(roles).contains(role());
     }

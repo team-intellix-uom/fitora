@@ -109,6 +109,12 @@ public class VisitQueryService {
         });
     }
 
+    /** The member's own visits at every branch ({@code /me/attendance}). */
+    public Page<Visit> mine(UUID memberId, Pageable pageable) {
+        UUID tenantId = closer.closeEarlierDays();
+        return read(() -> visits.findByTenantIdAndMemberId(tenantId, memberId, pageable));
+    }
+
     /** {@code date} (a business date) at {@code branchId}. */
     public DailySummary dailySummary(UUID branchId, LocalDate date) {
         UUID tenantId = closer.closeEarlierDays();

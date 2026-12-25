@@ -1,10 +1,13 @@
 package com.fitora.attendance.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -26,6 +29,32 @@ public interface VisitRepository extends JpaRepository<Visit, UUID>,
     @Query("select count(v) from Visit v where v.tenantId = :tenantId and v.branchId = :branchId"
             + " and v.checkedOutAt is null")
     long countOpen(@Param("tenantId") UUID tenantId, @Param("branchId") UUID branchId);
+
+    /** One member's visits at every branch ({@code /me/attendance}). */
+    Page<Visit> findByTenantIdAndMemberId(UUID tenantId, UUID memberId, Pageable pageable);
+
+    /**
+     * Visits that started in {@code [from, to)} in the given branches ({@code allBranches}: every
+     * branch; {@code branchIds} must then still be non-empty).
+     */
+    @Query("select count(v) from Visit v where v.tenantId = :tenantId"
+            + " and v.checkedInAt >= :from and v.checkedInAt < :to"
+            + " and (:allBranches = true or v.branchId in :branchIds)")
+    long countCheckedIn(@Param("tenantId") UUID tenantId, @Param("from") Instant from,
+            @Param("to") Instant to, @Param("allBranches") boolean allBranches,
+            @Param("branchIds") Collection<UUID> branchIds);
+
+    /**
+     * Open visits that started at or after {@code since} (00:00 today) in the given branches, as
+     * in {@link #countCheckedIn}. Read-only: an open visit from an earlier day is not counted,
+     * whether or not it has been closed yet.
+     */
+    @Query("select count(v) from Visit v where v.tenantId = :tenantId"
+            + " and v.checkedOutAt is null and v.checkedInAt >= :since"
+            + " and (:allBranches = true or v.branchId in :branchIds)")
+    long countOpenSince(@Param("tenantId") UUID tenantId, @Param("since") Instant since,
+            @Param("allBranches") boolean allBranches,
+            @Param("branchIds") Collection<UUID> branchIds);
 
     /** Visits at the branch that started in {@code [from, to)}, e.g. one business day. */
     @Query("select v from Visit v where v.tenantId = :tenantId and v.branchId = :branchId"
