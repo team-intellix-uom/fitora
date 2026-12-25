@@ -13,6 +13,7 @@ import {
   SEVERITY_LABEL,
   ageText,
   formatAddress,
+  isReadOnlyMember,
 } from '../../display';
 import { formatPhone } from '../../fieldRules';
 import type { MemberProfileTabProps } from '../../profileTabs';
@@ -27,8 +28,7 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
   const [editing, setEditing] = useState<Editing>(null);
   if (!member) return <Skeleton className="h-64 w-full" />;
 
-  // Archived members are read-only (the server answers MEMBER_ARCHIVED).
-  const canEdit = canManageMembers(user?.role) && member.status !== 'ARCHIVED';
+  const canEdit = canManageMembers(user?.role) && !isReadOnlyMember(member);
   const editButton = (what: Exclude<Editing, null>, label: string) =>
     canEdit ? (
       <Button variant="tertiary" size="sm" aria-label={label} onClick={() => setEditing(what)}>
@@ -51,10 +51,18 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
             <Fact term="Preferred name">{member.preferredName ?? '—'}</Fact>
             <Fact term="Gender">{GENDER_LABEL[member.gender]}</Fact>
             <Fact term="Date of birth">
-              {formatDate(member.dateOfBirth)}{' '}
-              <span className="text-muted">({ageText(member.dateOfBirth)})</span>
+              {member.dateOfBirth ? (
+                <>
+                  {formatDate(member.dateOfBirth)}{' '}
+                  <span className="text-muted">({ageText(member.dateOfBirth)})</span>
+                </>
+              ) : (
+                '—'
+              )}
             </Fact>
-            <Fact term={ID_TYPE_LABEL[member.idType]}>{member.idNumber}</Fact>
+            <Fact term={member.idType ? ID_TYPE_LABEL[member.idType] : 'ID number'}>
+              {member.idNumber ?? '—'}
+            </Fact>
             <Fact term="Joined on">{formatDate(member.joinedOn)}</Fact>
           </Facts>
         </CardBody>
@@ -65,9 +73,13 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
         <CardBody>
           <Facts>
             <Fact term="Mobile phone">
-              <a className="text-brand-primary hover:underline" href={`tel:${member.phone}`}>
-                {formatPhone(member.phone)}
-              </a>
+              {member.phone ? (
+                <a className="text-brand-primary hover:underline" href={`tel:${member.phone}`}>
+                  {formatPhone(member.phone)}
+                </a>
+              ) : (
+                '—'
+              )}
             </Fact>
             <Fact term="Email">
               {member.email ? (
@@ -78,7 +90,7 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
                 '—'
               )}
             </Fact>
-            <Fact term="Address">{formatAddress(member.address)}</Fact>
+            <Fact term="Address">{member.address ? formatAddress(member.address) : '—'}</Fact>
             <Fact term="Portal access">{PORTAL_ACCESS_LABEL[member.portalAccess]}</Fact>
           </Facts>
         </CardBody>
@@ -90,6 +102,9 @@ export default function OverviewTab({ memberId }: MemberProfileTabProps) {
           actions={editButton('contacts', 'Edit emergency contacts')}
         />
         <CardBody>
+          {member.emergencyContacts.length === 0 && (
+            <p className="text-sm text-muted">No emergency contacts recorded.</p>
+          )}
           <ul className="flex flex-col gap-3">
             {member.emergencyContacts.map((c) => (
               <li key={c.id} className="text-sm">
