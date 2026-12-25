@@ -1,7 +1,15 @@
 # Auth & Access API (Module 3)
 
-Status: **draft contract**. The backend is not built yet, and the frontend builds against mocks
-(`frontend/src/features/auth/mocks.ts`). Change this file first, then the code.
+Status: the **security core is built** (`com.fitora.auth`, F5); the rest is still a draft contract
+with frontend mocks (`frontend/src/features/auth/mocks.ts`). Change this file first, then the code.
+
+| Part                                                                   | Backend   |
+| ---------------------------------------------------------------------- | --------- |
+| `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me`             | Built     |
+| Access tokens, tenant and branch checks, `CurrentUser`                 | Built     |
+| `/auth/logout-all`, `/auth/sessions`, `/auth/login-history`            | Not built (`404`) |
+| Password, verification and invitation endpoints                        | Not built (`404`) |
+| Staff users (`/users`), audit log (`/audit-logs`) and audit records    | Not built (`404`) |
 
 - Auth base path: `/api/v1/auth`
 - Staff users: `/api/v1/users`
@@ -16,12 +24,18 @@ Status: **draft contract**. The backend is not built yet, and the frontend build
 
 | Token         | Where                                                                                                                       | Lifetime            |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Access token  | Response body. The client keeps it **in memory only** and sends `Authorization: Bearer <token>`.                             | `expiresIn` seconds (suggested 900) |
-| Refresh token | `Set-Cookie: fitora_refresh=…; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. The client never reads it and sends requests with credentials. | suggested 14 days, rotated on each use |
+| Access token  | Response body. The client keeps it **in memory only** and sends `Authorization: Bearer <token>`.                             | 15 minutes (`expiresIn`: 900) |
+| Refresh token | `Set-Cookie: fitora_refresh=…; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. The client never reads it and sends requests with credentials. | 7 days, rotated on each use |
 
-- Tenant scope comes from the access token (`tenantId`), never from the request.
-- Staff requests may also carry `X-Branch-Id`, the branch selected in the UI. The server must check
-  that the user has access to that branch.
+- The access token is a JWT (HS256) with the claims `sub` (user id), `tid` (tenant id; left out for
+  `SUPER_ADMIN`), `role`, `branches`, `iat` and `exp`.
+- Tenant scope comes from the access token (`tid`), never from the request.
+- Staff requests may also carry `X-Branch-Id`, the branch selected in the UI. It must be one of the
+  user's branches (`OWNER`: any branch of the gym), otherwise the answer is `403 FORBIDDEN`.
+  `/auth/**`, `/health` and `GET /branches` don't check it, so an outdated selection can't block restoring the
+  session or choosing another branch. It is ignored for `SUPER_ADMIN` and `MEMBER`.
+- Suspending or cancelling a gym, or disabling a user, stops sign-in and refresh at once. An access
+  token that was already issued works until it expires (15 minutes at most).
 - A `401` on any endpoint other than those under `/auth/*` means "access token missing or expired".
   The client then calls `POST /auth/refresh` **once**, waits for it, and retries the request.
   The `/auth/*` endpoints that check credentials (`/login`, `/change-password`, …) must **not**
@@ -133,7 +147,9 @@ Request:
 | 403    | `TENANT_NOT_OPERATIONAL` | The gym is suspended, cancelled, or not yet active.                          |
 | 400    | `VALIDATION_FAILED`      | Missing email/password.                                                      |
 
-Suggested lockout: 5 consecutive failures lock the account for 15 minutes. A successful login resets the counter.
+Lockout: 5 consecutive failures lock the account for 15 minutes; the fifth already answers `423`. A
+successful login resets the counter. `ACCOUNT_DISABLED` and `TENANT_NOT_OPERATIONAL` are only told to
+someone who sent the right password.
 
 ### `POST /refresh` (cookie)
 
@@ -143,10 +159,11 @@ Suggested lockout: 5 consecutive failures lock the account for 15 minutes. A suc
   revokes the whole session family.
 - The frontend calls this silently on app start to restore a session after a reload.
 
-### `POST /logout` (bearer, cookie)
+### `POST /logout` (cookie)
 
 Revokes the current session and clears the cookie (`Max-Age=0`). Returns `204`. This call is
-idempotent: it returns `204` even if the session is already gone.
+idempotent: it returns `204` even if the session is already gone. It needs only the cookie, so it also
+works after the access token has expired.
 
 ### `POST /logout-all` (bearer)
 
@@ -327,6 +344,84 @@ actions:
 - `SESSION_REVOKED`
 - `USER_INVITED`, `USER_UPDATED`, `USER_ACTIVATED`, `USER_DEACTIVATED`
 - `INVITATION_ACCEPTED`, `EMAIL_VERIFIED`
+
+## For other modules (backend)
+
+In `com.fitora.auth.api`:
+
+- `CurrentUser`: inject it for the signed-in user: `id()`, `tenantId()`, `role()`, `branchIds()`,
+  `memberId()`, `fullName()`, `hasRole(…)`, `canActIn(branchId)`.
+- `Roles`: the role enum. On controllers use `@PreAuthorize("hasAnyRole('OWNER', 'RECEPTIONIST')")`.
+- `UserProvisioningApi.createUser(NewUser)`: creates a gym user (`409 EMAIL_ALREADY_EXISTS`,
+  `400 BRANCH_NOT_IN_TENANT`, `400 PASSWORD_POLICY`).
+
+`/api/v1/platform/**` needs `SUPER_ADMIN`, `/api/v1/me/**` needs `MEMBER`, and everything else outside
+`/auth/**` and `/health` needs a signed-in user; narrower rules belong to each module.
+
+**Temporary:** the tenant and CRM modules still read their caller from `X-Dev-*` headers. The auth filter
+drops whatever the client sends there and fills them in from the access token.
+
+## Configuration
+
+| Variable       | Default                 | Purpose |
+| -------------- | ----------------------- | ------- |
+| `JWT_SECRET`   | none                    | Signs access tokens, at least 32 bytes. **Required**, except with profile `dev`, which makes up a random one at each start |
+| `FRONTEND_URL` | `http://localhost:5173` | The browser origin allowed by CORS |
+
+The refresh cookie is `SameSite=Strict`, so in production the frontend and the API must share a site
+(e.g. `app.fitora.lk` and `api.fitora.lk`).
+
+## Dev accounts
+
+Profile `dev` only, never in production. Passwords come from
+`backend/src/main/resources/application-dev.yml`; all of them are `Password1`, as in the frontend mocks.
+
+| Gym ID           | Email                       | Role           | Branches          |
+| ---------------- | --------------------------- | -------------- | ----------------- |
+| — (`/platform/login`) | `admin@fitora.lk`     | `SUPER_ADMIN`  | —                 |
+| `atlas-fitness`  | `owner@atlasfitness.lk`     | `OWNER`        | all               |
+| `atlas-fitness`  | `reception@atlasfitness.lk` | `RECEPTIONIST` | Colombo, Nugegoda |
+| `atlas-fitness`  | `trainer@atlasfitness.lk`   | `TRAINER`      | Colombo, Nugegoda |
+| `pulse-studio`   | `owner@pulsestudio.lk`      | `OWNER`        | all               |
+| `pulse-studio`   | `reception@pulsestudio.lk`  | `RECEPTIONIST` | Kandy             |
+| `pulse-studio`   | `trainer@pulsestudio.lk`    | `TRAINER`      | Kandy             |
+
+An account is created only when it is missing, so changing a password in the file does not change an
+existing account.
+
+## Calling the API locally
+
+Start the backend with profile `dev` (see the [README](../../README.md#backend)) and use a
+[dev account](#dev-accounts).
+
+**bash / Git Bash**
+
+```bash
+# 1. Log in. Leave out tenantSlug for the super admin.
+curl -s http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"tenantSlug":"atlas-fitness","email":"owner@atlasfitness.lk","password":"Password1"}'
+
+# 2. Copy the value of "accessToken" from the response.
+TOKEN="<token>"
+
+# 3. Call another endpoint, here the members of the Colombo branch.
+curl -s http://localhost:8080/api/v1/members \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-Branch-Id: 00000000-0000-0000-0000-0000000000b1"
+```
+
+**PowerShell**
+
+```powershell
+$login = Invoke-RestMethod http://localhost:8080/api/v1/auth/login -Method Post -ContentType application/json -Body '{"tenantSlug":"atlas-fitness","email":"owner@atlasfitness.lk","password":"Password1"}'
+Invoke-RestMethod http://localhost:8080/api/v1/members -Headers @{ Authorization = "Bearer $($login.accessToken)"; "X-Branch-Id" = "00000000-0000-0000-0000-0000000000b1" }
+```
+
+- Branch ids: `GET /api/v1/branches` with the token (no `X-Branch-Id` needed). The demo ones are Colombo
+  `…00b1`, Nugegoda `…00b2` (Atlas) and Kandy `…00b3` (Pulse).
+- The token lasts 15 minutes; after that you get `401 UNAUTHENTICATED`, so log in again.
+- `403 FORBIDDEN` means the role isn't allowed or the branch isn't one of the user's.
 
 ## Error code index
 
