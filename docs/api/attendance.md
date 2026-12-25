@@ -1,8 +1,8 @@
 # Attendance & Gym Access API (Module 9)
 
-Status: **backend in progress (M5-2)**. `POST /check-in` and `POST /{visitId}/check-out` are served
-by `com.fitora.attendance`; the other endpoints still run only on the mocks
-(`frontend/src/features/attendance/mocks.ts`). Where this file and the frontend
+Status: **backend in progress (M5-2)**. Every endpoint below is served by `com.fitora.attendance`;
+`/api/v1/me/attendance` still runs only on the mocks (`frontend/src/features/attendance/mocks.ts`).
+Where this file and the frontend
 (`types.ts`, `api.ts`, `mocks.ts`) disagreed, the frontend was taken as correct. Change this file
 first, then the code.
 
@@ -11,14 +11,18 @@ first, then the code.
 - Timestamps are ISO-8601 UTC (`2026-10-20T02:45:00Z`). Business dates (`from`, `to`, `date`) are
   `YYYY-MM-DD` in `Asia/Colombo`, and the UI shows every time in `Asia/Colombo`.
 - IDs are UUID strings.
-- Every endpoint is **branch-scoped**: the branch comes from the `X-Branch-Id` header, and the server
-  checks it against the user's branches. Tenant scope comes only from the access token.
+- Every endpoint except `GET /member-lookup` (members belong to the whole gym) is
+  **branch-scoped**: the branch comes from the `X-Branch-Id` header, and the server checks it
+  against the user's branches. Tenant scope comes only from the access token.
 
 ## Conventions
 
 Errors are RFC 7807 ProblemDetail with a stable `code`, paging uses
 `PageResponse<T>` (`content, page, size, totalElements, totalPages`; `page` zero-based, `size`
-default 20, max 100). Both work as described in [auth.md](auth.md#conventions).
+default 20, max 100). Both work as described in [auth.md](auth.md#conventions). A `page` below 0
+or a `size` outside 1–100 is `400 VALIDATION_FAILED` (`OUT_OF_RANGE`); so is a malformed date,
+UUID or enum in the query (`INVALID_FORMAT`). Errors are ProblemDetails even when the request
+asked for `text/csv`.
 
 Common codes for every endpoint:
 
@@ -70,7 +74,7 @@ interface MemberSummary {
   id: UUID;
   memberNumber: string;      // "MEM-000123"
   fullName: string;
-  phone: string | null;      // null until Member Records' summary carries it (Requests in contracts.md)
+  phone: string | null;      // set by member lookup; elsewhere null until Member Records' summary carries it (Requests in contracts.md)
   photoUrl: string | null;   // served after a tenant check; null = show initials (always null in visit lists)
 }
 
@@ -179,17 +183,10 @@ Open visits are closed automatically at midnight `Asia/Colombo` (`checkedOutAt` 
 the check-in day). The backend closes a gym's visits from earlier days at the start of its next
 attendance request, so a visit is never seen open on a later day.
 
-## Development stand-ins (until auth and membership)
-
-- **Caller**: until F5's `CurrentUser`, the role and branches come from `X-Dev-Role` and
-  `X-Dev-Branch-Ids` (defaults `fitora.dev.role` / `fitora.dev.branch-ids`), and the gym from
-  `X-Dev-Tenant-Id`, as in [tenant.md](tenant.md). Never sent in production.
-- **Decision**: until Member 3's `MembershipValidationApi`, every member who isn't archived gets
-  `OK` with `membership: null`.
-
 ### `GET /attendance/occupancy`
 
-`200` returns `Occupancy` for the `X-Branch-Id` branch.
+`200` returns `Occupancy` for the `X-Branch-Id` branch. `capacity` is `null`: branches have no
+configured capacity yet.
 
 ### `GET /attendance/today`
 
@@ -214,17 +211,22 @@ Attendance history at the current branch, newest first.
 | `memberId` | UUID            | one member (member profile tab) |
 | `method`   | `QR` \| `MANUAL` | |
 | `status`   | `IN` \| `OUT`   | |
-| `page`, `size`, `sort` | | paging; default sort `checkedInAt,desc` |
+| `page`, `size`, `sort` | | paging; `sort` is `checkedInAt,asc` or `checkedInAt,desc` (default), anything else → 400 |
 
-`200` returns `PageResponse<Visit>`.
+`200` returns `PageResponse<Visit>`. `fieldErrors` of the `from > to` 400 name `to` (`INVALID`).
+
+`search` matches the member number and name as they were at check-in, and the phone through
+Member Records' search.
 
 ### `GET /attendance/visits/export`
 
 Same filters as `/visits` (no paging). `200` returns `text/csv; charset=UTF-8` with
-`Content-Disposition: attachment; filename="attendance-<from>-<to>.csv"`. The export is capped at
-10 000 rows, and a larger request returns 422 `EXPORT_TOO_LARGE`.
+`Content-Disposition: attachment; filename="attendance-<from>-<to>.csv"` (`all` for a date not
+sent, e.g. `attendance-all-all.csv`), newest check-in first. The export is capped at 10 000 rows,
+and a larger request returns 422 `EXPORT_TOO_LARGE`. The file starts with a UTF-8 byte order mark
+and uses CRLF line ends, so Excel opens it correctly.
 
-Columns, with times in `Asia/Colombo` and `yyyy-MM-dd HH:mm`:
+Columns, with times in `Asia/Colombo` and `yyyy-MM-dd HH:mm` (`Checked out` empty while still in):
 
 ```
 Member number,Member name,Branch,Checked in,Checked out,Method
@@ -237,7 +239,7 @@ MEM-000101,Nadeesha Perera,Colombo,2026-10-20 06:05,2026-10-20 07:30,QR
 | ------ | ---- | ----- |
 | `date` | date | default today (`Asia/Colombo`) |
 
-`200` returns `DailySummary` for the current branch.
+`200` returns `DailySummary` for the current branch. On a tie, `peakHour` is the earliest hour.
 
 ### `GET /attendance/member-lookup`
 
@@ -245,8 +247,18 @@ Quick member search for the reception check-in panel.
 
 | Query | Type   | Notes |
 | ----- | ------ | ----- |
-| `q`   | string | at least 2 characters; name, `MEM-` number or phone |
+| `q`   | string | at least 2 characters (else 400, `fieldErrors` `q` / `TOO_SHORT`); name, `MEM-` number or phone |
 
-`200` returns `MemberSummary[]` (at most 10, archived members included so staff see why they
-are denied). On the backend this delegates to Member Records' public API (see Requests in
-`docs/contracts.md`).
+No `X-Branch-Id` needed. `200` returns `MemberSummary[]` (at most 10, by last name, with
+`phone`). On the backend this delegates to Member Records' public API, which leaves **archived
+members out** for now. They are meant to be included, so staff see why they are denied, and
+until Member Records allows that (Requests in `docs/contracts.md`) they can only be checked in,
+and refused, by card.
+
+## Development stand-ins (until auth and membership)
+
+- **Caller**: until F5's `CurrentUser`, the role and branches come from `X-Dev-Role` and
+  `X-Dev-Branch-Ids` (defaults `fitora.dev.role` / `fitora.dev.branch-ids`), and the gym from
+  `X-Dev-Tenant-Id`, as in [tenant.md](tenant.md). Never sent in production.
+- **Decision**: until Member 3's `MembershipValidationApi`, every member who isn't archived gets
+  `OK` with `membership: null`.
