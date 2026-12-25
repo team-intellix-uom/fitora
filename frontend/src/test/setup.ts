@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { tokenStore } from '@/lib/auth/tokenStore';
@@ -8,6 +8,10 @@ import { toast } from '@/lib/toast/toastStore';
 import { resetMockDb } from '@/mocks/db';
 
 import { server } from './msw/server';
+
+// Lazy-loaded pages can take well over the 1 s default to appear when the full
+// suite runs in parallel on a slow machine.
+configure({ asyncUtilTimeout: 10_000 });
 
 // jsdom has no matchMedia.
 if (typeof window !== 'undefined' && !window.matchMedia) {
