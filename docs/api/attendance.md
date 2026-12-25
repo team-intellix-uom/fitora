@@ -1,8 +1,8 @@
 # Attendance & Gym Access API (Module 9)
 
-Status: **backend in progress (M5-2)**. Every endpoint below is served by `com.fitora.attendance`;
-`/api/v1/me/attendance` still runs only on the mocks (`frontend/src/features/attendance/mocks.ts`).
-Where this file and the frontend
+Status: **backend built (M5-2)**. Every endpoint below, and `/api/v1/me/attendance`, is served by
+`com.fitora.attendance`; the mocks (`frontend/src/features/attendance/mocks.ts`) follow the same
+contract. Where this file and the frontend
 (`types.ts`, `api.ts`, `mocks.ts`) disagreed, the frontend was taken as correct. Change this file
 first, then the code.
 
@@ -40,8 +40,9 @@ Common codes for every endpoint:
 | ------------------------------------ | ------------------------------ |
 | Check-in, check-out, member lookup   | `OWNER`, `RECEPTIONIST`        |
 | Occupancy, today, history, summary, export | `OWNER`, `RECEPTIONIST`, `TRAINER` |
+| `/api/v1/me/attendance`              | `MEMBER`                       |
 
-Members see their own visits through `/api/v1/me/attendance`. That endpoint is not part of this draft.
+Members see their own visits through [`/api/v1/me/attendance`](#get-apiv1meattendance).
 
 ## Access reason codes
 
@@ -255,10 +256,33 @@ members out** for now. They are meant to be included, so staff see why they are 
 until Member Records allows that (Requests in `docs/contracts.md`) they can only be checked in,
 and refused, by card.
 
+### `GET /api/v1/me/attendance`
+
+The signed-in member's own visits at every branch, newest check-in first. The shape and errors are
+in [portal.md](portal.md#get-attendancepagesize). Only `MEMBER` (anyone else: `403 FORBIDDEN`). The
+member always comes from the signed-in user, there is no `X-Branch-Id`, and `page` / `size` work
+as above. A visit left open from an earlier day shows its automatic check-out (23:59:59 local).
+
+## Dashboard metrics
+
+Attendance supplies these numbers to `GET /api/v1/dashboards/{role}` (`DashboardMetricsProvider`),
+for the branches of the dashboard's filter (all branches when there is none). Days are
+`Asia/Colombo`.
+
+| key              | Dashboard(s)     | Unit  | Label           | Definition |
+| ---------------- | ---------------- | ----- | --------------- | ---------- |
+| `checkins_today` | reception        | count | Check-ins today | Visits that started today; `previousValue` is yesterday's. The period is ignored |
+| `occupancy_now`  | reception        | count | Inside now      | Open visits that started today; no `previousValue`. The period is ignored |
+| `visits_period`  | owner, reception | count | Visits          | Visits that started in the period; `previousValue` is the previous period of equal length |
+
+`checkins_by_hour` (the reception series) is not supplied yet: `DashboardMetric` has no series
+(Requests in `docs/contracts.md`). `GET /summary/daily` has the same numbers per hour for one day.
+
 ## Development stand-ins (until auth and membership)
 
 - **Caller**: until F5's `CurrentUser`, the role and branches come from `X-Dev-Role` and
   `X-Dev-Branch-Ids` (defaults `fitora.dev.role` / `fitora.dev.branch-ids`), and the gym from
-  `X-Dev-Tenant-Id`, as in [tenant.md](tenant.md). Never sent in production.
+  `X-Dev-Tenant-Id`, as in [tenant.md](tenant.md). A `MEMBER` names their member record with
+  `X-Dev-Member-Id` (none: `403`). Never sent in production.
 - **Decision**: until Member 3's `MembershipValidationApi`, every member who isn't archived gets
   `OK` with `membership: null`.

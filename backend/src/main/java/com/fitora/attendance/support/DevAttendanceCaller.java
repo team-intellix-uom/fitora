@@ -17,7 +17,8 @@ import jakarta.servlet.http.HttpServletRequest;
  * Temporary caller while there is no authentication, read the same way as the tenant module's
  * dev caller (docs/api/tenant.md#development-stand-ins-until-auth): {@code fitora.dev.role} and
  * {@code fitora.dev.branch-ids}, overridden per request by {@value #ROLE_HEADER} and
- * {@value #BRANCHES_HEADER}. The tenant ({@code X-Dev-Tenant-Id}) is bound to
+ * {@value #BRANCHES_HEADER}. A {@code MEMBER} names their member record with
+ * {@value #MEMBER_HEADER}. The tenant ({@code X-Dev-Tenant-Id}) is bound to
  * {@code TenantContext} by the tenant module's filter.
  *
  * <p>TODO(F5): delete once auth's {@code CurrentUser} is merged. Never in production.
@@ -27,6 +28,7 @@ public class DevAttendanceCaller implements AttendanceCaller {
 
     public static final String ROLE_HEADER = "X-Dev-Role";
     public static final String BRANCHES_HEADER = "X-Dev-Branch-Ids";
+    public static final String MEMBER_HEADER = "X-Dev-Member-Id";
 
     private final AttendanceRole defaultRole;
     private final List<UUID> defaultBranchIds;
@@ -59,6 +61,14 @@ public class DevAttendanceCaller implements AttendanceCaller {
             parseUuid(part).ifPresent(ids::add);
         }
         return List.copyOf(ids);
+    }
+
+    @Override
+    public UUID memberId() {
+        if (role() != AttendanceRole.MEMBER) {
+            return null;
+        }
+        return header(MEMBER_HEADER).flatMap(DevAttendanceCaller::parseUuid).orElse(null);
     }
 
     private static Optional<String> header(String name) {

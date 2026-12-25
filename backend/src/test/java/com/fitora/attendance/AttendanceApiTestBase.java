@@ -430,6 +430,19 @@ public abstract class AttendanceApiTestBase {
                 .collect(Collectors.toSet());
     }
 
+    /** A GET as {@code role} of {@code tenantId} whose member record is {@code memberId}. */
+    protected ResponseEntity<JsonNode> getAsMember(String role, UUID tenantId, UUID memberId,
+            String path) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Dev-Role", role);
+        headers.set("X-Dev-Tenant-Id", tenantId.toString());
+        if (memberId != null) {
+            headers.set("X-Dev-Member-Id", memberId.toString());
+        }
+        return http.exchange(URI.create(http.getRootUri() + path), HttpMethod.GET,
+                new HttpEntity<>(headers), JsonNode.class);
+    }
+
     /** A GET as {@code as} read as text, sending {@code Accept: accept}. */
     protected ResponseEntity<String> getText(As as, String path, String accept) {
         HttpHeaders headers = new HttpHeaders();
