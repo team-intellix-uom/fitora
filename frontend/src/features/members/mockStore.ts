@@ -5,7 +5,7 @@
  */
 
 /** Bump when the seed or the stored shape changes, so old snapshots are dropped. */
-export const MOCK_MEMBERS_STORAGE_KEY = 'fitora.mockMembers.v1';
+export const MOCK_MEMBERS_STORAGE_KEY = 'fitora.mockMembers.v2';
 
 export interface Snapshot<M, N, D> {
   members: M[];

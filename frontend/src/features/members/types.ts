@@ -4,7 +4,7 @@
  */
 import type { PageParams, UUID } from '@/lib/api/types';
 
-export const MEMBER_STATUSES = ['ACTIVE', 'INACTIVE', 'ARCHIVED'] as const;
+export const MEMBER_STATUSES = ['ACTIVE', 'INACTIVE', 'ARCHIVED', 'ERASED'] as const;
 export type MemberStatus = (typeof MEMBER_STATUSES)[number];
 
 export const GENDERS = ['MALE', 'FEMALE', 'OTHER', 'PREFER_NOT_TO_SAY'] as const;
@@ -55,7 +55,8 @@ export interface MemberSummary {
   firstName: string;
   lastName: string;
   preferredName: string | null;
-  phone: string;
+  /** Null only when ERASED. */
+  phone: string | null;
   email: string | null;
   photoUrl: string | null;
   status: MemberStatus;
@@ -69,20 +70,21 @@ export interface MemberSummary {
   highestActiveSeverity: Severity | null;
 }
 
-/** Full profile. */
+/** Full profile. Date of birth, address and ID are null only when ERASED. */
 export interface Member extends MemberSummary {
   gender: Gender;
   /** YYYY-MM-DD */
-  dateOfBirth: string;
-  address: Address;
-  idType: IdType;
-  idNumber: string;
+  dateOfBirth: string | null;
+  address: Address | null;
+  idType: IdType | null;
+  idNumber: string | null;
   qrToken: string;
   portalAccess: PortalAccess;
   emergencyContacts: EmergencyContact[];
   healthWarnings: HealthWarning[];
   archivedAt: string | null;
   archiveReason: string | null;
+  erasedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -148,7 +150,7 @@ export interface RegisterMemberRequest extends MemberDetailsInput {
 export interface UpdateMemberRequest extends MemberDetailsInput {
   homeBranchId: UUID;
   joinedOn: string;
-  status: Exclude<MemberStatus, 'ARCHIVED'>;
+  status: Exclude<MemberStatus, 'ARCHIVED' | 'ERASED'>;
 }
 
 export interface MemberSearchParams extends PageParams {
