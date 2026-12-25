@@ -6,9 +6,13 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -158,10 +162,14 @@ public abstract class AttendanceApiTestBase {
         }
     }
 
-    /** Members of each gym, found by id or QR token within the current tenant only. */
+    /**
+     * Members of each gym, found by id or QR token within the current tenant only. The picker
+     * search matches name, number or phone, leaves archived members out and sorts by last name,
+     * as the member module's does.
+     */
     public static class FakeMemberApi implements MemberApi {
 
-        private record Entry(UUID tenantId, String qrToken, MemberSummary summary) {
+        private record Entry(UUID tenantId, String qrToken, String phone, MemberSummary summary) {
         }
 
         private final List<Entry> entries = new CopyOnWriteArrayList<>();
@@ -172,11 +180,11 @@ public abstract class AttendanceApiTestBase {
 
         /** Adds a member of {@code tenantId} with card {@code qrToken}. */
         public MemberSummary add(UUID tenantId, String qrToken, String memberNumber,
-                String firstName, String lastName, MemberApiStatus status,
+                String firstName, String lastName, String phone, MemberApiStatus status,
                 boolean healthWarnings) {
             MemberSummary summary = new MemberSummary(UUID.randomUUID(), memberNumber, firstName,
                     lastName, null, null, status, null, null, null, healthWarnings);
-            entries.add(new Entry(tenantId, qrToken, summary));
+            entries.add(new Entry(tenantId, qrToken, phone, summary));
             return summary;
         }
 
@@ -210,7 +218,23 @@ public abstract class AttendanceApiTestBase {
 
         @Override
         public List<MemberPickerItem> searchForPicker(String query, int limit) {
-            throw new UnsupportedOperationException();
+            String q = query.strip().toLowerCase(Locale.ROOT);
+            UUID tenantId = TenantContext.requireTenantId();
+            if (q.length() < 2) {
+                return List.of();
+            }
+            return entries.stream()
+                    .filter(e -> e.tenantId().equals(tenantId))
+                    .filter(e -> e.summary().status() != MemberApiStatus.ARCHIVED)
+                    .filter(e -> e.summary().fullName().toLowerCase(Locale.ROOT).contains(q)
+                            || e.summary().memberNumber().toLowerCase(Locale.ROOT).contains(q)
+                            || e.phone().contains(q))
+                    .sorted(Comparator.comparing(e -> e.summary().lastName()))
+                    .limit(Math.min(Math.max(limit, 1), MAX_PICKER_LIMIT))
+                    .map(e -> new MemberPickerItem(e.summary().id(), e.summary().memberNumber(),
+                            e.summary().firstName(), e.summary().lastName(), null, e.phone(),
+                            null, e.summary().status()))
+                    .toList();
         }
 
         @Override
@@ -289,13 +313,13 @@ public abstract class AttendanceApiTestBase {
         accessCheck.reset();
         clock.set(NOW);
         nimal = members.add(ATLAS, "QR-ATLAS-0001", "MEM-000001", "Nimal", "Perera",
-                MemberApiStatus.ACTIVE, true);
+                "+94771000001", MemberApiStatus.ACTIVE, true);
         kasun = members.add(ATLAS, "QR-ATLAS-0002", "MEM-000002", "Kasun", "Silva",
-                MemberApiStatus.ACTIVE, false);
+                "+94771000002", MemberApiStatus.ACTIVE, false);
         hiruni = members.add(ATLAS, "QR-ATLAS-0003", "MEM-000003", "Hiruni", "Jayawardena",
-                MemberApiStatus.ARCHIVED, false);
+                "+94771000003", MemberApiStatus.ARCHIVED, false);
         sameera = members.add(PULSE, "QR-PULSE-0001", "MEM-000001", "Sameera", "Gunawardena",
-                MemberApiStatus.ACTIVE, false);
+                "+94771000004", MemberApiStatus.ACTIVE, false);
         // The JDK client reads 4xx bodies without throwing on POST.
         http.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
     }
@@ -404,6 +428,59 @@ public abstract class AttendanceApiTestBase {
         return StreamSupport.stream(problem.path("fieldErrors").spliterator(), false)
                 .map(e -> e.path("field").asText() + ":" + e.path("code").asText())
                 .collect(Collectors.toSet());
+    }
+
+    /** A GET as {@code as} read as text, sending {@code Accept: accept}. */
+    protected ResponseEntity<String> getText(As as, String path, String accept) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.ACCEPT, accept);
+        headers.set("X-Dev-Role", as.role());
+        headers.set("X-Dev-Tenant-Id", as.tenantId().toString());
+        if (as.branchIds() != null) {
+            headers.set("X-Dev-Branch-Ids", as.branchIds().stream().map(UUID::toString)
+                    .collect(Collectors.joining(",")));
+        }
+        if (as.branchHeader() != null) {
+            headers.set("X-Branch-Id", as.branchHeader());
+        }
+        return http.exchange(URI.create(http.getRootUri() + path), HttpMethod.GET,
+                new HttpEntity<>(headers), String.class);
+    }
+
+    /** Stores a visit of {@code member} directly; {@code out} null = still in. */
+    protected UUID visit(MemberSummary member, UUID tenantId, UUID branchId, Instant in,
+            Instant out, String method) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO attendance_visit (id, tenant_id, branch_id, member_id,"
+                + " member_number, member_name, method, checked_in_at, checked_out_at,"
+                + " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, tenantId, branchId,
+                member.id(), member.memberNumber(), member.fullName(), method, timestamp(in),
+                out == null ? null : timestamp(out), timestamp(in));
+        return id;
+    }
+
+    /** Stores a refused check-in of {@code member} directly. */
+    protected void deniedAttempt(MemberSummary member, UUID tenantId, UUID branchId, Instant at) {
+        jdbc.update("INSERT INTO attendance_denied_attempt (id, tenant_id, branch_id, member_id,"
+                + " member_number, member_name, reason_code, method, attempted_at) VALUES"
+                + " (?, ?, ?, ?, ?, ?, 'EXPIRED', 'QR', ?)", UUID.randomUUID(), tenantId,
+                branchId, member.id(), member.memberNumber(), member.fullName(), timestamp(at));
+    }
+
+    private static OffsetDateTime timestamp(Instant instant) {
+        return instant.atOffset(ZoneOffset.UTC);
+    }
+
+    /** An instant at {@code time} on {@code date} in Asia/Colombo. */
+    protected static Instant colombo(String date, String time) {
+        return LocalDateTime.parse(date + "T" + time).atZone(COLOMBO_ZONE).toInstant();
+    }
+
+    /** Values of {@code field} in a JSON array, in order. */
+    protected static List<String> values(JsonNode array, String field) {
+        return StreamSupport.stream(array.spliterator(), false)
+                .map(n -> n.path(field).asText())
+                .toList();
     }
 
     protected int count(String table) {

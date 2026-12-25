@@ -1,20 +1,38 @@
 package com.fitora.attendance.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.fitora.attendance.domain.Visit;
 
-/** Visits. Every query takes the tenant: a visit of another tenant is never found. */
-public interface VisitRepository extends JpaRepository<Visit, UUID> {
+/**
+ * Visits. Every query takes the tenant: a visit of another tenant is never found. Specifications
+ * come from {@link VisitSpecifications}, which always filter by tenant.
+ */
+public interface VisitRepository extends JpaRepository<Visit, UUID>,
+        JpaSpecificationExecutor<Visit> {
 
     Optional<Visit> findByIdAndTenantId(UUID id, UUID tenantId);
+
+    /** Members in the gym now: open visits at the branch. */
+    @Query("select count(v) from Visit v where v.tenantId = :tenantId and v.branchId = :branchId"
+            + " and v.checkedOutAt is null")
+    long countOpen(@Param("tenantId") UUID tenantId, @Param("branchId") UUID branchId);
+
+    /** Visits at the branch that started in {@code [from, to)}, e.g. one business day. */
+    @Query("select v from Visit v where v.tenantId = :tenantId and v.branchId = :branchId"
+            + " and v.checkedInAt >= :from and v.checkedInAt < :to")
+    List<Visit> findCheckedInBetween(@Param("tenantId") UUID tenantId,
+            @Param("branchId") UUID branchId, @Param("from") Instant from,
+            @Param("to") Instant to);
 
     /** The member's open visit at the branch (at most one, by a partial unique index). */
     @Query("select v from Visit v where v.tenantId = :tenantId and v.memberId = :memberId"

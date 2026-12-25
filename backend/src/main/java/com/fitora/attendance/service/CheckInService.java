@@ -1,13 +1,10 @@
 package com.fitora.attendance.service;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -24,9 +21,7 @@ import com.fitora.attendance.support.MembershipAccessCheck;
 import com.fitora.common.api.ApiException;
 import com.fitora.common.api.ConflictException;
 import com.fitora.common.api.NotFoundException;
-import com.fitora.common.api.TenantContext;
 import com.fitora.common.web.GlobalExceptionHandler;
-import com.fitora.common.web.GlobalExceptionHandler.FieldErrorItem;
 import com.fitora.member.api.MemberApi;
 import com.fitora.member.api.MemberApiStatus;
 import com.fitora.member.api.MemberSummary;
@@ -39,8 +34,8 @@ import com.fitora.member.api.MemberSummary;
  * normal outcomes, not errors. Archived members are refused here with {@code MEMBER_ARCHIVED};
  * everyone else is decided by {@link MembershipAccessCheck}.
  *
- * <p>Visits left open from an earlier day are closed at 23:59:59 local before each request, so
- * they never block a check-in or count as in the gym.
+ * <p>Visits left open from an earlier day are closed first ({@link OpenVisitCloser}), so they
+ * never block a check-in.
  */
 @Service
 public class CheckInService {
@@ -56,17 +51,20 @@ public class CheckInService {
     private final MembershipAccessCheck access;
     private final AttendanceCaller caller;
     private final AttendanceTime time;
+    private final OpenVisitCloser closer;
     private final TransactionTemplate transaction;
 
     public CheckInService(VisitRepository visits, DeniedAttemptRepository deniedAttempts,
             MemberApi members, MembershipAccessCheck access, AttendanceCaller caller,
-            AttendanceTime time, PlatformTransactionManager transactionManager) {
+            AttendanceTime time, OpenVisitCloser closer,
+            PlatformTransactionManager transactionManager) {
         this.visits = visits;
         this.deniedAttempts = deniedAttempts;
         this.members = members;
         this.access = access;
         this.caller = caller;
         this.time = time;
+        this.closer = closer;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -81,11 +79,9 @@ public class CheckInService {
     public CheckInOutcome checkIn(UUID branchId, String qrToken, UUID memberId) {
         String token = qrToken == null || qrToken.isBlank() ? null : qrToken.strip();
         if ((token == null) == (memberId == null)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, GlobalExceptionHandler.VALIDATION_FAILED,
-                    "Validation failed", ONE_OF, Map.of("fieldErrors", List.of(new FieldErrorItem(
-                            "qrToken", ONE_OF, GlobalExceptionHandler.INVALID))));
+            throw AttendanceValidation.failed("qrToken", GlobalExceptionHandler.INVALID, ONE_OF);
         }
-        UUID tenantId = closeEarlierDays();
+        UUID tenantId = closer.closeEarlierDays();
         try {
             return transaction.execute(status -> checkInOnce(tenantId, branchId, token, memberId));
         } catch (DataIntegrityViolationException e) {
@@ -103,7 +99,7 @@ public class CheckInService {
      * @throws ConflictException {@code 409 ALREADY_CHECKED_OUT}
      */
     public Visit checkOut(UUID branchId, UUID visitId) {
-        UUID tenantId = closeEarlierDays();
+        UUID tenantId = closer.closeEarlierDays();
         return transaction.execute(status -> {
             Visit visit = visits.findByIdAndTenantId(visitId, tenantId)
                     .filter(v -> v.getBranchId().equals(branchId))
@@ -143,16 +139,5 @@ public class CheckInService {
         Visit visit = visits.saveAndFlush(new Visit(UUID.randomUUID(), branchId, member.id(),
                 member.memberNumber(), member.fullName(), method, caller.userId(), now));
         return new CheckInOutcome(decision, member, visit);
-    }
-
-    /**
-     * Closes the current tenant's visits left open before today, and returns the tenant. In its
-     * own transaction, so a 404 or 409 of the request that follows doesn't undo it.
-     */
-    private UUID closeEarlierDays() {
-        UUID tenantId = TenantContext.requireTenantId();
-        transaction.executeWithoutResult(status ->
-                visits.closeOpenBefore(tenantId, time.startOfToday(), time.zone().getId()));
-        return tenantId;
     }
 }
