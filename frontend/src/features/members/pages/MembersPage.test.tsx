@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 
 import { renderApp } from '@/test/render';
 
+import { eraseMember } from '../api';
 import { signInAs } from '../testUtils';
 
 // Lazy route: load the page module once so a cold import can't eat the 1 s
@@ -57,6 +58,19 @@ describe('MembersPage', () => {
       expect(bodyRows().every((r) => within(r).queryByText('Archived'))).toBe(true),
     );
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+  });
+
+  it('lists an erased member with a badge and no personal data', async () => {
+    signInAs('OWNER');
+    await eraseMember('33333333-0000-0000-0001-000000000009'); // archived in the seed
+
+    await renderMembers('OWNER', '/app/members?status=ERASED');
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    const row = bodyRows()[0]!;
+    expect(row).toHaveTextContent('Erased member');
+    expect(row).toHaveTextContent(/MEM-\d{6}/);
+    expect(within(row).getByText('Erased')).toBeInTheDocument();
   });
 
   it('lets the owner list every branch', async () => {
