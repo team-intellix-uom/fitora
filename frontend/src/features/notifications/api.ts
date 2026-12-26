@@ -1,16 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '@/lib/api/client';
-import type { PageParams, PageResponse, UUID } from '@/lib/api/types';
+import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk, type ListParams } from '@/lib/query/queryKeys';
 
-import type { Notification, UnreadCount } from './types';
+import type { Notification, NotificationListParams, UnreadCount } from './types';
 
 // CONTRACT: paths and shapes follow docs/api/notifications.md.
 
 // 1. plain request functions (no React)
 
-export async function listNotifications(params: PageParams): Promise<PageResponse<Notification>> {
+export async function listNotifications(
+  params: NotificationListParams,
+): Promise<PageResponse<Notification>> {
   const { data } = await apiClient.get<PageResponse<Notification>>('/notifications', { params });
   return data;
 }
@@ -42,12 +44,17 @@ const UNREAD_REFRESH_MS = 60_000;
 
 // 3. hooks
 
-export function useNotificationsQuery(params: PageParams, options: { enabled?: boolean } = {}) {
+export function useNotificationsQuery(
+  params: NotificationListParams,
+  options: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: keys.list({ ...params }),
     queryFn: () => listNotifications(params),
     enabled: options.enabled,
-    // The dropdown renders its own error.
+    // Keep the current page on screen while the next one loads.
+    placeholderData: keepPreviousData,
+    // The dropdown and the page render their own error.
     meta: { silent: true },
   });
 }

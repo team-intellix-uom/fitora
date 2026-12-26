@@ -1,7 +1,14 @@
 import type { FeatureModule } from '@/lib/router';
 
-// Notifications has no page of its own yet; it will own the top-bar bell
-// (see AppShell) and may add a /app/notifications route later.
-export const routes: FeatureModule['routes'] = {};
+import { NOTIFICATIONS_PATHS } from './paths';
+
+// The bell (exported from index.ts) is the entry point, so there are no nav
+// items. The shells' own guards limit each page to staff or members.
+const page = () => import('./pages/NotificationsPage');
+
+export const routes: FeatureModule['routes'] = {
+  staff: [{ path: NOTIFICATIONS_PATHS.staff, page }],
+  portal: [{ path: NOTIFICATIONS_PATHS.portal, page }],
+};
 
 export const nav: FeatureModule['nav'] = {};

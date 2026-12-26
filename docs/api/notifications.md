@@ -68,6 +68,15 @@ already read notification again is allowed and keeps the first `readAt`.
 Marks every unread notification of the caller read. Returns `204 No Content`. After it,
 `GET /unread-count` returns `{ "count": 0 }`.
 
+## Frontend
+
+- `NotificationBell` (exported from `@/features/notifications`) shows the unread count, polls
+  `GET /unread-count` every 60 seconds, and opens a dropdown with the 20 newest notifications,
+  **Mark as read**, **Mark all read** and a **View all notifications** link.
+- Full page (All / Unread tabs, 20 per page): `/app/notifications` for staff and
+  `/portal/notifications` for members (`NOTIFICATIONS_PATHS`). Platform admins have no page, and
+  the bell shows them no link.
+
 ## Error code index
 
 | code                     | Status | Endpoints         |
