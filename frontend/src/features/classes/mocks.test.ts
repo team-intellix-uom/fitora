@@ -322,6 +322,36 @@ describe('classes mocks: settings and schedules', () => {
     expect(schedule.sessionCount).toBe(1);
   });
 
+  it('rejects a class that runs past midnight, but not one ending at midnight', async () => {
+    const date = addDays(todayBusinessDate(), 3);
+    const late = {
+      classTypeId: MOCK_TYPES.yoga,
+      roomId: MOCK_ROOMS.studioA,
+      instructorId: '00000000-0000-0000-0000-000000000004',
+      recurrence: 'ONCE',
+      daysOfWeek: [],
+      startDate: date,
+      endDate: null,
+      startTime: '23:30',
+      durationMinutes: 60,
+      capacity: 10,
+    } satisfies CreateScheduleRequest;
+    const error = await apiErrorOf(post('/classes/schedules', late));
+    expect(error).toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    expect(error.fieldErrors.map((e) => e.field)).toEqual(['durationMinutes']);
+
+    await post('/classes/schedules', { ...late, durationMinutes: 30 });
+    const page = await get<PageResponse<ClassSession>>('/classes/sessions', {
+      from: date,
+      to: date,
+      size: 100,
+    });
+    expect(page.content.find((s) => s.startTime === '23:30')).toMatchObject({
+      endTime: '00:00',
+      status: 'SCHEDULED',
+    });
+  });
+
   it('rejects a capacity above the room and an inactive room', async () => {
     expect(await apiErrorOf(post('/classes/schedules', { ...weekly, capacity: 25 }))).toMatchObject(
       { status: 422, code: 'CAPACITY_EXCEEDS_ROOM' },

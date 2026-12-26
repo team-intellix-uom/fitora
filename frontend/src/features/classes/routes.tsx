@@ -14,6 +14,11 @@ export const routes: FeatureModule['routes'] = {
       roles: CLASSES_ROLES,
     },
     {
+      path: CLASSES_PATHS.session,
+      page: () => import('./pages/ClassSessionPage'),
+      roles: CLASSES_ROLES,
+    },
+    {
       path: CLASSES_PATHS.settings,
       page: () => import('./pages/ClassSettingsPage'),
       roles: CLASS_SETTINGS_ROLES,

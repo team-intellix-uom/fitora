@@ -159,7 +159,7 @@ interface ClassSession {
   instructor: Instructor;
   date: string; // "2026-10-29"
   startTime: string; // "18:00"
-  endTime: string; // "18:45"
+  endTime: string; // "18:45"; "00:00" when it ends at midnight
   startsAt: string; // UTC instant
   capacity: number;
   bookedCount: number;
@@ -291,8 +291,11 @@ One-time: `"recurrence": "ONCE"`, `"daysOfWeek": []`, `"startDate"` = the class 
 | `startDate`       | required, not before today                                          |
 | `endDate`         | WEEKLY: required, ≥ `startDate`, at most 12 weeks after `startDate` |
 | `startTime`       | required `HH:mm`                                                    |
-| `durationMinutes` | integer 15–240                                                      |
+| `durationMinutes` | integer 15–240; `startTime` + duration must not run past midnight   |
 | `capacity`        | integer ≥ 1; > room capacity → `422 CAPACITY_EXCEEDS_ROOM`          |
+
+A class must not run past midnight; ending exactly at 24:00 is allowed (`endTime` is then `"00:00"`).
+Otherwise `400 VALIDATION_FAILED` with a field error on `durationMinutes`.
 
 Sessions are generated for every matching date from `startDate` to `endDate` (WEEKLY) or
 the single date (ONCE). A schedule that produces no session → `422 NO_SESSIONS`.

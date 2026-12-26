@@ -227,4 +227,6 @@ export interface MarkAttendanceRequest {
 export const CLASSES_ERROR_CODES = {
   roomNameTaken: 'ROOM_NAME_TAKEN',
   classTypeNameTaken: 'CLASS_TYPE_NAME_TAKEN',
+  alreadyBooked: 'ALREADY_BOOKED',
+  sessionNotFound: 'SESSION_NOT_FOUND',
 } as const;

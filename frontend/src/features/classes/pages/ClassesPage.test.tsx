@@ -177,6 +177,21 @@ describe('ClassesPage: new class', () => {
     ).toBeInTheDocument();
   });
 
+  it('rejects a class past midnight until the start time is moved', async () => {
+    const { user, form } = await openForm();
+    await user.selectOptions(form.getByLabelText(/Class type/), 'Zumba'); // 60 minutes
+    await user.type(form.getByLabelText(/Start time/), '23:30');
+    await user.selectOptions(form.getByLabelText(/Instructor/), 'Ravindu Peiris');
+    await user.selectOptions(form.getByLabelText(/Room/), 'Studio A');
+    await user.click(form.getByRole('button', { name: 'Schedule class' }));
+    expect(await form.findByText('Class must end by midnight')).toBeInTheDocument();
+    await user.clear(form.getByLabelText(/Start time/));
+    await user.type(form.getByLabelText(/Start time/), '23:00');
+    await waitFor(() =>
+      expect(form.queryByText('Class must end by midnight')).not.toBeInTheDocument(),
+    );
+  });
+
   it('shows what is missing, and a server rule on its field', async () => {
     const { user, form } = await openForm();
     await user.click(form.getByRole('button', { name: 'Schedule class' }));

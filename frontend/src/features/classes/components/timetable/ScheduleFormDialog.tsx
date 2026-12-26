@@ -289,7 +289,7 @@ export function ScheduleFormDialog({ onClose, onCreated, branchName }: ScheduleF
             </FormField>
           )}
           <FormField label="Start time" required error={errors.startTime?.message}>
-            <Input type="time" {...register('startTime')} />
+            <Input type="time" {...register('startTime', { deps: ['durationMinutes'] })} />
           </FormField>
           <FormField label="Duration (minutes)" required error={errors.durationMinutes?.message}>
             <Input

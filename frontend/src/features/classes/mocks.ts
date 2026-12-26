@@ -25,6 +25,7 @@ import {
   addMinutes,
   colomboInstant,
   daysBetween,
+  endsByMidnight,
   isBusinessDate,
   isoWeekday,
   isTime,
@@ -600,7 +601,8 @@ const ACTIVE_BOOKING: readonly BookingStatus[] = ['BOOKED', 'ATTENDED', 'NO_SHOW
 
 // Function declarations: the seed (above) already needs them.
 function endsAt(s: StoredSession): string {
-  return colomboInstant(s.date, addMinutes(s.startTime, s.durationMinutes));
+  const start = Date.parse(colomboInstant(s.date, s.startTime));
+  return new Date(start + s.durationMinutes * 60_000).toISOString();
 }
 
 function hasStarted(s: StoredSession): boolean {
@@ -894,6 +896,8 @@ function createSchedule(branch: MockBranch, body: Record<string, unknown>) {
   if (!isTime(body.startTime)) errors.push({ field: 'startTime', message: 'Enter a time' });
   if (!isInt(body.durationMinutes, 15, 240))
     errors.push({ field: 'durationMinutes', message: 'Duration must be 15 to 240 minutes' });
+  else if (isTime(body.startTime) && !endsByMidnight(body.startTime, body.durationMinutes))
+    errors.push({ field: 'durationMinutes', message: 'Class must end by midnight' });
   if (!isInt(body.capacity, 1, 500))
     errors.push({ field: 'capacity', message: 'Capacity must be a whole number of at least 1' });
   if (errors.length) return validationError(errors);

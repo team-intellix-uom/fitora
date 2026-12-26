@@ -54,6 +54,13 @@ describe('scheduleSchema', () => {
     expect(errorsOf({ daysOfWeek: [7], endDate: '2026-11-04' })).toHaveProperty('daysOfWeek');
   });
 
+  it('does not let a class run past midnight', () => {
+    expect(errorsOf({ startTime: '23:00', durationMinutes: 60 })).toEqual({});
+    expect(errorsOf({ startTime: '23:00', durationMinutes: 61 })).toEqual({
+      durationMinutes: 'Class must end by midnight',
+    });
+  });
+
   it('limits capacity to the room', () => {
     expect(errorsOf({ capacity: 21 })).toEqual({
       capacity: 'Studio A holds at most 20 people',

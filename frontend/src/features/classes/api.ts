@@ -5,17 +5,23 @@
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { MemberSummary } from '@/features/members';
 import { apiClient } from '@/lib/api/client';
 import type { PageResponse, UUID } from '@/lib/api/types';
 import { useBranch } from '@/lib/branch';
 import { qk } from '@/lib/query/queryKeys';
 
 import type {
+  CancelBookingResult,
+  CancelSessionRequest,
+  ClassBooking,
   ClassSchedule,
   ClassSession,
   ClassType,
   CreateScheduleRequest,
   Instructor,
+  MarkAttendanceRequest,
+  MemberRef,
   Room,
   SaveClassTypeRequest,
   SaveRoomRequest,
@@ -25,6 +31,7 @@ import type {
 
 /** Largest page the API allows (docs/api/classes.md#conventions). */
 export const MAX_PAGE_SIZE = 500;
+const MEMBER_SEARCH_SIZE = 10;
 
 export const classesKeys = {
   rooms: (params: SettingsListParams) => [...qk.classes.all, 'rooms', { ...params }] as const,
@@ -32,6 +39,10 @@ export const classesKeys = {
   instructors: () => [...qk.classes.all, 'instructors'] as const,
   sessions: (branchId: UUID | null, params: SessionListParams) =>
     [...qk.classes.all, 'sessions', branchId, { ...params }] as const,
+  session: (id: UUID) => [...qk.classes.all, 'session', id] as const,
+  bookings: (sessionId: UUID) => [...qk.classes.all, 'bookings', sessionId] as const,
+  memberSearch: (branchId: UUID | null, search: string) =>
+    [...qk.classes.all, 'member-search', branchId, search] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -164,5 +175,141 @@ export function useCreateScheduleMutation() {
     mutationFn: createSchedule,
     meta: { silent: true },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.classes.all }),
+  });
+}
+
+export async function getSession(id: UUID): Promise<ClassSession> {
+  const { data } = await apiClient.get<ClassSession>(`/classes/sessions/${id}`);
+  return data;
+}
+
+/** Silent: the page renders its own not-found and error states. */
+export function useSessionQuery(id: UUID) {
+  return useQuery({
+    queryKey: classesKeys.session(id),
+    queryFn: () => getSession(id),
+    meta: { silent: true },
+  });
+}
+
+/**
+ * Booking changes also refetch after a failure: most failures (class cancelled, started,
+ * already booked) mean the page is out of date.
+ */
+function useRefreshClasses() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: qk.classes.all });
+}
+
+export async function cancelSession({
+  id,
+  body,
+}: {
+  id: UUID;
+  body: CancelSessionRequest;
+}): Promise<ClassSession> {
+  const { data } = await apiClient.post<ClassSession>(`/classes/sessions/${id}/cancel`, body);
+  return data;
+}
+
+/** Silent: the caller shows the error. */
+export function useCancelSessionMutation() {
+  const refresh = useRefreshClasses();
+  return useMutation({ mutationFn: cancelSession, meta: { silent: true }, onSettled: refresh });
+}
+
+// ---------------------------------------------------------------------------
+// Bookings
+// ---------------------------------------------------------------------------
+
+export async function getSessionBookings(sessionId: UUID): Promise<ClassBooking[]> {
+  const { data } = await apiClient.get<ClassBooking[]>(`/classes/sessions/${sessionId}/bookings`);
+  return data;
+}
+
+/** Silent: the tables render their own error state. */
+export function useSessionBookingsQuery(sessionId: UUID) {
+  return useQuery({
+    queryKey: classesKeys.bookings(sessionId),
+    queryFn: () => getSessionBookings(sessionId),
+    meta: { silent: true },
+  });
+}
+
+export async function bookMember({
+  sessionId,
+  memberId,
+}: {
+  sessionId: UUID;
+  memberId: UUID;
+}): Promise<ClassBooking> {
+  const { data } = await apiClient.post<ClassBooking>(`/classes/sessions/${sessionId}/bookings`, {
+    memberId,
+  });
+  return data;
+}
+
+/** Silent: the dialog explains eligibility and other errors itself. */
+export function useBookMemberMutation() {
+  const refresh = useRefreshClasses();
+  return useMutation({ mutationFn: bookMember, meta: { silent: true }, onSettled: refresh });
+}
+
+export async function cancelBooking(id: UUID): Promise<CancelBookingResult> {
+  const { data } = await apiClient.post<CancelBookingResult>(`/classes/bookings/${id}/cancel`);
+  return data;
+}
+
+/** Silent: the caller shows the error. */
+export function useCancelBookingMutation() {
+  const refresh = useRefreshClasses();
+  return useMutation({ mutationFn: cancelBooking, meta: { silent: true }, onSettled: refresh });
+}
+
+export async function markAttendance({
+  id,
+  body,
+}: {
+  id: UUID;
+  body: MarkAttendanceRequest;
+}): Promise<ClassBooking> {
+  const { data } = await apiClient.post<ClassBooking>(`/classes/bookings/${id}/attendance`, body);
+  return data;
+}
+
+/** Silent: the caller shows the error. */
+export function useMarkAttendanceMutation() {
+  const refresh = useRefreshClasses();
+  return useMutation({ mutationFn: markAttendance, meta: { silent: true }, onSettled: refresh });
+}
+
+// ---------------------------------------------------------------------------
+// Members (Module 4)
+// ---------------------------------------------------------------------------
+
+/**
+ * CONTRACT(Module 4): GET /members?search&size (docs/api/members.md), scoped to the
+ * X-Branch-Id branch; archived members are left out.
+ */
+export async function searchMembers(search: string): Promise<MemberRef[]> {
+  const { data } = await apiClient.get<PageResponse<MemberSummary>>('/members', {
+    params: { search, size: MEMBER_SEARCH_SIZE },
+  });
+  return data.content.map((m) => ({
+    id: m.id,
+    memberNumber: m.memberNumber,
+    fullName: `${m.firstName} ${m.lastName}`,
+  }));
+}
+
+/** Silent: the picker shows search errors in its result list. */
+export function useMemberSearchQuery(search: string) {
+  const { selectedBranchId } = useBranch();
+  const term = search.trim();
+  return useQuery({
+    queryKey: classesKeys.memberSearch(selectedBranchId, term),
+    queryFn: () => searchMembers(term),
+    enabled: term.length > 0,
+    meta: { silent: true },
   });
 }

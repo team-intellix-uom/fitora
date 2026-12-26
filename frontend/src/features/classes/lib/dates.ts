@@ -8,6 +8,7 @@ import type { IsoWeekday } from '../types';
  */
 
 const DAY_MS = 86_400_000;
+const MINUTES_PER_DAY = 24 * 60;
 const COLOMBO_OFFSET = '+05:30';
 
 // en-CA formats as YYYY-MM-DD.
@@ -45,6 +46,11 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);
 }
 
+function minutesOfDay(time: string): number {
+  const [h, m] = time.split(':').map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
 /** ISO weekday of a business date: 1 = Monday … 7 = Sunday. */
 export function isoWeekday(date: string): IsoWeekday {
   const day = new Date(toUtcMs(date)).getUTCDay();
@@ -61,11 +67,15 @@ export function weekDates(monday: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
-/** "06:30" + 45 -> "07:15" (same day; classes never cross midnight). */
+/** "06:30" + 45 -> "07:15"; "23:00" + 60 -> "00:00". */
 export function addMinutes(time: string, minutes: number): string {
-  const [h, m] = time.split(':').map(Number);
-  const total = Math.min((h ?? 0) * 60 + (m ?? 0) + minutes, 23 * 60 + 59);
+  const total = (minutesOfDay(time) + minutes) % MINUTES_PER_DAY;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Classes must not run past midnight; ending exactly at 24:00 is fine (docs/api/classes.md). */
+export function endsByMidnight(startTime: string, durationMinutes: number): boolean {
+  return minutesOfDay(startTime) + durationMinutes <= MINUTES_PER_DAY;
 }
 
 /** UTC instant of a Colombo wall-clock date + time. */

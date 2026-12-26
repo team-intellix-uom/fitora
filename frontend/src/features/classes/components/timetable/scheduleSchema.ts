@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   addDays,
   daysBetween,
+  endsByMidnight,
   isBusinessDate,
   isoWeekday,
   isTime,
@@ -67,6 +68,9 @@ export function scheduleSchema(
     const room = rooms.find((r) => r.id === v.roomId);
     if (room && v.capacity > room.capacity)
       fail('capacity', `${room.name} holds at most ${room.capacity} people`);
+
+    if (isTime(v.startTime) && !endsByMidnight(v.startTime, v.durationMinutes))
+      fail('durationMinutes', 'Class must end by midnight');
 
     const startOk = isBusinessDate(v.startDate);
     if (startOk && v.startDate < today) fail('startDate', 'Date cannot be in the past');
