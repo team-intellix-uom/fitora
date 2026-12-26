@@ -6,7 +6,7 @@ import type { FeatureModule } from '@/lib/router';
 
 // TODO(contracts): confirm the role matrix with the backend authorisation rules.
 const RECEPTION_HOME_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
-const ATTENDANCE_ROLES = ['OWNER', 'RECEPTIONIST', 'TRAINER'] as const satisfies readonly Role[];
+export const ATTENDANCE_ROLES =['OWNER', 'RECEPTIONIST', 'TRAINER'] as const satisfies readonly Role[];
 
 export const routes: FeatureModule['routes'] = {
   staff: [
