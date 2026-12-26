@@ -11,6 +11,8 @@ export const CLASSES_ROLES = [
 ] as const satisfies readonly Role[];
 /** Create/edit rooms and class types. */
 export const CLASS_SETTINGS_ROLES = ['OWNER'] as const satisfies readonly Role[];
+/** Create schedules and cancel a class. */
+export const CLASS_SCHEDULE_ROLES = ['OWNER'] as const satisfies readonly Role[];
 
 export const canUse = (role: Role | undefined, roles: readonly Role[]): boolean =>
   !!role && roles.includes(role);
