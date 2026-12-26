@@ -9,10 +9,7 @@ import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
-import { allowSlowRenders } from '../testUtils';
 import type { Payment } from '../types';
-
-allowSlowRenders();
 
 /** Seed: today's cash payment split over two invoices (6,000 + 4,000). */
 async function splitPayment(): Promise<Payment> {

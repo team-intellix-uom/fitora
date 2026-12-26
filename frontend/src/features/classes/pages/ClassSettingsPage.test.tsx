@@ -5,9 +5,7 @@ import { branchStore } from '@/lib/branch/branchStore';
 import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderApp } from '@/test/render';
 
-import { allowSlowRenders, signInAs } from '../testUtils';
-
-allowSlowRenders();
+import { signInAs } from '../testUtils';
 
 const ROUTE = '/app/classes/settings';
 

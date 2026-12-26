@@ -32,8 +32,9 @@ Branch `feature/m4-billing-ui-2`, all in `frontend/src/features/billing` (plus `
   `docs/contracts.md`.
 - **Tests.** Filters update the `/payments` query; receipt shows allocations; `?download=receipt`
   triggers exactly one download; report totals match the mock responses; the profile tab renders
-  balance and invoices. Billing page tests use `allowSlowRenders()` (5 s async timeout) because
-  lazy routes were timing out under a full parallel `npm test` on Windows.
+  balance and invoices. Async queries use the global 10 s timeout in
+  `src/test/setup.ts` because lazy routes were timing out under a full parallel `npm test` on
+  Windows.
 
 ## Decisions
 
