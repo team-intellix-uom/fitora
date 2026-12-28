@@ -13,7 +13,7 @@ import { renderApp } from '@/test/render';
 import { PAYMENT_METHOD_LABEL } from '../../components/recordPaymentSchema';
 import { AGING_BUCKET_LABEL, AGING_BUCKETS } from '../../labels';
 import { startOfMonth, todayBusinessDate } from '../../lib/dates';
-import { allowSlowRenders, signInAs, stubResizeObserver } from '../../testUtils';
+import { signInAs, stubResizeObserver } from '../../testUtils';
 import type {
   DailyCollectionReport,
   OutstandingReport,
@@ -21,7 +21,6 @@ import type {
   RevenueReport,
 } from '../../types';
 
-allowSlowRenders();
 stubResizeObserver();
 
 const BASE = '/app/billing/reports';

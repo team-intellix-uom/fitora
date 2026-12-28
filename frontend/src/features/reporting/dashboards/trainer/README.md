@@ -22,28 +22,48 @@ Series: `pt_sessions_daily` (one point per day, last 31 days of the range).
 ```tsx
 import { useDashboard } from '../../api';
 import { BranchFilter } from '../../components/BranchFilter';
+import { DashboardLayout } from '../../components/DashboardLayout';
 import { DateRangeFilter } from '../../components/DateRangeFilter';
+import { KpiGrid } from '../../components/KpiGrid';
+import { LineChartCard } from '../../components/LineChartCard';
+import { formatDateLine } from '../../dates';
 import { useDashboardFilters } from '../../useDashboardFilters';
 
 export function TrainerDashboard() {
   const { filters } = useDashboardFilters();
-  const { data, isPending, isError, refetch } = useDashboard('trainer', filters);
+  const { data, isPending } = useDashboard('trainer', filters);
+  const { from, to } = filters;
 
   return (
-    <>
-      <div className="flex flex-wrap items-end gap-3">
-        <DateRangeFilter />
-        <BranchFilter />
-      </div>
-      {/* skeleton while isPending, error state with refetch, then the numbers */}
-    </>
+    <DashboardLayout
+      title="My dashboard"
+      dateLine={from && to ? formatDateLine(from, to) : undefined}
+      filters={
+        <>
+          <DateRangeFilter />
+          <BranchFilter />
+        </>
+      }
+      kpis={<KpiGrid data={data} loading={isPending} />}
+    >
+      <LineChartCard
+        className="md:col-span-2"
+        title="PT sessions per day"
+        series={data?.series.filter((s) => s.key === 'pt_sessions_daily') ?? []}
+        unit="count"
+        loading={isPending}
+      />
+    </DashboardLayout>
   );
 }
 ```
 
 - The filters keep their value in the URL, so a refresh keeps them. They need no props.
-- `metric.value === null` means the number is unavailable: show "Unavailable" and the matching
-  `warnings[]` entry (same `key`), not 0.
-- Change vs previous period: compare `value` with `previousValue` (same length, just before the range).
+- `KpiGrid` formats each metric by its unit, shows the change vs the previous period in words,
+  and shows "Unavailable" plus the `warnings[]` message for a `null` value or a matching warning.
+- Chart cards show "No data yet" when the series is missing or empty. Make a card wider with
+  `className="md:col-span-2"` (or `xl:col-span-3` for the full row).
+- Use `ListCard` for short lists (title, items, optional "View all" link). On `isError`, show a
+  `WarningBanner` with a "Try again" button that calls `refetch()`.
 - Dates are `YYYY-MM-DD` in Asia/Colombo.
-- Routes are added in part 2; keep this dashboard inside this folder.
+- Keep this dashboard inside this folder.

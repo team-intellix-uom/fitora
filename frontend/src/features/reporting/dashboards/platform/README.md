@@ -22,26 +22,44 @@ Series: `new_tenants_daily` (one point per day, last 31 days of the range).
 
 ```tsx
 import { useDashboard } from '../../api';
+import { BarChartCard } from '../../components/BarChartCard';
+import { DashboardLayout } from '../../components/DashboardLayout';
 import { DateRangeFilter } from '../../components/DateRangeFilter';
+import { KpiGrid } from '../../components/KpiGrid';
+import { formatDateLine } from '../../dates';
 import { useDashboardFilters } from '../../useDashboardFilters';
 
 export function PlatformDashboard() {
   const { filters } = useDashboardFilters();
-  const { data, isPending, isError, refetch } = useDashboard('platform', filters);
+  const { data, isPending } = useDashboard('platform', filters);
+  const { from, to } = filters;
 
   return (
-    <>
-      <DateRangeFilter />
-      {/* skeleton while isPending, error state with refetch, then the numbers */}
-    </>
+    <DashboardLayout
+      title="Platform"
+      dateLine={from && to ? formatDateLine(from, to) : undefined}
+      filters={<DateRangeFilter />}
+      kpis={<KpiGrid data={data} loading={isPending} />}
+    >
+      <BarChartCard
+        className="md:col-span-2"
+        title="New tenants per day"
+        series={data?.series.filter((s) => s.key === 'new_tenants_daily') ?? []}
+        unit="count"
+        loading={isPending}
+      />
+    </DashboardLayout>
   );
 }
 ```
 
 - The date filter keeps its value in the URL, so a refresh keeps it. It needs no props.
-- `metric.value === null` means the number is unavailable: show "Unavailable" and the matching
-  `warnings[]` entry (same `key`), not 0.
-- Change vs previous period: compare `value` with `previousValue` (same length, just before the range).
+- `KpiGrid` formats each metric by its unit, shows the change vs the previous period in words,
+  and shows "Unavailable" plus the `warnings[]` message for a `null` value or a matching warning.
+- Chart cards show "No data yet" when the series is missing or empty. Make a card wider with
+  `className="md:col-span-2"` (or `xl:col-span-3` for the full row).
+- Use `ListCard` for short lists (title, items, optional "View all" link). On `isError`, show a
+  `WarningBanner` with a "Try again" button that calls `refetch()`.
 - Money is LKR; dates are `YYYY-MM-DD` in Asia/Colombo.
 - Whether this endpoint moves under `/api/v1/platform/**` is an open request in docs/contracts.md.
-- Routes are added in part 2; keep this dashboard inside this folder.
+- Keep this dashboard inside this folder.

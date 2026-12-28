@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 
+import { tokenStore } from '@/lib/auth';
+import { createMockUser } from '@/lib/auth/mockAuth';
 import { ATLAS_NUGEGODA_BRANCH_ID } from '@/mocks/db';
 import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
@@ -26,7 +28,10 @@ function spyOnOwnerDashboard(): Array<Record<string, string>> {
 }
 
 function renderDashboard(route = '/app/dashboard') {
-  return renderWithProviders(<OwnerDashboard />, { route, user: 'OWNER' });
+  // The CRM mocks (Overdue follow-ups card) read the caller from the token.
+  const user = createMockUser('OWNER');
+  tokenStore.set(`mock.${user.id}`);
+  return renderWithProviders(<OwnerDashboard />, { route, user });
 }
 
 const today = colomboToday();
@@ -100,13 +105,24 @@ describe('OwnerDashboard: KPI row', () => {
   });
 
   it('shows "Unavailable" with the warning for a null metric, never 0', async () => {
+    // docs/api/crm.md: no leads created in the range → null with this warning.
+    serveOwner(
+      [
+        {
+          key: 'lead_conversion_rate',
+          label: 'Lead conversion rate',
+          unit: 'percent',
+          value: null,
+          previousValue: null,
+        },
+      ],
+      [{ key: 'lead_conversion_rate', message: 'No leads were created in this period.' }],
+    );
     renderDashboard();
 
     const card = await screen.findByRole('listitem', { name: 'Lead conversion rate' });
     expect(card).toHaveTextContent('Unavailable');
-    expect(card).toHaveTextContent(
-      'Lead conversion rate is unavailable: lead data could not be loaded.',
-    );
+    expect(card).toHaveTextContent('No leads were created in this period.');
     // A missing number must never read as zero.
     expect(card).not.toHaveTextContent(/\b0\b/);
     expect(card).not.toHaveTextContent('vs previous period');
@@ -136,6 +152,35 @@ describe('OwnerDashboard: KPI row', () => {
     expect(screen.getByRole('listitem', { name: 'New members' })).not.toHaveTextContent(
       'vs previous period',
     );
+  });
+
+  it('shows the CRM metrics lead_conversion_rate and followups_due after the others', async () => {
+    serveOwner([
+      { key: 'followups_due', label: 'Lead follow-ups due', unit: 'count', value: 7, previousValue: null },
+      {
+        key: 'lead_conversion_rate',
+        label: 'Lead conversion rate',
+        unit: 'percent',
+        value: 12.5,
+        previousValue: 10,
+      },
+      { key: 'expiring_30d', label: 'Expiring in 30 days', unit: 'count', value: 74, previousValue: 70 },
+    ]);
+    renderDashboard();
+
+    const row = await screen.findByRole('list', { name: 'Key figures' });
+    expect(within(row).getAllByRole('listitem').map((c) => c.getAttribute('aria-label'))).toEqual([
+      'Expiring in 30 days',
+      'Lead conversion rate',
+      'Lead follow-ups due',
+    ]);
+    const rate = within(row).getByRole('listitem', { name: 'Lead conversion rate' });
+    expect(rate).toHaveTextContent('12.5%');
+    expect(rate).toHaveTextContent('25% vs previous period');
+    const due = within(row).getByRole('listitem', { name: 'Lead follow-ups due' });
+    expect(due).toHaveTextContent('7');
+    // A "now" number: no previous value, so no comparison.
+    expect(due).not.toHaveTextContent('vs previous period');
   });
 
   it('shows skeleton cards while loading', () => {
@@ -243,5 +288,18 @@ describe('OwnerDashboard: lists + states', () => {
     expect(screen.queryByRole('list', { name: 'Key figures' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Revenue' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View memberships' })).toBeInTheDocument();
+    // The follow-ups list does not come from the dashboard response: still shown.
+    const followUps = screen.getByRole('region', { name: 'Overdue follow-ups' });
+    await waitFor(() => expect(within(followUps).getAllByRole('link')).toHaveLength(3));
+    expect(followUps).toHaveTextContent('Amal Dissanayake');
+  });
+
+  it('shows overdue follow-ups for the selected branch', async () => {
+    renderDashboard(`/app/dashboard?branchId=${ATLAS_NUGEGODA_BRANCH_ID}`);
+    await waitForData();
+
+    const followUps = screen.getByRole('region', { name: 'Overdue follow-ups' });
+    await waitFor(() => expect(followUps).toHaveTextContent('Amal Dissanayake'));
+    expect(followUps).not.toHaveTextContent('Nimali Perera');
   });
 });

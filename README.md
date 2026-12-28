@@ -55,7 +55,9 @@ Spring Boot 3.5 (Java 21, Maven) modular monolith: one package per module,
 ```bash
 docker compose up -d            # PostgreSQL 16 (localhost:5432, db/user/password: fitora) + Mailpit
 cd backend
-./mvnw spring-boot:run          # API at http://localhost:8080, health: GET /api/v1/health
+# API at http://localhost:8080, health: GET /api/v1/health. Profile dev adds demo gyms and accounts
+# (docs/api/auth.md#dev-accounts); without it JWT_SECRET must be set.
+./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 ./mvnw verify                   # build + tests (Testcontainers tests need Docker; skipped without it)
 ```
 
@@ -65,6 +67,8 @@ cd backend
 | `DB_USERNAME` | `fitora`                                  | Database user |
 | `DB_PASSWORD` | `fitora`                                  | Database password |
 | `PORT`        | `8080`                                    | HTTP port |
+| `JWT_SECRET`  | none (random with profile `dev`)          | Signs access tokens; at least 32 bytes, required outside `dev` |
+| `FRONTEND_URL` | `http://localhost:5173`                  | Browser origin allowed by CORS |
 
 Mailpit catches outgoing email: SMTP `localhost:1025`, inbox at http://localhost:8025.
 

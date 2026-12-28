@@ -1,4 +1,4 @@
-import { ArrowLeft, Archive, Camera, UserX } from 'lucide-react';
+import { ArrowLeft, Archive, Camera, Eraser, UserX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
@@ -16,7 +16,12 @@ import { MemberAvatar } from '../components/MemberAvatar';
 import { ProfileActions } from '../components/ProfileActions';
 import { ProfileTabs } from '../components/ProfileTabs';
 import { WarningBanner } from '../components/WarningBanner';
-import { MEMBER_STATUS_BADGE, PORTAL_ACCESS_LABEL, memberFullName } from '../display';
+import {
+  MEMBER_STATUS_BADGE,
+  PORTAL_ACCESS_LABEL,
+  isReadOnlyMember,
+  memberFullName,
+} from '../display';
 import { getMemberProfileTabs } from '../profileTabs';
 import type { Member } from '../types';
 
@@ -110,7 +115,7 @@ export default function MemberProfilePage() {
         actions={canManage ? <ProfileActions member={m} /> : undefined}
       />
 
-      <ProfileHeader member={m} canEditPhoto={canManage && m.status !== 'ARCHIVED'} />
+      <ProfileHeader member={m} canEditPhoto={canManage && !isReadOnlyMember(m)} />
 
       {m.status === 'ARCHIVED' && (
         <div
@@ -122,6 +127,19 @@ export default function MemberProfilePage() {
             <span className="font-medium">Archived on {formatDate(m.archivedAt)}.</span>{' '}
             {m.archiveReason && <>Reason: {m.archiveReason}. </>}
             Their record is read-only until they are restored.
+          </p>
+        </div>
+      )}
+
+      {m.status === 'ERASED' && (
+        <div
+          role="note"
+          className="mb-4 flex gap-3 rounded-xl border border-border bg-carbon-50 p-4 text-sm"
+        >
+          <Eraser aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-muted" />
+          <p className="text-carbon-800">
+            <span className="font-medium">Personal data erased on {formatDate(m.erasedAt)}.</span>{' '}
+            Only the member number and history are kept. This can&apos;t be undone.
           </p>
         </div>
       )}

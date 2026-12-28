@@ -1,8 +1,8 @@
-import type { LucideIcon } from 'lucide-react';
+import { AlertTriangle, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
-import { buttonVariants, Card, CardBody, CardFooter, CardHeader, Skeleton } from '@/components/ui';
+import { Button, buttonVariants, Card, CardBody, CardFooter, CardHeader, Skeleton } from '@/components/ui';
 import { cn } from '@/lib/utils/cn';
 
 export interface OwnerListItem {
@@ -24,6 +24,8 @@ interface OwnerListCardProps {
   emptyMessage: ReactNode;
   /** Link to the owning module, e.g. { label: 'View schedule', to: ROUTES.app.classes }. */
   action: { label: string; to: string };
+  /** Shown instead of the items when the list could not be loaded. */
+  error?: { message: string; onRetry: () => void };
   className?: string;
 }
 
@@ -39,6 +41,7 @@ export function OwnerListCard({
   emptyTitle,
   emptyMessage,
   action,
+  error,
   className,
 }: OwnerListCardProps) {
   return (
@@ -53,6 +56,19 @@ export function OwnerListCard({
                 <Skeleton className="mt-2 h-3 w-32" />
               </div>
             ))}
+          </div>
+        ) : error ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center gap-2 py-8 text-center"
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-subtle text-danger">
+              <AlertTriangle aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <p className="text-sm font-medium text-carbon-900">{error.message}</p>
+            <Button variant="secondary" size="sm" onClick={error.onRetry}>
+              Retry
+            </Button>
           </div>
         ) : items.length ? (
           <ul className="divide-y divide-border">

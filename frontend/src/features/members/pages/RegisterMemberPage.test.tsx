@@ -25,6 +25,9 @@ afterEach(() => server.events.removeAllListeners());
 const PAGE_READY_TIMEOUT_MS = 5_000;
 /** NIC of seed member MEM-000036 in the members mocks. */
 const EXISTING_NIC = '196800110000';
+/** NIC of archived seed member MEM-000027 (Hiruni Jayawardena, Colombo). */
+const ARCHIVED_NIC = '199333410099';
+const ARCHIVED_ID = '33333333-0000-0000-0001-000000000009';
 
 async function renderWizard(role: 'OWNER' | 'RECEPTIONIST' = 'RECEPTIONIST') {
   const ui = renderApp({ route: '/app/members/new', user: signInAs(role) });
@@ -280,5 +283,129 @@ describe('RegisterMemberPage', () => {
     const row = await firstListRow();
     expect(row).toHaveTextContent('Sanduni Perera');
     expect(row).toHaveTextContent('Nugegoda');
+  });
+
+  describe('when an archived member has the entered ID', () => {
+    /** Method + path of every request the wizard sends from here on. */
+    function recordRequests() {
+      const sent: string[] = [];
+      server.events.on('request:start', ({ request }) => {
+        sent.push(`${request.method} ${new URL(request.url).pathname}`);
+      });
+      return sent;
+    }
+
+    async function submitWithId(user: UserEvent, idNumber: string) {
+      await fillUntilIdentity(user);
+      await user.type(field(/^ID number/), idNumber);
+      await next(user);
+      await stepHeading('Review');
+      await user.click(screen.getByRole('button', { name: 'Register member' }));
+    }
+
+    const matchDialog = () =>
+      screen.findByRole('alertdialog', { name: 'An archived member with this ID exists' });
+
+    it('registers directly when no archived member matches', async () => {
+      const { user } = await renderWizard();
+      const sent = recordRequests();
+
+      await submitWithId(user, '199510301234');
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sanduni Perera is registered' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(sent).toContain('GET /api/v1/members');
+      expect(sent).toContain('POST /api/v1/members');
+    });
+
+    it('asks what to do before registering', async () => {
+      const { user } = await renderWizard();
+      const sent = recordRequests();
+
+      await submitWithId(user, ARCHIVED_NIC);
+
+      const dialog = await matchDialog();
+      expect(dialog).toHaveTextContent('MEM-000027');
+      expect(dialog).toHaveTextContent('Hiruni Jayawardena');
+      expect(dialog).toHaveTextContent(/archived \d/);
+      expect(sent).not.toContain('POST /api/v1/members');
+    });
+
+    it('restores the member and opens their profile', async () => {
+      const { user, router } = await renderWizard();
+      const sent = recordRequests();
+      await submitWithId(user, ARCHIVED_NIC);
+      const dialog = await matchDialog();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Restore member' }));
+
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(`/app/members/${ARCHIVED_ID}`),
+      );
+      expect(await screen.findByText('Hiruni Jayawardena restored as MEM-000027')).toBeVisible();
+      expect(sent).toContain(`POST /api/v1/members/${ARCHIVED_ID}/restore`);
+      expect(sent).not.toContain('POST /api/v1/members');
+    });
+
+    it('registers a new member when asked to', async () => {
+      const { user } = await renderWizard();
+      const sent = recordRequests();
+      await submitWithId(user, ARCHIVED_NIC);
+      const dialog = await matchDialog();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Register as new member' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'Sanduni Perera is registered' }),
+      ).toBeInTheDocument();
+      expect(sent).toContain('POST /api/v1/members');
+      expect(sent.some((r) => r.endsWith('/restore'))).toBe(false);
+    });
+
+    it('goes back to the form on cancel without saving anything', async () => {
+      const { user } = await renderWizard();
+      const sent = recordRequests();
+      await submitWithId(user, ARCHIVED_NIC);
+      const dialog = await matchDialog();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(screen.getByRole('heading', { name: 'Review', level: 2 })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'ID & photo' })).toHaveTextContent(ARCHIVED_NIC);
+      expect(sent).not.toContain('POST /api/v1/members');
+      expect(sent.some((r) => r.endsWith('/restore'))).toBe(false);
+    });
+
+    it('explains when another member now holds the ID', async () => {
+      server.use(
+        http.post(apiUrl('/members/:id/restore'), () =>
+          HttpResponse.json(
+            {
+              status: 409,
+              code: 'ID_NUMBER_ALREADY_EXISTS',
+              title: 'Conflict',
+              fieldErrors: [],
+              existingMemberId: 'other',
+              existingMemberNumber: 'MEM-000099',
+            },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+        ),
+      );
+      const { user, router } = await renderWizard();
+      await submitWithId(user, ARCHIVED_NIC);
+      const dialog = await matchDialog();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Restore member' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        "MEM-000027 can't be restored: another active member is now registered with this ID.",
+      );
+      expect(within(dialog).getByRole('button', { name: 'Restore member' })).toBeDisabled();
+      expect(router.state.location.pathname).toBe('/app/members/new');
+    });
   });
 });

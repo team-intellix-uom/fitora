@@ -9,10 +9,8 @@ import { ATLAS_COLOMBO_BRANCH_ID } from '@/mocks/db';
 import { renderApp } from '@/test/render';
 
 import { MOCK_MEMBERS } from '../mocks';
-import { allowSlowRenders, signInAs } from '../testUtils';
+import { signInAs } from '../testUtils';
 import type { InvoiceSummary, MemberBalance } from '../types';
-
-allowSlowRenders();
 
 function renderTab(memberId: string, role: Role = 'OWNER') {
   return renderApp({ route: `/app/members/${memberId}?tab=billing`, user: signInAs(role) });
@@ -90,7 +88,9 @@ describe('Member profile Billing tab', () => {
 
     await user.click(link);
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/billing/invoices/new'));
-    expect(await screen.findByLabelText(/^Member/)).toHaveValue('Sanduni Ekanayake · MEM-000033');
+    // By role: the profile page's "Member profile sections" tabs can still be on screen here.
+    const member = await screen.findByRole('textbox', { name: /^Member/ });
+    expect(member).toHaveValue('Sanduni Ekanayake · MEM-000033');
   });
 
   it('is not shown to RECEPTIONIST yet', async () => {

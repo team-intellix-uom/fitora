@@ -24,6 +24,7 @@ const PAGE_READY_TIMEOUT_MS = 5_000;
 /** Seed members (see mocks.ts), Colombo. */
 const NEWEST = '22222222-0000-0000-0000-000000000001';
 const WITH_HIGH_WARNING = '33333333-0000-0000-0001-000000000001';
+const ARCHIVED = '33333333-0000-0000-0001-000000000009';
 
 async function renderProfile(role: Role, memberId = NEWEST) {
   const ui = renderApp({ route: `/app/members/${memberId}`, user: signInAs(role) });
@@ -65,6 +66,56 @@ describe('member profile actions', () => {
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
     );
     expect(screen.queryByText(/Archived on/)).not.toBeInTheDocument();
+  });
+
+  it('offers erasing only to the owner, and only for archived members', async () => {
+    const eraseButton = () => screen.queryByRole('button', { name: 'Erase personal data' });
+
+    const active = await renderProfile('OWNER');
+    expect(eraseButton()).not.toBeInTheDocument();
+    active.unmount();
+
+    const reception = await renderProfile('RECEPTIONIST', ARCHIVED);
+    expect(screen.getByRole('button', { name: 'Restore member' })).toBeInTheDocument();
+    expect(eraseButton()).not.toBeInTheDocument();
+    reception.unmount();
+
+    await renderProfile('OWNER', ARCHIVED);
+    expect(eraseButton()).toBeInTheDocument();
+  });
+
+  it('erases personal data once the member number is typed', async () => {
+    const { user } = await renderProfile('OWNER', ARCHIVED);
+    const number = /MEM-\d{6}/.exec(
+      screen.getByText('Member number').closest('dl')?.textContent ?? '',
+    )![0];
+
+    await user.click(screen.getByRole('button', { name: 'Erase personal data' }));
+    const dialog = await screen.findByRole('alertdialog', { name: /^Erase personal data of / });
+    expect(dialog).toHaveTextContent("This can't be undone.");
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    const confirm = within(dialog).getByRole('button', { name: 'Erase personal data' });
+    const input = within(dialog).getByRole('textbox', { name: /to confirm/ });
+    expect(confirm).toBeDisabled();
+
+    // Neither a partial number nor Enter gets through.
+    await user.type(input, `${number.slice(0, -1)}{Enter}`);
+    expect(confirm).toBeDisabled();
+    expect(screen.queryByText(/Personal data erased on/)).not.toBeInTheDocument();
+    await user.type(input, number.slice(-1));
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+
+    expect(await screen.findByText(/Personal data erased on/)).toBeInTheDocument();
+    expect(await screen.findByText(`Personal data of ${number} erased`)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Erased member' })).toBeInTheDocument();
+    const facts = screen.getByText('Member number').closest('dl')!;
+    expect(within(facts).getByText('Erased')).toBeInTheDocument();
+    expect(facts).toHaveTextContent(number);
+    for (const name of [/^Edit/, /Restore/, /Erase/, /Archive/, /photo/, 'Member card']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('gives a trainer no actions', async () => {

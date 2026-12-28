@@ -2,9 +2,7 @@ import type { CameraDevice, Html5Qrcode } from 'html5-qrcode';
 import { Camera, CameraOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
-import { Button, FormField, Spinner } from '@/components/ui';
-
-import { Select } from './Select';
+import { Button, FormField, Select, Spinner } from '@/components/ui';
 
 /** The same card held in front of the camera fires many decodes; ignore repeats. */
 const REPEAT_SCAN_IGNORE_MS = 3_000;

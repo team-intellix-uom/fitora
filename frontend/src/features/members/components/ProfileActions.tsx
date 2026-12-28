@@ -1,10 +1,13 @@
-import { Archive, ArchiveRestore, IdCard, Pencil, RefreshCw } from 'lucide-react';
+import { Archive, ArchiveRestore, Eraser, IdCard, Pencil, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button, ConfirmDialog, Modal, toast } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
 
+import { canEraseMembers } from '../access';
 import {
   useArchiveMemberMutation,
+  useEraseMemberMutation,
   useRegenerateQrMutation,
   useRestoreMemberMutation,
 } from '../api';
@@ -13,16 +16,21 @@ import type { Member } from '../types';
 
 import { DigitalMemberCard } from './DigitalMemberCard';
 import { EditDetailsDrawer } from './edit/EditDetailsDrawer';
+import { EraseMemberDialog } from './EraseMemberDialog';
 
-type Dialog = 'card' | 'edit' | 'archive' | 'restore' | null;
+type Dialog = 'card' | 'edit' | 'archive' | 'restore' | 'erase' | null;
 
 /** Profile header actions for OWNER/RECEPTIONIST (the page checks the role). */
 export function ProfileActions({ member }: { member: Member }) {
+  const { user } = useAuth();
   const [dialog, setDialog] = useState<Dialog>(null);
   const archive = useArchiveMemberMutation(member.id);
   const restore = useRestoreMemberMutation(member.id);
+  const erase = useEraseMemberMutation(member.id);
   const name = memberFullName(member);
   const close = () => setDialog(null);
+
+  if (member.status === 'ERASED') return null;
 
   if (member.status === 'ARCHIVED') {
     return (
@@ -33,6 +41,29 @@ export function ProfileActions({ member }: { member: Member }) {
         >
           Restore member
         </Button>
+        {canEraseMembers(user?.role) && (
+          <>
+            <Button
+              variant="destructive"
+              leftIcon={<Eraser aria-hidden="true" className="h-4 w-4" />}
+              onClick={() => setDialog('erase')}
+            >
+              Erase personal data
+            </Button>
+            <EraseMemberDialog
+              member={member}
+              open={dialog === 'erase'}
+              loading={erase.isPending}
+              onConfirm={() =>
+                erase.mutate(undefined, {
+                  onSuccess: () => toast.success(`Personal data of ${member.memberNumber} erased`),
+                  onSettled: close,
+                })
+              }
+              onCancel={close}
+            />
+          </>
+        )}
         <ConfirmDialog
           open={dialog === 'restore'}
           title={`Restore ${name}?`}

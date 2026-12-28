@@ -11,7 +11,7 @@ import type { Role } from '@/lib/auth';
  *
  *   import { registerMemberProfileTab } from '@/features/members';
  *   registerMemberProfileTab({
- *     id: 'billing', label: 'Invoices', order: 30, roles: ['OWNER', 'FINANCE'],
+ *     id: 'billing', label: 'Invoices', order: 40, roles: ['OWNER', 'FINANCE'],
  *     component: lazy(() => import('./components/MemberInvoicesTab')),
  *   });
  *

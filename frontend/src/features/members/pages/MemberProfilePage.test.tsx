@@ -7,7 +7,11 @@ import { apiUrl } from '@/test/msw/handlers';
 import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
-import { registerMemberProfileTab } from '../profileTabs';
+import {
+  getMemberProfileTabs,
+  registerMemberProfileTab,
+  type MemberProfileTab,
+} from '../profileTabs';
 import { signInAs } from '../testUtils';
 
 // Lazy route + lazy tabs: load them once so a cold import can't eat the 1 s
@@ -36,6 +40,33 @@ async function renderProfile(role: Role, memberId: string, query = '') {
 }
 
 const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent);
+
+/**
+ * renderApp loads every feature, and any of them may register profile tabs, so
+ * never pin the full tab list here: check our own tabs, and the registry's order.
+ */
+const BUILT_IN_TABS = ['Overview', 'Documents', 'Notes'];
+const builtInTabNames = () => tabNames().filter((name) => BUILT_IN_TABS.includes(name ?? ''));
+const registeredTabNames = (role: Role) => getMemberProfileTabs(role).map((t) => t.label);
+
+/** Registers a fake tab for one test (use a `test-` id, so it can't replace a real one). */
+const unregisterTestTabs: (() => void)[] = [];
+function registerTestTab(tab: MemberProfileTab): () => void {
+  const off = registerMemberProfileTab(tab);
+  unregisterTestTabs.push(off);
+  return off;
+}
+afterEach(() => {
+  unregisterTestTabs.splice(0).forEach((off) => off());
+});
+
+function expectBetweenOverviewAndDocuments(name: string) {
+  const names = tabNames();
+  expect(names).toContain(name);
+  expect(names.indexOf(name)).toBeGreaterThan(names.indexOf('Overview'));
+  expect(names.indexOf(name)).toBeLessThan(names.indexOf('Documents'));
+}
+
 const panel = () => screen.getByRole('tabpanel');
 
 describe('MemberProfilePage', () => {
@@ -61,34 +92,53 @@ describe('MemberProfilePage', () => {
     expect(screen.getByText('Member number').closest('dl')).toHaveTextContent('Not assigned');
   });
 
-  it('shows staff the built-in tabs and a trainer only the overview', async () => {
-    await renderProfile('RECEPTIONIST', NEWEST);
-    expect(tabNames()).toEqual(['Overview', 'Memberships', 'Documents', 'Notes']);
+  it.each<Role>(['OWNER', 'RECEPTIONIST'])('shows %s the built-in tabs in order', async (role) => {
+    await renderProfile(role, NEWEST);
+    expect(builtInTabNames()).toEqual(['Overview', 'Documents', 'Notes']);
+    expect(tabNames()).toEqual(registeredTabNames(role));
     expect(await within(panel()).findByText('Emergency contacts')).toBeInTheDocument();
   });
 
-  it('gives a trainer the overview of an assigned member only', async () => {
+  it('gives a trainer the overview, but no documents or notes', async () => {
     await renderProfile('TRAINER', NEWEST);
-    expect(tabNames()).toEqual(['Overview']);
+    expect(builtInTabNames()).toEqual(['Overview']);
   });
 
   it('renders tabs registered by other features, in order and by role', async () => {
-    const Invoices = () => <p>Invoices of this member</p>;
-    const off = registerMemberProfileTab({
-      id: 'billing',
-      label: 'Invoices',
+    registerTestTab({
+      id: 'test-invoices',
+      label: 'Test invoices',
       order: 40,
       roles: ['OWNER'],
-      component: Invoices,
+      component: () => <p>Invoices of this member</p>,
     });
-    try {
-      const { user } = await renderProfile('OWNER', NEWEST);
-      expect(tabNames()).toEqual(['Overview', 'Memberships', 'Invoices', 'Documents', 'Notes']);
-      await user.click(screen.getByRole('tab', { name: 'Invoices' }));
-      expect(within(panel()).getByText('Invoices of this member')).toBeInTheDocument();
-    } finally {
-      off();
-    }
+
+    const { user, unmount } = await renderProfile('OWNER', NEWEST);
+    expectBetweenOverviewAndDocuments('Test invoices');
+    expect(tabNames()).toEqual(registeredTabNames('OWNER'));
+    await user.click(screen.getByRole('tab', { name: 'Test invoices' }));
+    expect(within(panel()).getByText('Invoices of this member')).toBeInTheDocument();
+    unmount();
+
+    await renderProfile('RECEPTIONIST', NEWEST);
+    expect(tabNames()).not.toContain('Test invoices');
+  });
+
+  it('keeps the built-in tabs intact when another feature adds one between them', async () => {
+    const before = getMemberProfileTabs();
+    const off = registerTestTab({
+      id: 'test-extra',
+      label: 'Test extra',
+      order: 20,
+      component: () => <p>Extra</p>,
+    });
+
+    await renderProfile('RECEPTIONIST', NEWEST);
+    expectBetweenOverviewAndDocuments('Test extra');
+    expect(builtInTabNames()).toEqual(['Overview', 'Documents', 'Notes']);
+
+    off();
+    expect(getMemberProfileTabs()).toEqual(before);
   });
 
   it('keeps the tab in the URL and supports arrow keys', async () => {
@@ -100,12 +150,17 @@ describe('MemberProfilePage', () => {
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveFocus();
     expect(router.state.location.search).toBe('');
 
+    // The tab after Overview may belong to any feature.
+    const second = getMemberProfileTabs('RECEPTIONIST')[1]!;
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByRole('tab', { name: 'Memberships' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: second.label })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    expect(router.state.location.search).toBe('?tab=memberships');
+    expect(router.state.location.search).toBe(`?tab=${second.id}`);
+
+    await user.click(screen.getByRole('tab', { name: 'Documents' }));
+    expect(router.state.location.search).toBe('?tab=documents');
   });
 
   it('falls back to the first tab for a tab the role may not see', async () => {

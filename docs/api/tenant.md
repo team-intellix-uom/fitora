@@ -1,7 +1,8 @@
 # Tenant & Branch API (Module 1)
 
-Status: **draft contract**. The backend is not built yet, and the frontend builds against mocks
-(`frontend/src/features/tenant/mocks.ts`). Change this file first, then the code.
+Status: **draft contract**. Backend: `com.fitora.tenant` (branch `feature/m1-tenant-backend`), still
+without real authentication (see [Development stand-ins](#development-stand-ins-until-auth)).
+Frontend: mocks in `frontend/src/features/tenant/mocks.ts`. Change this file first, then the code.
 
 - Platform (Super Admin) base path: `/api/v1/platform/tenants`
 - Branches of the signed-in tenant: `/api/v1/branches`
@@ -53,6 +54,7 @@ interface TenantSummary {
   id: UUID;
   name: string;
   slug: string;              // lowercase a-z, 0-9 and '-', 3–40 chars, unique on the platform
+                             // (input is trimmed and lower-cased first)
   ownerEmail: string;
   plan: PlanCode;
   status: TenantStatus;
@@ -80,6 +82,7 @@ interface Branch {
   id: UUID;
   name: string;              // 2–80 chars
   code: string;              // 2–10 chars, A-Z 0-9 '-', unique per tenant
+                             // (input is trimmed and upper-cased first, as the UI does)
   address: string;
   phone: string;             // E.164
   email: string | null;
@@ -179,3 +182,57 @@ _Addition to the M1-1 list; the branch settings screen needs it._ Body: any of
 | 404    | `BRANCH_NOT_FOUND`   | No such branch **in this tenant**               |
 | 409    | `BRANCH_CODE_TAKEN`  | `code` already used by another branch (field `code`) |
 | 422    | `LAST_ACTIVE_BRANCH` | Deactivating the tenant's only active branch    |
+
+PATCH semantics: a field left out is unchanged; `"email": null` clears the email. `null` for any
+other field is `400 VALIDATION_FAILED` (`REQUIRED`).
+
+## Field rules and `fieldErrors` codes
+
+Strings are trimmed, and blank counts as missing. Owner and branch emails are stored lower case.
+
+| Field                                   | Rule                                         | `code` when broken                  |
+| --------------------------------------- | -------------------------------------------- | ----------------------------------- |
+| `gym.name`, `owner.fullName`, `name`    | required, 2–80 chars                         | `REQUIRED`, `TOO_SHORT`, `TOO_LONG` |
+| `gym.slug`                              | required, 3–40 chars, slug pattern           | `REQUIRED`, `TOO_SHORT`, `TOO_LONG`, `INVALID_SLUG` |
+| `gym.address`, `address`                | required, 5–200 chars                        | `REQUIRED`, `TOO_SHORT`, `TOO_LONG` |
+| `gym.contactPhone`, `owner.phone`, `phone` | required, E.164                           | `REQUIRED`, `INVALID_PHONE`         |
+| `owner.email`, `email`                  | valid email, ≤ 254 chars (`email` optional)  | `REQUIRED`, `INVALID_EMAIL`, `TOO_LONG` |
+| `code`                                  | required, 2–10 of A-Z 0-9 '-'                | `REQUIRED`, `INVALID_BRANCH_CODE`   |
+| `timezone`                              | IANA region, e.g. `Asia/Colombo`             | `REQUIRED` (PATCH null), `INVALID_TIMEZONE` |
+| `plan`, `startTrial`, `action`          | required, one of the listed values           | `REQUIRED`, `INVALID_FORMAT`        |
+| `reason`                                | required for `SUSPEND`/`CANCEL`, ≤ 500 chars | `REQUIRED`, `TOO_LONG`              |
+| `active` (PATCH)                        | boolean                                      | `REQUIRED` (null), `INVALID_FORMAT` |
+| query `status`, `plan`, `page`, `size`  | a listed value; `page` ≥ 0; `size` 1–100     | `INVALID_FORMAT`, `OUT_OF_RANGE`    |
+| query `sort`                            | `createdAt`, `name` or `slug`, `asc`/`desc`  | `INVALID_SORT`                      |
+
+A 409 carries one `fieldErrors` entry whose `code` is the 409 code (e.g.
+`{ "field": "gym.slug", "code": "TENANT_SLUG_TAKEN" }`).
+
+## For other modules (backend)
+
+- `com.fitora.tenant.api.BranchApi`: `isBranchOfTenant(tenantId, branchId)`,
+  `isBranchOfCurrentTenant(branchId)`, `findBranch(id)`, `findBranches(ids)`, `listBranches()`.
+  Returns active and inactive branches (`BranchSummary.active`); another tenant's branch is never
+  found.
+- `com.fitora.tenant.api.TenantApi`: `findById(id)`, `findBySlug(slug)` → `TenantInfo`
+  (`operational()` = `TRIAL` or `ACTIVE`).
+- Events (`com.fitora.tenant.events`): `TenantRegisteredEvent` (auth creates and invites the owner
+  from it), `TenantStatusChangedEvent`. Listen with `@TransactionalEventListener`.
+- Tenant scope: `com.fitora.common.api.TenantContext`; tenant entities extend
+  `com.fitora.common.domain.TenantScopedEntity`.
+
+## Development stand-ins (until auth)
+
+There is no authentication yet (TODO(F5)). Every request acts as the caller from `fitora.dev.*` in
+`application.yml`: an `OWNER` of Atlas Fitness (`…00aa`), and branch Colombo (`…00b1`) for
+non-owner roles. A request may override this with headers. **Never in production**:
+
+| Header             | Value                                    |
+| ------------------ | ---------------------------------------- |
+| `X-Dev-Role`       | `SUPER_ADMIN`, `OWNER`, `RECEPTIONIST`, `TRAINER`, `FINANCE`, `MEMBER` |
+| `X-Dev-Tenant-Id`  | the gym's id (ignored for `SUPER_ADMIN`) |
+| `X-Dev-Branch-Ids` | comma-separated branch ids of a non-owner |
+
+Run the backend with the `dev` profile (`--spring.profiles.active=dev`) to seed the frontend's demo
+gyms with their fixed ids: Atlas Fitness (`…00aa`; Colombo `…00b1`, Nugegoda `…00b2`) and Pulse
+Studio (`…00bb`; Kandy `…00b3`). Demo data is never put in a migration.

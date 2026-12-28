@@ -37,6 +37,21 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS) + 1;
 }
 
+// A business date is already a Colombo day, so format it in UTC to avoid shifting it.
+const longDayFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+const formatDay = (date: string) => longDayFmt.format(new Date(`${date}T00:00:00Z`));
+
+/** Dashboard date line: ("2026-12-01", "2026-12-23") → "1 Dec 2026 – 23 Dec 2026". */
+export function formatDateLine(from: string, to: string): string {
+  return from === to ? formatDay(from) : `${formatDay(from)} – ${formatDay(to)}`;
+}
+
 /** A real calendar date in `YYYY-MM-DD` form. */
 export function isIsoDate(value: string | null | undefined): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

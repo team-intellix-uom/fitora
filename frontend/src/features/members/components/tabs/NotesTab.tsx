@@ -22,6 +22,7 @@ import {
   useMemberQuery,
   useUpdateMemberNoteMutation,
 } from '../../api';
+import { isReadOnlyMember } from '../../display';
 import { NOTE_MAX, PIN_LIMIT } from '../../fieldRules';
 import type { MemberProfileTabProps } from '../../profileTabs';
 import type { MemberNote } from '../../types';
@@ -45,8 +46,7 @@ export default function NotesTab({ memberId }: MemberProfileTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<MemberNote | null>(null);
 
-  // Writes to an archived member are refused (MEMBER_ARCHIVED): show read-only.
-  const readOnly = member?.status === 'ARCHIVED';
+  const readOnly = !!member && isReadOnlyMember(member);
   const all = notes.data?.pages.flatMap((p) => p.content) ?? [];
   const pinnedCount = all.filter((n) => n.pinned).length;
 
@@ -61,7 +61,9 @@ export default function NotesTab({ memberId }: MemberProfileTabProps) {
     <div className="flex flex-col gap-4">
       {readOnly ? (
         <p className="rounded-lg border border-border bg-carbon-50 p-3 text-sm text-muted">
-          This member is archived. Restore them to add or change notes.
+          {member.status === 'ERASED'
+            ? "This member's personal data was erased, notes included."
+            : 'This member is archived. Restore them to add or change notes.'}
         </p>
       ) : (
         <NoteComposer memberId={memberId} pinDisabled={pinnedCount >= PIN_LIMIT} />

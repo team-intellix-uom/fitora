@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { ROUTES } from '@/app/router/routes';
-import { Badge, Button, buttonVariants } from '@/components/ui';
+import { Badge, Button, buttonVariants, WarningBanner } from '@/components/ui';
 import { getErrorMessage } from '@/lib/api/errors';
 import { cn } from '@/lib/utils/cn';
 import { formatDate } from '@/lib/utils/date';
@@ -18,7 +18,6 @@ import { useCheckOutMutation, type AlreadyCheckedInError } from '../api';
 import type { CheckInResult, MemberSummary } from '../types';
 
 import { MemberAvatar } from './MemberAvatar';
-import { WarningBanner } from './WarningBanner';
 
 export type CheckInOutcome =
   | { kind: 'result'; result: CheckInResult }

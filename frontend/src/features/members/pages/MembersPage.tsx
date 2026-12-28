@@ -30,7 +30,7 @@ import { useFilterParams } from '../useFilterParams';
 
 const FILTER_KEYS = ['search', 'status', 'branchId', 'gender', 'warnings'] as const;
 const PAGE_SIZE = 20;
-/** `status=ALL` in the URL = every status, archived included. */
+/** `status=ALL` in the URL = every status, archived and erased included. */
 const ALL = 'ALL';
 
 const isStatus = (value: string | undefined): value is MemberStatus =>
@@ -119,7 +119,7 @@ export default function MembersPage() {
       id: 'phone',
       header: 'Phone',
       className: 'whitespace-nowrap',
-      cell: (m) => formatPhone(m.phone),
+      cell: (m) => (m.phone ? formatPhone(m.phone) : '—'),
     },
     {
       id: 'status',

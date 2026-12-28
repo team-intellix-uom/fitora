@@ -17,33 +17,39 @@ Owner: **Member 5**. Only the owner edits this folder.
 
 Series: `checkins_by_hour` (x = `06:00` … `21:00`, the range's visits by hour).
 
-## Usage
+## Parts
 
-```tsx
-import { useDashboard } from '../../api';
-import { BranchFilter } from '../../components/BranchFilter';
-import { DateRangeFilter } from '../../components/DateRangeFilter';
-import { useDashboardFilters } from '../../useDashboardFilters';
+All exported from `@/features/reporting`.
 
-export function ReceptionDashboard() {
-  const { filters } = useDashboardFilters();
-  const { data, isPending, isError, refetch } = useDashboard('reception', filters);
+| Export                    | What it shows                                                                |
+| ------------------------- | ---------------------------------------------------------------------------- |
+| `useReceptionDashboard()` | `useDashboard('reception', …)` for the URL's date range and own branch       |
+| `ReceptionKpis`           | `KpiGrid` of `RECEPTION_KPI_KEYS` (or the `keys` you pass), in that order    |
+| `BusyHoursCard`           | "Busy hours": `checkins_by_hour` as a bar chart                              |
+| `ExpiringSoonCard`        | "Expiring soon": the `expiring_7d` count, "View all" to expiring memberships |
+| `FollowUpsDueCard`        | "Follow-ups due": CRM's `useFollowUpQueueQuery({ due: 'DUE', size: 5 })`     |
+| `ReceptionDashboard`      | All of the above in `DashboardLayout`, with a date range filter              |
 
-  return (
-    <>
-      <div className="flex flex-wrap items-end gap-3">
-        <DateRangeFilter />
-        <BranchFilter />
-      </div>
-      {/* skeleton while isPending, error state with refetch, then the numbers */}
-    </>
-  );
-}
-```
+- **Own branch only.** The branch is the selected (X-Branch-Id) branch when it is one of the user's
+  `branchIds`, else their first branch; a `branchId` in the URL is ignored and there is no branch
+  filter. The CRM queue uses X-Branch-Id the same way.
+- `class_bookings_today` is not shown.
+- **Expiring soon** has no rows yet: memberships exports no list hook (docs/contracts.md ›
+  Requests, 2026-12-24). It shows the count and links to `/app/memberships/expiring?days=7`.
+- On `isError` the dashboard shows a `WarningBanner` with "Try again" (`refetch()`); the
+  follow-ups card has its own.
 
-- The filters keep their value in the URL, so a refresh keeps them. They need no props.
-- `metric.value === null` means the number is unavailable: show "Unavailable" and the matching
-  `warnings[]` entry (same `key`), not 0.
-- Change vs previous period: compare `value` with `previousValue` (same length, just before the range).
+## Where it is used
+
+The reception home page (`features/attendance/pages/ReceptionHomePage.tsx`, `/app/reception`)
+composes the parts under its own "Reception" header:
+
+- left: check-in panel, then **Overview** (date range filter, `ReceptionKpis` without
+  `occupancy_now` in a 2-column grid, `BusyHoursCard`);
+- right: "In the gym now" (attendance's live occupancy, the only occupancy on the page), today's
+  check-ins, `ExpiringSoonCard` and `FollowUpsDueCard` (side by side on tablet, stacked on desktop).
+
+`ReceptionDashboard` is the stand-alone page version; it is not routed yet.
+
 - Dates are `YYYY-MM-DD` in Asia/Colombo.
-- Routes are added in part 2; keep this dashboard inside this folder.
+- Keep this dashboard inside this folder.
