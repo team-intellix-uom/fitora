@@ -49,6 +49,28 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
   - Tests: backend unit, web slice and integration (`LeadTests`,
     `FollowUpTests`, `LeadConversionTests` with a fake `MemberApi`); frontend
     schema and page tests.
+- 2026-12-28 — Module 1 frontend on `feature/m1-tenant-ui`, brought up to date
+  with `dev` for its pull request:
+  - Merged `origin/dev`. `docs/api/tenant.md`: took `dev`'s copy (the backend
+    version, a superset of the branch's). `docs/contracts.md`: `dev`'s module
+    rows, plus the branch's request to Member 4 (`BranchProvider` from
+    `useBranchesQuery()`). Removed a stray empty root `package-lock.json`.
+  - Checked `features/tenant` `types.ts` / `api.ts` against the contract and
+    `tenant.web.dto`: they match. Fixed the MSW mocks to behave like the backend:
+    `fieldErrors` now carry the contract codes (`REQUIRED`, `TOO_SHORT`,
+    `TOO_LONG`, `INVALID_SLUG`, `INVALID_PHONE`, `INVALID_EMAIL`,
+    `INVALID_BRANCH_CODE`, `INVALID_TIMEZONE`, `INVALID_FORMAT`); the tenant list
+    rejects bad `status` / `plan` / `page` / `size` / `sort` (`INVALID_FORMAT`,
+    `OUT_OF_RANGE`, `INVALID_SORT`), sorts by `slug` too, and sorts `name`
+    ignoring case; the status change checks the body and reason before the
+    tenant, like the service.
+  - `schemas.ts`: slug lower-cased before checking, emails at most 254
+    characters, time zone must be a real IANA zone (same rules as the backend).
+  - Super Admin pages: `/platform` (Overview) and `/platform/tenants` (Gyms) are
+    registered once, in `features/tenant`; the "Overview" menu item comes from
+    `features/platform` and "Gyms" from `features/tenant`, once each (new test).
+  - Tests: new mock tests for the contract codes, sorting and list parameters;
+    menu test on the overview page.
 
 ## Decisions
 - `TenantScopedEntity` lives at `com.fitora.common.domain`: `ArchitectureTest`
