@@ -1,9 +1,10 @@
 import { Bell } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Button, Skeleton } from '@/components/ui';
+import { useAuth, type Role } from '@/lib/auth';
 import { cn } from '@/lib/utils/cn';
-import { formatDateTime } from '@/lib/utils/date';
 
 import {
   useMarkAllReadMutation,
@@ -11,8 +12,18 @@ import {
   useNotificationsQuery,
   useUnreadCountQuery,
 } from '../api';
+import { NOTIFICATIONS_PATHS } from '../paths';
+
+import { NotificationItem } from './NotificationItem';
 
 const LIST_SIZE = 20;
+
+/** The full page for the user's shell; platform admins have none. */
+function allNotificationsPath(role: Role | undefined): string | null {
+  if (role === 'MEMBER') return NOTIFICATIONS_PATHS.portal;
+  if (role === undefined || role === 'SUPER_ADMIN') return null;
+  return NOTIFICATIONS_PATHS.staff;
+}
 
 /**
  * Top-bar bell: unread count (polled every 60 s) and a dropdown list.
@@ -31,6 +42,8 @@ export function NotificationBell({ className }: { className?: string }) {
   const markAllRead = useMarkAllReadMutation();
 
   const count = unread.data?.count ?? 0;
+  const { user } = useAuth();
+  const allPath = allNotificationsPath(user?.role);
 
   // Close on outside click and on Escape (focus goes back to the bell).
   useEffect(() => {
@@ -117,34 +130,28 @@ export function NotificationBell({ className }: { className?: string }) {
             ) : (
               <ul aria-label="Notification list" className="divide-y divide-border">
                 {list.data.content.map((n) => (
-                  <li
+                  <NotificationItem
                     key={n.id}
-                    className={cn('flex gap-3 px-4 py-3', n.readAt === null && 'bg-brand-subtle')}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-carbon-900">
-                        {n.readAt === null && <span className="sr-only">Unread: </span>}
-                        {n.title}
-                      </p>
-                      <p className="mt-0.5 text-sm text-carbon-700">{n.message}</p>
-                      <p className="mt-1 text-xs text-muted">{formatDateTime(n.createdAt)}</p>
-                    </div>
-                    {n.readAt === null && (
-                      <Button
-                        variant="tertiary"
-                        size="sm"
-                        aria-label={`Mark "${n.title}" as read`}
-                        disabled={markRead.isPending && markRead.variables === n.id}
-                        onClick={() => markRead.mutate(n.id)}
-                      >
-                        Mark as read
-                      </Button>
-                    )}
-                  </li>
+                    notification={n}
+                    marking={markRead.isPending && markRead.variables === n.id}
+                    onMarkRead={(id) => markRead.mutate(id)}
+                  />
                 ))}
               </ul>
             )}
           </div>
+
+          {allPath && (
+            <div className="border-t border-border px-4 py-3">
+              <Link
+                to={allPath}
+                onClick={() => setOpen(false)}
+                className="text-sm font-medium text-brand-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
+              >
+                View all notifications
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </div>

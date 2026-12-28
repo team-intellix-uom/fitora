@@ -45,6 +45,22 @@ describe('NotificationBell', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /as read$/ })).toBeNull());
   });
 
+  it('links members to the portal page', async () => {
+    await openBell();
+    expect(screen.getByRole('link', { name: 'View all notifications' })).toHaveAttribute(
+      'href',
+      '/portal/notifications',
+    );
+  });
+
+  it('links staff to the staff page', async () => {
+    const { user } = renderWithProviders(<NotificationBell />, { user: 'RECEPTIONIST' });
+    await user.click(await screen.findByRole('button', { name: /^Notifications,/ }));
+    expect(
+      await screen.findByRole('link', { name: 'View all notifications' }),
+    ).toHaveAttribute('href', '/app/notifications');
+  });
+
   it('closes on Escape', async () => {
     const { user } = await openBell();
     await user.keyboard('{Escape}');
