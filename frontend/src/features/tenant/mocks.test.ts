@@ -111,6 +111,57 @@ describe('tenant mock API (docs/api/tenant.md)', () => {
       expect(error.fieldErrors.map((f) => f.field)).toContain('gym.slug');
     });
 
+    it('uses the contract fieldErrors codes', async () => {
+      const error = await failure(
+        registerTenant({
+          ...NEW_GYM,
+          gym: { ...NEW_GYM.gym, name: ' ', slug: 'bad slug', contactPhone: '0771234567' },
+          owner: { ...NEW_GYM.owner, fullName: 'X', email: 'not-an-email' },
+        }),
+      );
+      const codes = Object.fromEntries(error.fieldErrors.map((f) => [f.field, f.code]));
+      expect(codes).toEqual({
+        'gym.name': 'REQUIRED',
+        'gym.slug': 'INVALID_SLUG',
+        'gym.contactPhone': 'INVALID_PHONE',
+        'owner.fullName': 'TOO_SHORT',
+        'owner.email': 'INVALID_EMAIL',
+      });
+    });
+
+    it('lower-cases the slug before checking it, like the backend', async () => {
+      const tenant = await registerTenant({
+        ...NEW_GYM,
+        gym: { ...NEW_GYM.gym, slug: ' Iron-Forge ' },
+      });
+      expect(tenant.slug).toBe('iron-forge');
+    });
+
+    it('sorts like the backend and rejects bad list parameters', async () => {
+      const byName = await listTenants({ sort: 'name', size: 100 });
+      const names = byName.content.map((t) => t.name.toLowerCase());
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+
+      const bySlug = await listTenants({ sort: 'slug,desc', size: 100 });
+      const slugs = bySlug.content.map((t) => t.slug);
+      expect(slugs).toEqual([...slugs].sort((a, b) => b.localeCompare(a)));
+
+      const badSort = await failure(listTenants({ sort: 'ownerEmail,asc' }));
+      expect(badSort.status).toBe(400);
+      expect(badSort.fieldErrors).toEqual([
+        expect.objectContaining({ field: 'sort', code: 'INVALID_SORT' }),
+      ]);
+
+      const badQuery = await failure(
+        listTenants({ status: 'CLOSED' as never, plan: 'GOLD' as never, size: 101 }),
+      );
+      expect(badQuery.fieldErrors.map((f) => [f.field, f.code])).toEqual([
+        ['status', 'INVALID_FORMAT'],
+        ['plan', 'INVALID_FORMAT'],
+        ['size', 'OUT_OF_RANGE'],
+      ]);
+    });
+
     it('follows the status transition table', async () => {
       // Pulse Studio starts in TRIAL.
       const suspended = await changeTenantStatus(PULSE_TENANT_ID, {
@@ -137,7 +188,18 @@ describe('tenant mock API (docs/api/tenant.md)', () => {
     it('requires a reason to suspend or cancel', async () => {
       const error = await failure(changeTenantStatus(ATLAS_TENANT_ID, { action: 'CANCEL' }));
       expect(error.status).toBe(400);
-      expect(error.fieldErrors[0]?.field).toBe('reason');
+      expect(error.fieldErrors[0]).toMatchObject({ field: 'reason', code: 'REQUIRED' });
+
+      // Checked before the tenant is looked up, as on the backend.
+      const unknownTenant = await failure(
+        changeTenantStatus('00000000-0000-0000-0000-00000000dead', { action: 'SUSPEND' }),
+      );
+      expect(unknownTenant.status).toBe(400);
+
+      const tooLong = await failure(
+        changeTenantStatus(ATLAS_TENANT_ID, { action: 'SUSPEND', reason: 'x'.repeat(501) }),
+      );
+      expect(tooLong.fieldErrors[0]).toMatchObject({ field: 'reason', code: 'TOO_LONG' });
     });
 
     it('returns 404 TENANT_NOT_FOUND for an unknown tenant', async () => {
@@ -184,6 +246,25 @@ describe('tenant mock API (docs/api/tenant.md)', () => {
       const error = await failure(updateBranch(last.id, { active: false }));
       expect(error.status).toBe(422);
       expect(error.code).toBe('LAST_ACTIVE_BRANCH');
+    });
+
+    it('uses the contract fieldErrors codes for branches', async () => {
+      signInAs('OWNER');
+      const created = await failure(
+        createBranch({ ...NEW_BRANCH, code: 'way-too-long-code', timezone: 'Mars/Olympus' }),
+      );
+      expect(created.fieldErrors.map((f) => [f.field, f.code])).toEqual([
+        ['code', 'INVALID_BRANCH_CODE'],
+        ['timezone', 'INVALID_TIMEZONE'],
+      ]);
+
+      // PATCH: null clears only the email; null for another field is REQUIRED.
+      const patched = await failure(
+        updateBranch(ATLAS_COLOMBO_BRANCH_ID, { name: null as never, email: null }),
+      );
+      expect(patched.fieldErrors).toEqual([
+        expect.objectContaining({ field: 'name', code: 'REQUIRED' }),
+      ]);
     });
 
     it('refuses branch writes for non-owners and every call for members', async () => {

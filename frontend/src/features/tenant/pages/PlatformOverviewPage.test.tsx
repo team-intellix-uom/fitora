@@ -35,6 +35,14 @@ describe('PlatformOverviewPage', () => {
     expect(screen.getByText('Total branches')).toBeInTheDocument();
   });
 
+  it('has exactly one Overview and one Gyms menu item', async () => {
+    await renderOverview();
+
+    const nav = screen.getByRole('navigation', { name: 'Platform' });
+    expect(within(nav).getAllByRole('link', { name: 'Overview' })).toHaveLength(1);
+    expect(within(nav).getAllByRole('link', { name: 'Gyms' })).toHaveLength(1);
+  });
+
   it('lists the five newest gyms, newest first, with links to their detail page', async () => {
     await renderOverview();
 

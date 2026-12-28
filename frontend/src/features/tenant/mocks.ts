@@ -13,7 +13,7 @@
  *   db.branches so other features' mocks (branchesOf) see them.
  */
 import { http, HttpResponse, type HttpHandler } from 'msw';
-import type { ZodError } from 'zod';
+import type { ZodError, ZodIssue } from 'zod';
 
 import type { FieldError, UUID } from '@/lib/api/types';
 import { ROLES, type Role } from '@/lib/auth';
@@ -267,13 +267,52 @@ const SUPER_ADMIN = ['SUPER_ADMIN'] as const satisfies readonly Role[];
 const OWNER = ['OWNER'] as const satisfies readonly Role[];
 const STAFF = ['OWNER', 'RECEPTIONIST', 'TRAINER', 'FINANCE'] as const satisfies readonly Role[];
 
-function zodFieldErrors(error: ZodError): FieldError[] {
-  return error.issues.map((issue) => ({
-    field: issue.path.join('.'),
-    code: issue.code,
-    message: issue.message,
-  }));
+/** Format codes per field name (docs/api/tenant.md, "Field rules and `fieldErrors` codes"). */
+const FORMAT_CODES: Record<string, string> = {
+  slug: 'INVALID_SLUG',
+  contactPhone: 'INVALID_PHONE',
+  phone: 'INVALID_PHONE',
+  email: 'INVALID_EMAIL',
+  code: 'INVALID_BRANCH_CODE',
+  timezone: 'INVALID_TIMEZONE',
+};
+
+function valueAt(input: unknown, path: readonly (string | number)[]): unknown {
+  return path.reduce<unknown>(
+    (value, key) =>
+      typeof value === 'object' && value !== null
+        ? (value as Record<string | number, unknown>)[key]
+        : undefined,
+    input,
+  );
 }
+
+/** The backend's `fieldErrors` code for a broken zod rule. Blank counts as missing. */
+function contractCode(issue: ZodIssue, input: unknown): string {
+  const value = valueAt(input, issue.path);
+  if (value == null || (typeof value === 'string' && value.trim() === '')) return 'REQUIRED';
+  if (issue.code === 'too_small') return 'TOO_SHORT';
+  if (issue.code === 'too_big') return 'TOO_LONG';
+  if (issue.code === 'invalid_type' || issue.code === 'invalid_enum_value') return 'INVALID_FORMAT';
+  return FORMAT_CODES[String(issue.path.at(-1))] ?? 'INVALID_FORMAT';
+}
+
+/** One entry per field (the first broken rule), with the contract's codes. */
+function zodFieldErrors(error: ZodError, input: unknown): FieldError[] {
+  const seen = new Set<string>();
+  return error.issues.flatMap((issue) => {
+    const field = issue.path.join('.');
+    if (seen.has(field)) return [];
+    seen.add(field);
+    return [{ field, code: contractCode(issue, input), message: issue.message }];
+  });
+}
+
+const fieldError = (field: string, code: string, message: string): FieldError => ({
+  field,
+  code,
+  message,
+});
 
 async function readJson<T>(request: Request): Promise<Partial<T>> {
   try {
@@ -323,7 +362,27 @@ const TRANSITIONS: Record<TenantStatusAction, Partial<Record<TenantStatus, Tenan
   CANCEL: { TRIAL: 'CANCELLED', ACTIVE: 'CANCELLED', SUSPENDED: 'CANCELLED' },
 };
 
+const isStatusAction = (value: unknown): value is TenantStatusAction =>
+  typeof value === 'string' && Object.hasOwn(TRANSITIONS, value);
+
 const today = () => isoDate(new Date());
+
+/** Largest `size` the list accepts (docs/api/tenant.md, Conventions). */
+const MAX_PAGE_SIZE = 100;
+const SORTABLE = ['createdAt', 'name', 'slug'] as const;
+
+/**
+ * `field,asc|desc` like the backend: no sort = `createdAt,desc`, a field without a direction is
+ * ascending, anything else is null (400 INVALID_SORT).
+ */
+function parseTenantSort(sort: string | null) {
+  if (!sort?.trim()) return { field: 'createdAt', direction: 'desc' } as const;
+  const parts = sort.trim().split(',');
+  const field = SORTABLE.find((f) => f === parts[0]?.trim());
+  const direction = (parts[1] ?? 'asc').trim().toLowerCase();
+  if (parts.length > 2 || !field || (direction !== 'asc' && direction !== 'desc')) return null;
+  return { field, direction } as const;
+}
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -339,16 +398,34 @@ export const handlers: HttpHandler[] = [
     const status = params.get('status');
     const plan = params.get('plan');
     const search = params.get('search')?.trim().toLowerCase();
-    const [sortField = 'createdAt', sortDir = 'desc'] = (params.get('sort') ?? '').split(',');
+    const sort = parseTenantSort(params.get('sort'));
+
+    // Bad query values are a 400, like the backend (docs/api/tenant.md, Field rules).
+    const problems: FieldError[] = [];
+    if (status && !(TENANT_STATUSES as readonly string[]).includes(status)) {
+      problems.push(fieldError('status', 'INVALID_FORMAT', 'Unknown status'));
+    }
+    if (plan && !(PLAN_CODES as readonly string[]).includes(plan)) {
+      problems.push(fieldError('plan', 'INVALID_FORMAT', 'Unknown plan'));
+    }
+    for (const [name, min, max] of [
+      ['page', 0, Number.MAX_SAFE_INTEGER],
+      ['size', 1, MAX_PAGE_SIZE],
+    ] as const) {
+      const raw = params.get(name);
+      if (raw === null) continue;
+      if (!/^-?\d+$/.test(raw)) {
+        problems.push(fieldError(name, 'INVALID_FORMAT', 'Must be a whole number'));
+      } else if (Number(raw) < min || Number(raw) > max) {
+        problems.push(fieldError(name, 'OUT_OF_RANGE', `Must be ${min}–${max}`));
+      }
+    }
+    if (!sort) problems.push(fieldError('sort', 'INVALID_SORT', 'Sort by createdAt, name or slug'));
+    if (problems.length > 0 || !sort) return validationError(problems);
 
     const rows = tenants
-      .filter(
-        (t) =>
-          !status ||
-          !(TENANT_STATUSES as readonly string[]).includes(status) ||
-          t.status === status,
-      )
-      .filter((t) => !plan || !(PLAN_CODES as readonly string[]).includes(plan) || t.plan === plan)
+      .filter((t) => !status || t.status === status)
+      .filter((t) => !plan || t.plan === plan)
       .filter(
         (t) =>
           !search ||
@@ -358,10 +435,13 @@ export const handlers: HttpHandler[] = [
       )
       .sort((a, b) => {
         const cmp =
-          sortField === 'name'
-            ? a.name.localeCompare(b.name)
-            : a.createdAt.localeCompare(b.createdAt);
-        return sortDir === 'asc' ? cmp : -cmp;
+          sort.field === 'name'
+            ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+            : sort.field === 'slug'
+              ? a.slug.localeCompare(b.slug)
+              : a.createdAt.localeCompare(b.createdAt);
+        // Ties are broken by id, ascending.
+        return (sort.direction === 'asc' ? cmp : -cmp) || a.id.localeCompare(b.id);
       })
       .map(toSummary);
 
@@ -372,8 +452,9 @@ export const handlers: HttpHandler[] = [
     const auth = authorize(request, SUPER_ADMIN);
     if ('error' in auth) return auth.error;
 
-    const parsed = registerGymSchema.safeParse(await readJson(request));
-    if (!parsed.success) return validationError(zodFieldErrors(parsed.error));
+    const input = await readJson(request);
+    const parsed = registerGymSchema.safeParse(input);
+    if (!parsed.success) return validationError(zodFieldErrors(parsed.error, input));
     const { gym, owner, plan, startTrial } = parsed.data;
 
     if (tenants.some((t) => t.slug === gym.slug)) {
@@ -441,21 +522,26 @@ export const handlers: HttpHandler[] = [
   http.patch(apiUrl('/platform/tenants/:id/status'), async ({ request, params }) => {
     const auth = authorize(request, SUPER_ADMIN);
     if ('error' in auth) return auth.error;
-    const tenant = tenants.find((t) => t.id === params.id);
-    if (!tenant) return tenantNotFound();
-
+    // Same order as the backend: body checks, then the reason, then the tenant, then the rule.
     const body = await readJson<ChangeTenantStatusRequest>(request);
-    const action = body.action;
-    if (action !== 'ACTIVATE' && action !== 'SUSPEND' && action !== 'CANCEL') {
-      return validationError([{ field: 'action', message: 'Choose SUSPEND, ACTIVATE or CANCEL' }]);
-    }
+    const action: unknown = body.action;
     const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-    if (action !== 'ACTIVATE' && !reason) {
-      return validationError([{ field: 'reason', message: 'Give a reason' }]);
+    const problems: FieldError[] = [];
+    if (action == null) {
+      problems.push(fieldError('action', 'REQUIRED', 'Choose SUSPEND, ACTIVATE or CANCEL'));
+    } else if (!isStatusAction(action)) {
+      problems.push(fieldError('action', 'INVALID_FORMAT', 'Choose SUSPEND, ACTIVATE or CANCEL'));
     }
     if (reason.length > REASON_MAX) {
-      return validationError([{ field: 'reason', message: `At most ${REASON_MAX} characters` }]);
+      problems.push(fieldError('reason', 'TOO_LONG', `At most ${REASON_MAX} characters`));
     }
+    if (problems.length > 0 || !isStatusAction(action)) return validationError(problems);
+    if (action !== 'ACTIVATE' && !reason) {
+      return validationError([fieldError('reason', 'REQUIRED', 'Give a reason')]);
+    }
+
+    const tenant = tenants.find((t) => t.id === params.id);
+    if (!tenant) return tenantNotFound();
 
     const next = TRANSITIONS[action][tenant.status];
     if (!next) {
@@ -495,13 +581,14 @@ export const handlers: HttpHandler[] = [
     if ('error' in auth) return auth.error;
 
     const body = await readJson<CreateBranchRequest>(request);
-    const parsed = branchSchema.safeParse({
+    const input = {
       ...body,
       email: body.email ?? '',
       timezone: body.timezone ?? DEFAULT_TIMEZONE,
       active: true,
-    });
-    if (!parsed.success) return validationError(zodFieldErrors(parsed.error));
+    };
+    const parsed = branchSchema.safeParse(input);
+    if (!parsed.success) return validationError(zodFieldErrors(parsed.error, input));
     const values = parsed.data;
 
     const tenantId = currentTenantId();
@@ -532,12 +619,13 @@ export const handlers: HttpHandler[] = [
     if (!branch) return branchNotFound();
 
     const body = await readJson<UpdateBranchRequest>(request);
-    const parsed = branchSchema.safeParse({
+    const input = {
       ...branch,
       ...body,
       email: (body.email === undefined ? branch.email : body.email) ?? '',
-    });
-    if (!parsed.success) return validationError(zodFieldErrors(parsed.error));
+    };
+    const parsed = branchSchema.safeParse(input);
+    if (!parsed.success) return validationError(zodFieldErrors(parsed.error, input));
     const values = parsed.data;
 
     if (branchesOfTenant(tenantId).some((b) => b.id !== branch.id && b.code === values.code)) {
