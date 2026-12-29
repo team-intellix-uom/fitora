@@ -56,7 +56,7 @@ export default function ReceptionHomePage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-6">
           <CheckInPanel
-            onCheckIn={(request) => checkIn.mutate(request)}
+            onCheckIn={(request) => checkIn.mutate(request, { onSuccess: dashboard.refresh })}
             isChecking={checkIn.isPending}
             resultKey={checkIn.submittedAt}
           >
@@ -67,6 +67,7 @@ export default function ReceptionHomePage() {
                   key={checkIn.submittedAt}
                   outcome={outcome}
                   onCollectPayment={setPayingMember}
+                  onCheckedOut={dashboard.refresh}
                 />
               )}
             </div>
@@ -116,7 +117,7 @@ export default function ReceptionHomePage() {
                 : undefined
             }
           />
-          <TodayCheckIns />
+          <TodayCheckIns onCheckedOut={dashboard.refresh} />
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-1">
             <ExpiringSoonCard data={dashboard.data} loading={dashboard.isPending} />
             <FollowUpsDueCard />

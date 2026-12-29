@@ -17,7 +17,11 @@ const FILTERS: { value: VisitStatus | undefined; label: string }[] = [
   { value: undefined, label: 'All today' },
 ];
 
-export function TodayCheckIns() {
+interface TodayCheckInsProps {
+  onCheckedOut?: () => void;
+}
+
+export function TodayCheckIns({ onCheckedOut }: TodayCheckInsProps) {
   const [status, setStatus] = useState<VisitStatus | undefined>('IN');
   const [page, setPage] = useState(0);
   const today = useTodayQuery({ status, page, size: PAGE_SIZE });
@@ -25,7 +29,10 @@ export function TodayCheckIns() {
 
   function onCheckOut(visit: Visit) {
     checkOut.mutate(visit.id, {
-      onSuccess: () => toast.success(`${visit.member.fullName} checked out`),
+      onSuccess: () => {
+        toast.success(`${visit.member.fullName} checked out`);
+        onCheckedOut?.();
+      },
     });
   }
 

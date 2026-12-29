@@ -1,8 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
+
 import type { UUID } from '@/lib/api/types';
 import { useAuth, type AuthUser } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 
-import { useDashboard } from '../../api';
+import { dashboardKeys, useDashboard } from '../../api';
 import type { DashboardFilters, DashboardResponse } from '../../types';
 import { useDashboardFilters } from '../../useDashboardFilters';
 
@@ -43,9 +45,11 @@ export function receptionBranchId(
 
 /**
  * GET /dashboards/reception for the URL's date range and the user's own branch
- * (a `branchId` in the URL is ignored).
+ * (a `branchId` in the URL is ignored). `refresh` marks it stale and refetches it, e.g. after
+ * a check-in or check-out changes the numbers.
  */
 export function useReceptionDashboard() {
+  const qc = useQueryClient();
   const { user } = useAuth();
   const { selectedBranchId } = useBranch();
   const { filters: urlFilters } = useDashboardFilters();
@@ -55,5 +59,7 @@ export function useReceptionDashboard() {
     to: urlFilters.to,
     branchId: receptionBranchId(user, selectedBranchId),
   };
-  return { filters, ...useDashboard('reception', filters) };
+  const refresh = () =>
+    void qc.invalidateQueries({ queryKey: dashboardKeys.dashboard('reception', filters) });
+  return { filters, refresh, ...useDashboard('reception', filters) };
 }
