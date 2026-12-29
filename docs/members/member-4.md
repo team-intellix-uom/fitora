@@ -4,6 +4,50 @@
 
 ## Work log
 
+### 2026-12-29 — M4-2 (b): billing tables, entities and repositories
+
+Branch `feature/m4-billing-backend`. Migration `V202612291200__billing_init.sql`, packages
+`com.fitora.billing.domain` and `com.fitora.billing.repository`.
+
+- **Tables** (all with `tenant_id`, money `NUMERIC(12,2)`, members and branches as ids only):
+  `billing_invoice`, `billing_invoice_item`, `billing_payment`, `billing_payment_allocation`,
+  `billing_idempotency_key`. No sequence table: numbers come from common's `SequenceService`
+  (`tenant_sequences`).
+- **Constraints:**
+  - Invoice and receipt numbers and idempotency keys are `UNIQUE` per tenant.
+  - Amounts are non-negative; payments and allocations are positive.
+  - `amount_paid <= total` (an invoice can't be overpaid), and the status agrees with the amounts
+    (a 0.00 invoice is `PAID`).
+  - Each line's maths is rechecked in SQL with `round(…, 2)`, the same HALF_UP as
+    `PricingCalculator`.
+  - Composite foreign keys `(tenant_id, …)` keep lines and allocations in their invoice's tenant.
+  - A non-cash payment needs a reference.
+  - The idempotency row's payment FK is `DEFERRABLE INITIALLY DEFERRED`, because the key is claimed
+    before the payment is written in the same transaction.
+- **Entities:** `Invoice` (works out its amounts with `PricingCalculator`; `applyPayment`,
+  `balanceDue`, `isOverdue`), `InvoiceItem`, `Payment` (`allocate`, `allocatedTotal`),
+  `PaymentAllocation`. All extend `TenantScopedEntity`. Ids are assigned by the application, so
+  `Invoice` and `Payment` implement `Persistable` and add no version column.
+- **Repositories:**
+  - `InvoiceRepository`: `findByIdAndTenantId` with lines; `findForUpdate` (`PESSIMISTIC_WRITE`,
+    ordered by id, so concurrent payments queue up and can't deadlock); the `balance` aggregate.
+  - `PaymentRepository`: `findByIdAndTenantId` with allocations; `findByInvoice` for an invoice's
+    payments.
+  - `IdempotencyKeyStore`: JDBC, `INSERT … ON CONFLICT DO NOTHING`, 24 h retention.
+- **Simultaneous numbers:** `SequenceService.next` locks the tenant's counter row in the caller's
+  transaction. A second invoice or payment at the same moment waits, then takes the next number,
+  and a rolled-back transaction gives its number back. `UNIQUE (tenant_id, number)` is the safety
+  net.
+- **Tests** (`BillingSchemaTests`, Testcontainers):
+  - The doc invoice round-trips, and only in its tenant.
+  - A fully discounted invoice is `PAID`.
+  - A partial payment shows on the invoice; the balance aggregate is correct.
+  - Each key constraint rejects a bad row.
+  - Idempotency keys are claimed once per tenant, reusable after 24 h, and leave nothing when the
+    payment is missing.
+  - A locked invoice makes a second locker wait and then see the new balance.
+  - Two invoices created at the same moment get `…000001` and `…000002`.
+
 ### 2026-12-29 — M4-2 (a): billing API and pricing calculator
 
 Branch `feature/m4-billing-backend`, package `com.fitora.billing.api`.
