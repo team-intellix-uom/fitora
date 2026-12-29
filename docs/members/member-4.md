@@ -4,6 +4,27 @@
 
 ## Work log
 
+### 2026-12-29 — M4-2 (a): billing API and pricing calculator
+
+Branch `feature/m4-billing-backend`, package `com.fitora.billing.api`.
+
+- **`BillingApi`** for the modules that sell things (membership, PT, classes):
+  `createInvoice(NewInvoice)` → `CreatedInvoice` (id, number, total) and `balance(memberId)` →
+  `MemberBalance`. Interface only; the bean comes with the invoice service in (c).
+- **Records and enums:** `NewInvoice`, `NewInvoiceLine`, `CreatedInvoice`, `MemberBalance`,
+  `InvoiceSource`, `InvoiceStatus`, `PaymentMethod`, `DiscountType`. Amounts use common's `Money`
+  (scale 2, `HALF_UP`); percentages and discount values are `BigDecimal`.
+- **`PricingCalculator`** (`PriceLine` → `LineAmounts`, list → `InvoiceTotals`): the maths of
+  docs/api/billing.md#invoice-maths, step for step as the frontend's `billing/lib/money.ts`
+  (subtotal, then the AMOUNT or PERCENT discount, then tax on the discounted amount, each rounded to
+  2 decimals `HALF_UP`; invoice totals are sums of the rounded lines). Input outside the ranges throws
+  `IllegalArgumentException`; requests are validated with field errors before it is called.
+- **Decision:** the HTTP request/response shapes go in `billing.web.dto` (as in the member module);
+  `api` holds only what other modules call.
+- **Tests:** `PricingCalculatorTest` repeats every case of `money.test.ts` (doc example 2587.50,
+  7.5% of 99.99 → 7.50, 0.10 × 5% → 0.01, tax 0.015 → 0.02, four-line totals 3187.74 with tax
+  337.54) plus the range edges and errors.
+
 ### 2026-10-28 — M4-1 (e)–(g): payments, reports, member Billing tab
 
 Branch `feature/m4-billing-ui-2`, all in `frontend/src/features/billing` (plus `recharts` in
