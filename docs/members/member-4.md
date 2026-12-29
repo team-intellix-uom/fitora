@@ -4,6 +4,56 @@
 
 ## Work log
 
+### 2026-12-29 — M4-2 (c): invoice endpoints and the BillingApi bean
+
+Branch `feature/m4-billing-backend`, packages `com.fitora.billing.service` and
+`com.fitora.billing.web`.
+
+- **Endpoints** (OWNER, RECEPTIONIST, FINANCE via `@PreAuthorize`; others 403):
+  - `GET /invoices`: filters, search, paging and sort.
+  - `GET /invoices/{id}`: lines and payments.
+  - `POST /invoices`: a service invoice at the `X-Branch-Id` branch.
+  - `GET /members/{memberId}/invoices`: `open`, oldest due first.
+  - `GET /members/{memberId}/balance`.
+- **Error codes:** `VALIDATION_FAILED`, `BRANCH_REQUIRED`, `BRANCH_NOT_FOUND`,
+  `INVOICE_NOT_FOUND` and `MEMBER_NOT_FOUND`, as in docs/api/billing.md. A malformed path id gets
+  the record's own 404 code.
+- **`BillingApi` bean** (`InvoiceService`) for Member 3:
+  - `createInvoice` runs in the caller's transaction, so a rolled-back sale leaves no invoice and
+    its number is reused.
+  - `balance` gives a member's balance.
+  - New `findInvoice` → `InvoiceInfo` gives a membership's `balanceDue`, which
+    docs/api/memberships.md reads back.
+- **Validation:** one validator (`InvoiceRules`) serves both `POST /invoices` and `BillingApi`, and
+  reports every field problem at once with the doc's paths (`lines[0].discountValue`). The request
+  takes numbers as `BigDecimal`, so quantity `1.5` and price `0.005` are refused instead of being
+  rounded or truncated. A total too large for `NUMERIC(12,2)` is a `400`, not a database error.
+- **Decisions:**
+  - Members and branches are looked up for display: `MemberApi.getSummary` once per member on a
+    page, and `BranchApi.findBranches` once per page.
+  - `X-Branch-Id` must be a branch of the gym. Whether the caller may act in it is auth's filter's
+    job, as in the member module.
+  - Item `discountValue`/`taxRate` are kept at scale 2, so a created invoice reads the same as a
+    reloaded one.
+- **Contract differences:** listed in docs/api/billing.md#backend-notes-and-known-differences.
+  - A foreign `X-Branch-Id` gets 403 from auth.
+  - PDFs are not served yet.
+  - Sorting is by invoice fields only.
+  - Search misses archived members.
+  - The number's year is the creation year.
+  - A few doc gaps were decided rather than invented as errors.
+- **Requests added** in docs/contracts.md:
+  - `AuditService` is missing (Member 5).
+  - A batch member lookup and archived members in search (Member 2).
+  - FYI for Member 3: `InvoiceApi` = `BillingApi`, and the source is `PT`, not `PT_PACKAGE`.
+- **Tests** (Testcontainers, `BillingApiTestBase`): 40 new.
+  - `InvoiceCreateTests`: doc example, numbering, all field errors at once, edges, branch and
+    member checks and their order, roles.
+  - `InvoiceQueryTests`: detail, overdue on the Colombo date, filters, search, paging and sort,
+    invalid parameters, one lookup per member, member invoices, balance, roles.
+  - `InvoiceTenantIsolationTests`.
+  - `BillingApiTests`: a membership sale, a rollback, validation, `findInvoice` per gym, balance.
+
 ### 2026-12-29 — M4-2 (b): billing tables, entities and repositories
 
 Branch `feature/m4-billing-backend`. Migration `V202612291200__billing_init.sql`, packages

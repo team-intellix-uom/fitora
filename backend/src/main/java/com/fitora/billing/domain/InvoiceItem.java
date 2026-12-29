@@ -72,9 +72,10 @@ public class InvoiceItem extends TenantScopedEntity {
         this.quantity = line.quantity();
         this.unitPrice = line.unitPrice().amount();
         this.discountType = line.discountType();
-        this.discountValue = line.discountValue();
+        // Scale 2, as the columns store them, so a new item reads the same as a loaded one.
+        this.discountValue = line.discountValue().setScale(Money.SCALE, Money.ROUNDING);
         this.discountAmount = amounts.discountAmount().amount();
-        this.taxRate = line.taxRate();
+        this.taxRate = line.taxRate().setScale(Money.SCALE, Money.ROUNDING);
         this.lineSubtotal = amounts.lineSubtotal().amount();
         this.lineTax = amounts.lineTax().amount();
         this.lineTotal = amounts.lineTotal().amount();

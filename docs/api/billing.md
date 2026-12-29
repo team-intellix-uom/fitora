@@ -52,7 +52,7 @@ Status: `ISSUED` (nothing paid), `PARTIALLY_PAID` (0 < amountPaid < total), `PAI
 | Reports: revenue, outstanding, payment methods | OWNER, FINANCE               |
 | `/me/invoices`                                 | MEMBER                       |
 
-Other roles get **403**. `TODO(contracts)`: confirm with Module 3 when backend auth exists.
+Other roles get **403**. The backend checks the roles on every endpoint (`@PreAuthorize`).
 
 ## Types
 
@@ -522,8 +522,58 @@ balance, sorted by `total` desc.
 }
 ```
 
+## Module API (`BillingApi`)
+
+For modules that sell things (membership, PT, classes). Package `com.fitora.billing.api`; never
+call billing's HTTP endpoints from the backend. Everything works on the current tenant. There is
+no role check inside: the calling endpoint has its own.
+
+| Method                                     | Does                                                                                                                                                                                                 |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreatedInvoice createInvoice(NewInvoice)` | Issues an invoice **in the caller's transaction** (a rollback removes it and gives its number back). Same rules and [maths](#invoice-maths) as `POST /invoices`; any `source`, with your `sourceId`. |
+| `MemberBalance balance(UUID memberId)`     | As `GET /members/{memberId}/balance`.                                                                                                                                                                |
+| `Optional<InvoiceInfo> findInvoice(UUID)`  | `id`, `number`, `status`, `total`, `amountPaid`, `balanceDue`; empty for an unknown or another tenant's id. E.g. a membership's `balanceDue`.                                                         |
+
+`NewInvoice(memberId, branchId, source, sourceId, issueDate, dueDate, notes, lines)`;
+`NewInvoiceLine(description, quantity, unitPrice, discountType, discountValue, taxRate)`, with
+`unitPrice` as `Money` and the rest as in the [`POST /invoices` table](#post-invoices--service-invoice).
+
+Errors are `com.fitora.common.api.ApiException`:
+- `400 VALIDATION_FAILED`, with every problem in `fieldErrors` (`source`, `lines[0].discountValue`, …).
+- `400 BRANCH_REQUIRED`, when `branchId` is missing or not a branch of the tenant.
+- `404 MEMBER_NOT_FOUND`.
+
+## Backend notes and known differences
+
+Where the backend (M4-2) does not or cannot match this document exactly:
+
+1. **Foreign `X-Branch-Id` → `403 FORBIDDEN`, not `400 BRANCH_REQUIRED`.** This applies with a
+   real access token to a branch the user may not act in: another gym's, unassigned, or malformed.
+   Auth's filter answers `403` before billing runs (see the 2026-12-24 Requests row in
+   `contracts.md`). Billing answers `400 BRANCH_REQUIRED` when the header is missing, or is not a
+   branch of the gym.
+2. **`pdfUrl` and `receiptPdfUrl` are returned, but the PDFs are not served yet.** Fetching them
+   gives `404`.
+3. **`sort` accepts invoice fields only:** `issueDate` (default, desc), `dueDate`, `number`,
+   `total` and `status`, each with `,asc`/`,desc`. Members are stored as ids, so lists can't sort
+   by member name. Anything else → `400 VALIDATION_FAILED` (`sort`). `size` is 1–100.
+4. **`search` by member name or number goes through the member module**, which leaves archived
+   and erased members out and returns at most 50 members. Their invoices are still found by
+   invoice number, `memberId` or the member's own invoice list.
+5. **The year in `INV-…`/`RCPT-…` is the year the number is taken** (`SequenceService`), not the
+   year of `issueDate`.
+6. **Choices where this document says nothing:**
+   - Archived and erased members can be invoiced.
+   - Lists without `branchId` cover every branch for every allowed role, receptionists included.
+   - `from` after `to` gives an empty list.
+   - A malformed `{id}` / `{memberId}` in a path is the record's `404` code.
+
 ## Consumed from other modules
 
 | What                                                                                               | From                | Status                                                                          |
 | -------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------- |
 | `GET /members?search&size` → `PageResponse<MemberRef>` (member picker on the service invoice form) | Module 4 (Member 2) | Requested in `docs/contracts.md`; stubbed in `billing/mocks.ts` until it lands. |
+| `MemberApi.getSummary` (member refs, `MEMBER_NOT_FOUND`) and `searchForPicker` (search)            | Module 4 (Member 2) | Used by the backend. A batch lookup and archived members in search are requested in `docs/contracts.md`. |
+| `BranchApi.isBranchOfCurrentTenant`, `findBranches` (`X-Branch-Id`, `branchId`, branch names)      | Module 1 (Member 1) | Used by the backend.                                                            |
+| `SequenceService` (`INV-`, `RCPT-` numbers)                                                        | Common (Member 5)   | Used by the backend.                                                            |
+| `AuditService` (`INVOICE_CREATED`, `PAYMENT_RECORDED`)                                             | Common (Member 5)   | Missing; `TODO(F6)` in billing until it lands. Requested in `docs/contracts.md`. |
