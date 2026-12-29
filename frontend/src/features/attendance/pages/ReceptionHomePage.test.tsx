@@ -280,6 +280,23 @@ describe('ReceptionHomePage', () => {
       );
     });
 
+    it('requests the overview again after a check-in', async () => {
+      let requests = 0;
+      server.use(
+        // Count only; returning nothing falls through to the reporting mock.
+        http.get(apiUrl('/dashboards/reception'), () => {
+          requests += 1;
+        }),
+      );
+      const { user } = await renderReception();
+      await screen.findByRole('list', { name: 'Key figures' });
+      const before = requests;
+
+      await user.type(screen.getByLabelText('Card code'), 'QR-MEM-0102{Enter}');
+      await screen.findByRole('region', { name: 'Check-in result' });
+      await waitFor(() => expect(requests).toBeGreaterThan(before));
+    });
+
     it('shows a banner with Try again when the overview fails, and check-in still works', async () => {
       server.use(
         http.get(apiUrl('/dashboards/reception'), () =>

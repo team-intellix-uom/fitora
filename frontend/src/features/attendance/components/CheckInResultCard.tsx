@@ -152,7 +152,13 @@ function ResultView({
   );
 }
 
-function AlreadyCheckedInView({ error }: { error: AlreadyCheckedInError }) {
+function AlreadyCheckedInView({
+  error,
+  onCheckedOut,
+}: {
+  error: AlreadyCheckedInError;
+  onCheckedOut?: () => void;
+}) {
   const checkOut = useCheckOutMutation();
   const done = checkOut.isSuccess;
   return (
@@ -169,7 +175,7 @@ function AlreadyCheckedInView({ error }: { error: AlreadyCheckedInError }) {
             size="lg"
             loading={checkOut.isPending}
             leftIcon={<LogOut aria-hidden="true" className="h-5 w-5" />}
-            onClick={() => checkOut.mutate(error.visitId)}
+            onClick={() => checkOut.mutate(error.visitId, { onSuccess: onCheckedOut })}
           >
             Check out
           </Button>
@@ -182,14 +188,19 @@ function AlreadyCheckedInView({ error }: { error: AlreadyCheckedInError }) {
 interface CheckInResultCardProps {
   outcome: CheckInOutcome;
   onCollectPayment: (member: MemberSummary) => void;
+  onCheckedOut?: () => void;
 }
 
-export function CheckInResultCard({ outcome, onCollectPayment }: CheckInResultCardProps) {
+export function CheckInResultCard({
+  outcome,
+  onCollectPayment,
+  onCheckedOut,
+}: CheckInResultCardProps) {
   switch (outcome.kind) {
     case 'result':
       return <ResultView result={outcome.result} onCollectPayment={onCollectPayment} />;
     case 'alreadyCheckedIn':
-      return <AlreadyCheckedInView error={outcome.error} />;
+      return <AlreadyCheckedInView error={outcome.error} onCheckedOut={onCheckedOut} />;
     case 'notFound':
       return (
         <Frame tone="denied" title={MEMBER_NOT_FOUND_TITLE} message={MEMBER_NOT_FOUND_MESSAGE} />
