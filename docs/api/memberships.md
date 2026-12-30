@@ -59,7 +59,7 @@ status; reads never return a stale one).
 | `EXPIRED`   | `endDate < today`                                     |
 | `CANCELLED` | Cancelled by staff (final)                            |
 
-Transitions (anything else → `409 INVALID_STATUS_TRANSITION`):
+Transitions (anything else → `422 INVALID_STATUS_TRANSITION`):
 
 | Action   | Allowed from                           | Result                                                                     |
 | -------- | -------------------------------------- | -------------------------------------------------------------------------- |
@@ -430,7 +430,7 @@ Audited: `MEMBERSHIP_SOLD`.
 (or today if the membership has `EXPIRED`). Same checks as selling (the member and branch
 are taken from the request's `X-Branch-Id` and the renewed membership), plus:
 status must be `ACTIVE`, `FROZEN` or `EXPIRED` and `renewalId` must be null →
-otherwise `409 INVALID_STATUS_TRANSITION`.
+otherwise `422 INVALID_STATUS_TRANSITION`.
 
 `201` → the **new** `Membership` (`renewedFromId` set); the old one gets `renewalId`.
 A new invoice is created as for a sale. Audited: `MEMBERSHIP_RENEWED`.
@@ -444,7 +444,7 @@ A new invoice is created as for a sale. Audited: `MEMBERSHIP_RENEWED`.
 | Rule                                                                                            | Error                           |
 | ----------------------------------------------------------------------------------------------- | ------------------------------- |
 | `startDate`, `endDate` required, `endDate ≥ startDate`; `reason` 1–200 chars                    | `400 VALIDATION_FAILED`         |
-| Status `ACTIVE` or `PENDING`, no running or scheduled freeze                                    | `409 INVALID_STATUS_TRANSITION` |
+| Status `ACTIVE` or `PENDING`, no running or scheduled freeze                                    | `422 INVALID_STATUS_TRANSITION` |
 | `plan.freezeAllowed`                                                                            | `422 FREEZE_NOT_ALLOWED`        |
 | `startDate ≥ today` and `startDate ≥ membership.startDate` and `startDate ≤ membership.endDate` | `422 FREEZE_DATES_INVALID`      |
 | `totalFrozenDays + days ≤ plan.maxFreezeDaysPerTerm`                                            | `422 FREEZE_LIMIT_EXCEEDED`     |
@@ -457,7 +457,7 @@ A new invoice is created as for a sale. Audited: `MEMBERSHIP_RENEWED`.
 
 No body. Ends the running freeze yesterday (or removes a scheduled one). Unused days are given
 back: `endDate` and `totalFrozenDays` drop by the unused days. Without a running or scheduled
-freeze → `409 INVALID_STATUS_TRANSITION`. `200` → `Membership` (`ACTIVE`). Audited: `MEMBERSHIP_UNFROZEN`.
+freeze → `422 INVALID_STATUS_TRANSITION`. `200` → `Membership` (`ACTIVE`). Audited: `MEMBERSHIP_UNFROZEN`.
 
 ### `POST /memberships/{id}/cancel`
 
@@ -466,7 +466,7 @@ freeze → `409 INVALID_STATUS_TRANSITION`. `200` → `Membership` (`ACTIVE`). A
 ```
 
 `reason` required, 1–200 chars (`400 VALIDATION_FAILED`). Status must be `PENDING`, `ACTIVE` or
-`FROZEN` → otherwise `409 INVALID_STATUS_TRANSITION`. `200` → `Membership` (`CANCELLED`,
+`FROZEN` → otherwise `422 INVALID_STATUS_TRANSITION`. `200` → `Membership` (`CANCELLED`,
 `cancelledAt`, `cancelReason`). Refunds are a billing matter and are not made here.
 Audited: `MEMBERSHIP_CANCELLED`.
 
@@ -555,7 +555,6 @@ Money as `15000.00`; fields with `,` or `"` are quoted.
 | `MEMBERSHIP_NOT_FOUND`         | 404    | Unknown membership                                       |
 | `BRANCH_NOT_FOUND`             | 404    | `branchId` query param not a branch of the tenant        |
 | `OVERLAPPING_MEMBERSHIP`       | 409    | The new or extended term overlaps another membership     |
-| `INVALID_STATUS_TRANSITION`    | 409    | Action not allowed from the current status               |
 | `PLAN_NAME_TAKEN`              | 409    | Duplicate plan name                                      |
 | `CATEGORY_NAME_TAKEN`          | 409    | Duplicate category name                                  |
 | `CATEGORY_IN_USE`              | 409    | Deleting a category that has plans                       |
@@ -567,6 +566,7 @@ Money as `15000.00`; fields with `,` or `"` are quoted.
 | `FREEZE_NOT_ALLOWED`           | 422    | Plan has `freezeAllowed: false`                          |
 | `FREEZE_LIMIT_EXCEEDED`        | 422    | Freeze days would exceed `maxFreezeDaysPerTerm`          |
 | `FREEZE_DATES_INVALID`         | 422    | Freeze starts in the past or outside the membership term |
+| `INVALID_STATUS_TRANSITION`    | 422    | Action not allowed from the current status               |
 
 ## Provided to other modules
 

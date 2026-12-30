@@ -766,7 +766,7 @@ function branchFilter(
 const branchRequired = () =>
   problem({ status: 400, code: 'BRANCH_REQUIRED', message: 'Select a branch first' });
 const transitionError = (message: string) =>
-  problem({ status: 409, code: 'INVALID_STATUS_TRANSITION', message });
+  businessRule('INVALID_STATUS_TRANSITION', message);
 const overlapError = () =>
   problem({
     status: 409,

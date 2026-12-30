@@ -290,7 +290,7 @@ describe('memberships mocks: lifecycle', () => {
     expect(after.renewalId).toBe(renewal.id);
 
     const again = await apiErrorOf(post(`/memberships/${old.id}/renew`, {}));
-    expect(again).toMatchObject({ status: 409, code: 'INVALID_STATUS_TRANSITION' });
+    expect(again).toMatchObject({ status: 422, code: 'INVALID_STATUS_TRANSITION' });
   });
 
   it('freezes within the plan limit and pushes the end date back', async () => {
@@ -350,7 +350,7 @@ describe('memberships mocks: lifecycle', () => {
         reason: 'Again',
       }),
     );
-    expect(twice).toMatchObject({ status: 409, code: 'INVALID_STATUS_TRANSITION' });
+    expect(twice).toMatchObject({ status: 422, code: 'INVALID_STATUS_TRANSITION' });
   });
 
   it('unfreezes and gives the unused days back', async () => {
@@ -366,7 +366,7 @@ describe('memberships mocks: lifecycle', () => {
     });
 
     const again = await apiErrorOf(post(`/memberships/${frozen.id}/unfreeze`));
-    expect(again).toMatchObject({ status: 409, code: 'INVALID_STATUS_TRANSITION' });
+    expect(again).toMatchObject({ status: 422, code: 'INVALID_STATUS_TRANSITION' });
   });
 
   it('cancels with a reason, once', async () => {
@@ -380,7 +380,7 @@ describe('memberships mocks: lifecycle', () => {
     expect(data).toMatchObject({ status: 'CANCELLED', cancelReason: 'Moving abroad' });
 
     const again = await apiErrorOf(post(`/memberships/${current.id}/cancel`, { reason: 'x' }));
-    expect(again).toMatchObject({ status: 409, code: 'INVALID_STATUS_TRANSITION' });
+    expect(again).toMatchObject({ status: 422, code: 'INVALID_STATUS_TRANSITION' });
   });
 });
 
