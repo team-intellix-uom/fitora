@@ -52,7 +52,12 @@ Status: `ISSUED` (nothing paid), `PARTIALLY_PAID` (0 < amountPaid < total), `PAI
 | Reports: revenue, outstanding, payment methods | OWNER, FINANCE               |
 | `/me/invoices`                                 | MEMBER                       |
 
-Other roles get **403**. `TODO(contracts)`: confirm with Module 3 when backend auth exists.
+Other roles get **403**. The backend checks the roles on every endpoint (`@PreAuthorize`).
+
+**Branch scope.** A `RECEPTIONIST` lists the invoices (`GET /invoices`) of their assigned
+branches only (the `branchIds` of their access token). A member's invoices and balance
+(`/members/{memberId}/…`), and invoice detail, still cover every branch. OWNER and FINANCE see
+every branch.
 
 ## Types
 
@@ -153,8 +158,10 @@ interface MemberBalance {
 Query: `search` (invoice number or member name/number), `status`, `source`, `memberId`,
 `from`, `to` (issue date, inclusive), `branchId`, `page`, `size`, `sort` (default `issueDate,desc`).
 
-Without `branchId` the list covers every branch of the tenant. A `branchId` that is not
-one of the tenant's branches → 404 `BRANCH_NOT_FOUND`.
+Without `branchId` the list covers every branch of the tenant, or for a `RECEPTIONIST` every
+branch assigned to them (none assigned → an empty page). A `branchId` that is not one of the
+tenant's branches → 404 `BRANCH_NOT_FOUND`. A receptionist's `branchId` that is a branch of the
+tenant but not one of theirs → `403 FORBIDDEN`.
 
 `200` → `PageResponse<InvoiceSummary>`
 
@@ -308,6 +315,9 @@ Validation (`400 VALIDATION_FAILED`, `fieldErrors` use paths such as `lines[0].d
 | `notes`                  | ≤ 500 chars                                                         |
 
 `201` → `Invoice` (`source: "SERVICE"`). `404 MEMBER_NOT_FOUND`. Missing or foreign `X-Branch-Id` → `400 BRANCH_REQUIRED`.
+No new invoices for an archived member → `422 MEMBER_ARCHIVED`, or for a member whose data was
+erased → `422 MEMBER_ERASED` (the member module's codes). Their existing invoices can still be
+paid. Checked in this order: fields (400), branch (400), member (404, then 422).
 Audited: `INVOICE_CREATED`.
 
 ## Payments
@@ -332,11 +342,11 @@ attempt (one per opening of the record-payment dialog) and reuses it on every re
 
 | Rule                                                                                  | Error                                            |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Missing `Idempotency-Key`                                                             | `400 IDEMPOTENCY_KEY_REQUIRED`                   |
+| Missing `Idempotency-Key`, or not a UUID                                              | `400 IDEMPOTENCY_KEY_REQUIRED`                   |
 | `amount > 0`, 2 decimals                                                              | `400 VALIDATION_FAILED` (`amount`)               |
 | `method` one of the 4 methods                                                         | `400 VALIDATION_FAILED` (`method`)               |
 | `reference` required for CARD, BANK_TRANSFER, ONLINE (≤ 100 chars); optional for CASH | `400 VALIDATION_FAILED` (`reference`)            |
-| `allocations` non-empty, each `amount > 0`                                            | `400 VALIDATION_FAILED`                          |
+| `allocations` 1–50, each `amount > 0` (2 decimals), each invoice at most once         | `400 VALIDATION_FAILED` (`allocations[i].…`)     |
 | Σ allocations = `amount`                                                              | `422 ALLOCATION_MISMATCH`                        |
 | Every invoice belongs to `memberId`                                                   | `422 INVOICE_MEMBER_MISMATCH`                    |
 | Invoice already `PAID`                                                                | `422 INVOICE_ALREADY_PAID`                       |
@@ -344,21 +354,44 @@ attempt (one per opening of the record-payment dialog) and reuses it on every re
 | Unknown member / invoice                                                              | `404 MEMBER_NOT_FOUND` / `404 INVOICE_NOT_FOUND` |
 | Missing or foreign `X-Branch-Id` (the payment is taken at the current branch)         | `400 BRANCH_REQUIRED`                            |
 
+Checked in this order:
+1. the key
+2. a stored use of the key (replay or `409`, below)
+3. all field errors at once
+4. the branch
+5. Σ allocations (`ALLOCATION_MISMATCH`)
+6. the member
+7. each allocation in request order: invoice found, same member, not paid, within `balanceDue`
+
+The 422s about an invoice also carry `invoiceId`, and `PAYMENT_EXCEEDS_BALANCE` carries
+`balanceDue`. An archived or erased member's existing invoices can be paid.
+
 `201` → `Payment`. Invoices' `amountPaid`, `balanceDue` and `status` are updated in the same transaction.
 Audited: `PAYMENT_RECORDED`.
+
+**Simultaneous payments.** Payments of the same invoice take turns: the invoice row is locked
+until the payment commits. The next payment then sees the new balance, so an invoice is never paid
+more than its total. The second of two full payments gets `INVOICE_ALREADY_PAID`.
 
 **Idempotency.** Keys are stored per tenant for 24 h, only once a payment succeeds
 (a request that fails with 4xx/5xx does not use up the key, so the client can fix and retry with it).
 
 - Same key, same body → the stored response is returned again (`201`, same `Payment`,
-  header `Idempotent-Replayed: true`). Nothing is applied twice.
+  header `Idempotent-Replayed: true`). Nothing is applied twice, even when the invoice is paid by
+  now.
 - Same key, different body → `409 IDEMPOTENCY_KEY_CONFLICT`.
+- "Same body" means the same payment: `7500` and `7500.00` are equal, and spaces around
+  `reference` don't count.
+- Two requests with one key at the same moment record one payment. The second waits for the first
+  and is then replayed, or gets `409` if its body differs.
 
 ### `GET /payments`
 
 Query: `search` (receipt number, member name/number, reference), `method`, `memberId`,
 `from`, `to` (business date of `paidAt` in Asia/Colombo), `branchId`, `page`, `size`,
-`sort` (default `paidAt,desc`). `200` → `PageResponse<Payment>`.
+`sort` (default `paidAt,desc`; also `number`, `amount`). `200` → `PageResponse<Payment>`.
+A `branchId` that is not one of the tenant's branches → 404 `BRANCH_NOT_FOUND`. Every branch
+for every allowed role, receptionists included.
 
 ### `GET /payments/{id}`
 
@@ -522,8 +555,63 @@ balance, sorted by `total` desc.
 }
 ```
 
+## Module API (`BillingApi`)
+
+For modules that sell things (membership, PT, classes). Package `com.fitora.billing.api`; never
+call billing's HTTP endpoints from the backend. Everything works on the current tenant. There is
+no role check inside: the calling endpoint has its own.
+
+| Method                                     | Does                                                                                                                                                                                                 |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreatedInvoice createInvoice(NewInvoice)` | Issues an invoice **in the caller's transaction** (a rollback removes it and gives its number back). Same rules and [maths](#invoice-maths) as `POST /invoices`; any `source`, with your `sourceId`. |
+| `MemberBalance balance(UUID memberId)`     | As `GET /members/{memberId}/balance`.                                                                                                                                                                |
+| `Optional<InvoiceInfo> findInvoice(UUID)`  | `id`, `number`, `status`, `total`, `amountPaid`, `balanceDue`; empty for an unknown or another tenant's id. E.g. a membership's `balanceDue`.                                                         |
+
+`NewInvoice(memberId, branchId, source, sourceId, issueDate, dueDate, notes, lines)`;
+`NewInvoiceLine(description, quantity, unitPrice, discountType, discountValue, taxRate)`, with
+`unitPrice` as `Money` and the rest as in the [`POST /invoices` table](#post-invoices--service-invoice).
+
+Errors are `com.fitora.common.api.ApiException`:
+- `400 VALIDATION_FAILED`, with every problem in `fieldErrors` (`source`, `lines[0].discountValue`, …).
+- `400 BRANCH_REQUIRED`, when `branchId` is missing or not a branch of the tenant.
+- `404 MEMBER_NOT_FOUND`.
+- `422 MEMBER_ARCHIVED` / `422 MEMBER_ERASED`: an archived or erased member gets no new invoice.
+
+## Backend notes and known differences
+
+Where the backend (M4-2) does not or cannot match this document exactly:
+
+1. **Foreign `X-Branch-Id` → `403 FORBIDDEN`, not `400 BRANCH_REQUIRED`.** This applies with a
+   real access token to a branch the user may not act in: another gym's, unassigned, or malformed.
+   Auth's filter answers `403` before billing runs (see the 2026-12-24 Requests row in
+   `contracts.md`). Billing answers `400 BRANCH_REQUIRED` when the header is missing, or is not a
+   branch of the gym.
+2. **`pdfUrl` and `receiptPdfUrl` are returned, but the PDFs are not served yet.** Fetching them
+   gives `404`.
+3. **`sort` accepts the record's own fields only.** Invoices: `issueDate` (default, desc),
+   `dueDate`, `number`, `total` and `status`. Payments: `paidAt` (default, desc), `number` and
+   `amount`. Each takes `,asc`/`,desc`. Members are stored as ids, so lists can't sort by member
+   name. Anything else → `400 VALIDATION_FAILED` (`sort`). `size` is 1–100.
+4. **`search` by member name or number goes through the member module**, which leaves archived
+   and erased members out and returns at most 50 members. Their invoices are still found by
+   invoice number, `memberId` or the member's own invoice list.
+5. **The year in `INV-…`/`RCPT-…` is the year the number is taken** (`SequenceService`), not the
+   year of `issueDate`.
+6. **Choices where this document says nothing:**
+   - `from` after `to` gives an empty list.
+   - A malformed `{id}` / `{memberId}` in a path is the record's `404` code.
+   - An `Idempotency-Key` that is not a UUID is `IDEMPOTENCY_KEY_REQUIRED`.
+   - Repeating an invoice in `allocations` is a `400`.
+   - A replayed payment is rebuilt from the stored records. It is the same `Payment` as the first
+     response while payments can't be changed (no refunds or reversals yet).
+   - `GET /payments` is not narrowed to a receptionist's branches. Only `GET /invoices` is.
+
 ## Consumed from other modules
 
 | What                                                                                               | From                | Status                                                                          |
 | -------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------- |
 | `GET /members?search&size` → `PageResponse<MemberRef>` (member picker on the service invoice form) | Module 4 (Member 2) | Requested in `docs/contracts.md`; stubbed in `billing/mocks.ts` until it lands. |
+| `MemberApi.getSummary` (member refs, `MEMBER_NOT_FOUND`) and `searchForPicker` (search)            | Module 4 (Member 2) | Used by the backend. A batch lookup and archived members in search are requested in `docs/contracts.md`. |
+| `BranchApi.isBranchOfCurrentTenant`, `findBranches` (`X-Branch-Id`, `branchId`, branch names)      | Module 1 (Member 1) | Used by the backend.                                                            |
+| `SequenceService` (`INV-`, `RCPT-` numbers)                                                        | Common (Member 5)   | Used by the backend.                                                            |
+| `AuditService` (`INVOICE_CREATED`, `PAYMENT_RECORDED`)                                             | Common (Member 5)   | Missing; `TODO(F6)` in billing until it lands. Requested in `docs/contracts.md`. |
