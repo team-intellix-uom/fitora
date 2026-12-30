@@ -24,6 +24,9 @@ final class PageParams {
     static final Set<String> INVOICE_SORTS = Set.of("issueDate", "dueDate", "number", "total",
             "status");
 
+    /** Fields {@code GET /payments} may sort by. */
+    static final Set<String> PAYMENT_SORTS = Set.of("paidAt", "number", "amount");
+
     private PageParams() {
     }
 

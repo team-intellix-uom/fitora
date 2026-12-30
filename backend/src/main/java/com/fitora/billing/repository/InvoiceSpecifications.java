@@ -25,25 +25,28 @@ public final class InvoiceSpecifications {
     /**
      * What a list asks for; only the tenant is required.
      *
+     * @param branchScope the only branches the caller may see (a receptionist's); {@code null}
+     *     for every branch, empty for none
      * @param from first issue date, inclusive, or {@code null}
      * @param to last issue date, inclusive, or {@code null}
      * @param search matched case-insensitively against the invoice number, or {@code null}
      * @param searchMemberIds members the search also matches (by name or number); empty for none
      * @param openOnly only {@code ISSUED} and {@code PARTIALLY_PAID}
      */
-    public record Criteria(UUID tenantId, UUID branchId, UUID memberId, InvoiceStatus status,
-            InvoiceSource source, LocalDate from, LocalDate to, String search,
-            Set<UUID> searchMemberIds, boolean openOnly) {
+    public record Criteria(UUID tenantId, UUID branchId, Set<UUID> branchScope, UUID memberId,
+            InvoiceStatus status, InvoiceSource source, LocalDate from, LocalDate to,
+            String search, Set<UUID> searchMemberIds, boolean openOnly) {
 
         public Criteria {
             Objects.requireNonNull(tenantId, "tenantId");
+            branchScope = branchScope == null ? null : Set.copyOf(branchScope);
             searchMemberIds = searchMemberIds == null ? Set.of() : Set.copyOf(searchMemberIds);
         }
 
-        /** One member's invoices. */
+        /** One member's invoices, at every branch. */
         public static Criteria ofMember(UUID tenantId, UUID memberId, boolean openOnly) {
-            return new Criteria(tenantId, null, memberId, null, null, null, null, null, null,
-                    openOnly);
+            return new Criteria(tenantId, null, null, memberId, null, null, null, null, null,
+                    null, openOnly);
         }
     }
 
@@ -53,6 +56,10 @@ public final class InvoiceSpecifications {
             all.add(cb.equal(root.get("tenantId"), c.tenantId()));
             if (c.branchId() != null) {
                 all.add(cb.equal(root.get("branchId"), c.branchId()));
+            }
+            if (c.branchScope() != null) {
+                all.add(c.branchScope().isEmpty() ? cb.disjunction()
+                        : root.get("branchId").in(c.branchScope()));
             }
             if (c.memberId() != null) {
                 all.add(cb.equal(root.get("memberId"), c.memberId()));

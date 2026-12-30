@@ -4,6 +4,59 @@
 
 ## Work log
 
+### 2026-12-29 — M4-2 (d): payments, and two invoice rules
+
+Branch `feature/m4-billing-backend`.
+
+- **Rule: no new invoices for archived members.**
+  - `POST /invoices` and `BillingApi.createInvoice` answer `422 MEMBER_ARCHIVED`, or
+    `422 MEMBER_ERASED` for erased members. Both are the member module's codes, and contracts.md
+    says to treat erased like archived.
+  - Payments on their existing invoices still go through.
+- **Rule: a receptionist's invoice list covers only their branches.**
+  - `GET /invoices` keeps to the token's `branchIds`. Another branch of the gym as `branchId` →
+    `403 FORBIDDEN`, as CRM answers.
+  - A member's invoices and balance, and invoice detail, still cover every branch. OWNER and
+    FINANCE are unchanged.
+  - The tests sign real access tokens with auth's `JwtService`, because the dev caller chain
+    assigns no branches.
+- **Payments:**
+  - `POST /payments`: allocation over several invoices, partial payments, receipts
+    `RCPT-<year>-<n>`.
+  - `GET /payments`: filters on Colombo business dates, search, sort by `paidAt`, `number` or
+    `amount`.
+  - `GET /payments/{id}`: the receipt.
+  - Every error code of docs/api/billing.md, all field errors at once, in the documented order.
+- **No overpayment:**
+  - The invoices are locked (`SELECT … FOR UPDATE`, in id order) before their balance is checked,
+    so simultaneous payments take turns. The second sees the new balance and gets
+    `INVOICE_ALREADY_PAID` or `PAYMENT_EXCEEDS_BALANCE`.
+  - The `amount_paid <= total` CHECK is the safety net.
+- **Idempotency-Key:**
+  - A used key is looked up first: the same request is replayed (`201`,
+    `Idempotent-Replayed: true`) even once the invoice is paid, and a different one gets `409`.
+  - Otherwise the key is claimed in the payment's transaction with `INSERT … ON CONFLICT DO
+    NOTHING`, which waits for a concurrent claim of the same key. A failed payment rolls its claim
+    back.
+  - Keys last 24 h. "Same request" ignores number formatting and spaces around the reference.
+- **Refactor:** member and branch lookups (`BillingLookups`) and the caller's id and scope
+  (`BillingCaller`) are shared by invoices and payments. `GET /payments` loads a page's allocations
+  in one query (`@BatchSize`), and allocations are listed by invoice number.
+- **Tests** (Testcontainers): 54 new or changed.
+  - `PaymentTests` (17), `PaymentIdempotencyTests` (7), `PaymentConcurrencyTests` (5; stable over
+    3 repeated runs), `PaymentQueryTests` (6), `PaymentTenantIsolationTests` (4).
+  - `InvoiceBranchScopeTests` (7), plus the rule cases in `InvoiceCreateTests` and
+    `BillingApiTests`.
+  - Concurrency: two full payments of one invoice → one 201 and one 422; two payments that
+    together overpay → one 422 that shows the remaining balance; one key sent twice at once → one
+    payment.
+- **Contract notes:** docs/api/billing.md, "Backend notes" items 1–6.
+- **Frontend mock changes these rules need** (not made, billing mocks are frontend scope):
+  - Archived members on `POST /invoices`.
+  - The receptionist scope on `GET /invoices`.
+  - Payments: the check order, a UUID key, key expiry, the reference trim in the fingerprint,
+    duplicate allocations, field `code`s.
+
 ### 2026-12-29 — M4-2 (c): invoice endpoints and the BillingApi bean
 
 Branch `feature/m4-billing-backend`, packages `com.fitora.billing.service` and

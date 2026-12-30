@@ -6,14 +6,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.fitora.auth.api.CurrentUser;
 import com.fitora.billing.api.BillingApi;
 import com.fitora.billing.api.CreatedInvoice;
 import com.fitora.billing.api.InvoiceInfo;
@@ -37,7 +34,8 @@ import com.fitora.common.api.TenantContext;
 import com.fitora.common.web.GlobalExceptionHandler;
 import com.fitora.common.web.GlobalExceptionHandler.FieldErrorItem;
 import com.fitora.member.api.MemberApi;
-import com.fitora.member.api.MemberPickerItem;
+import com.fitora.member.api.MemberApiStatus;
+import com.fitora.member.api.MemberSummary;
 
 /**
  * Invoices (docs/api/billing.md#invoices) and the {@link BillingApi} other modules call. Every
@@ -51,28 +49,27 @@ public class InvoiceService implements BillingApi {
     /** The prefix of {@code INV-2026-000001} ({@code SequenceService}). */
     static final String NUMBER_PREFIX = "INV";
 
-    /** A shorter search matches only invoice numbers, as the member search needs 2 characters. */
-    private static final int MIN_MEMBER_SEARCH = 2;
-
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final SequenceService sequences;
     private final MemberApi members;
     private final BranchGuard branchGuard;
     private final InvoiceViews views;
-    private final CurrentUser currentUser;
+    private final BillingLookups lookups;
+    private final BillingCaller caller;
     private final Clock clock;
 
     public InvoiceService(InvoiceRepository invoices, PaymentRepository payments,
             SequenceService sequences, MemberApi members, BranchGuard branchGuard,
-            InvoiceViews views, CurrentUser currentUser, Clock clock) {
+            InvoiceViews views, BillingLookups lookups, BillingCaller caller, Clock clock) {
         this.invoices = invoices;
         this.payments = payments;
         this.sequences = sequences;
         this.members = members;
         this.branchGuard = branchGuard;
         this.views = views;
-        this.currentUser = currentUser;
+        this.lookups = lookups;
+        this.caller = caller;
         this.clock = clock;
     }
 
@@ -81,26 +78,32 @@ public class InvoiceService implements BillingApi {
     /**
      * {@code POST /invoices}: a {@code SERVICE} invoice at the {@code X-Branch-Id} branch. Checks
      * the fields ({@code 400 VALIDATION_FAILED}), then the branch ({@code 400 BRANCH_REQUIRED}),
-     * then the member ({@code 404 MEMBER_NOT_FOUND}).
+     * then the member ({@code 404 MEMBER_NOT_FOUND}, {@code 422 MEMBER_ARCHIVED} or
+     * {@code 422 MEMBER_ERASED}).
      */
     public InvoiceResponse createServiceInvoice(String branchHeader, CreateInvoiceRequest request) {
         InvoiceRules.Draft draft = request.toDraft();
         List<NewInvoiceLine> lines = InvoiceRules.check(draft);
         UUID branchId = branchGuard.requireCurrent(branchHeader);
-        requireMember(draft.memberId());
+        requireInvoiceable(draft.memberId());
         Invoice invoice = issue(branchId, InvoiceSource.SERVICE, null, draft, lines);
         return views.detail(invoice, List.of());
     }
 
-    /** {@code GET /invoices}. */
+    /**
+     * {@code GET /invoices}. A receptionist sees only the branches assigned to them: no
+     * {@code branchId} means all of those, and another branch of the gym is {@code 403}.
+     */
     @Transactional(readOnly = true)
     public PageResponse<InvoiceSummaryResponse> list(InvoiceQuery query, Pageable pageable) {
         UUID tenantId = TenantContext.requireTenantId();
-        UUID branchId = branchGuard.requireFilter(query.branchId());
+        Set<UUID> scope = caller.invoiceListScope();
+        UUID branchId = branchGuard.requireListable(query.branchId(), scope);
         String search = query.search() == null || query.search().isBlank() ? null
                 : query.search().strip();
-        Criteria criteria = new Criteria(tenantId, branchId, query.memberId(), query.status(),
-                query.source(), query.from(), query.to(), search, searchMembers(search), false);
+        Criteria criteria = new Criteria(tenantId, branchId, scope, query.memberId(),
+                query.status(), query.source(), query.from(), query.to(), search,
+                lookups.memberIdsMatching(search), false);
         return views.page(invoices.findAll(InvoiceSpecifications.matching(criteria), pageable));
     }
 
@@ -142,7 +145,7 @@ public class InvoiceService implements BillingApi {
                         GlobalExceptionHandler.REQUIRED));
         List<NewInvoiceLine> lines = InvoiceRules.check(draft, sourceError);
         UUID branchId = branchGuard.requireBranch(invoice.branchId());
-        requireMember(draft.memberId());
+        requireInvoiceable(draft.memberId());
         Invoice saved = issue(branchId, invoice.source(), invoice.sourceId(), draft, lines);
         return new CreatedInvoice(saved.getId(), saved.getNumber(), saved.getTotal());
     }
@@ -175,7 +178,7 @@ public class InvoiceService implements BillingApi {
             InvoiceRules.Draft draft, List<NewInvoiceLine> lines) {
         Invoice invoice = new Invoice(UUID.randomUUID(), sequences.next(NUMBER_PREFIX), branchId,
                 draft.memberId(), source, sourceId, draft.issueDate(), draft.dueDate(),
-                notes(draft), lines, signedInUser(), Instant.now(clock));
+                notes(draft), lines, caller.userIdOrNull(), Instant.now(clock));
         Invoice saved = invoices.save(invoice);
         // TODO(F6): AuditService.record(INVOICE_CREATED, {invoiceId, number, memberId, total}).
         return saved;
@@ -183,15 +186,6 @@ public class InvoiceService implements BillingApi {
 
     private static String notes(InvoiceRules.Draft draft) {
         return draft.notes() == null || draft.notes().isBlank() ? null : draft.notes().strip();
-    }
-
-    /** The staff user of the request; {@code null} outside one (e.g. a scheduled job). */
-    private UUID signedInUser() {
-        try {
-            return currentUser.id();
-        } catch (AuthenticationException notSignedIn) {
-            return null;
-        }
     }
 
     /** The member's id when they exist in this tenant (any status). */
@@ -202,16 +196,23 @@ public class InvoiceService implements BillingApi {
         return memberId;
     }
 
-    /** Members whose name or number matches; the member module needs 2 characters. */
-    private Set<UUID> searchMembers(String search) {
-        if (search == null || search.length() < MIN_MEMBER_SEARCH) {
-            return Set.of();
+    /**
+     * A member who may get a new invoice: they exist, and are neither archived nor erased.
+     * Their existing invoices can still be paid.
+     */
+    private void requireInvoiceable(UUID memberId) {
+        MemberSummary member = (memberId == null ? Optional.<MemberSummary>empty()
+                : members.getSummary(memberId)).orElseThrow(BillingErrors::memberNotFound);
+        if (member.status() == MemberApiStatus.ARCHIVED) {
+            throw BillingErrors.memberArchived();
         }
-        return members.searchForPicker(search, MemberApi.MAX_PICKER_LIMIT).stream()
-                .map(MemberPickerItem::id).collect(Collectors.toSet());
+        if (member.status() == MemberApiStatus.ERASED) {
+            throw BillingErrors.memberErased();
+        }
     }
 
-    private static Optional<UUID> parse(String id) {
+    /** An id from a path; empty when it is not a UUID (the caller answers its own 404). */
+    static Optional<UUID> parse(String id) {
         if (id == null) {
             return Optional.empty();
         }

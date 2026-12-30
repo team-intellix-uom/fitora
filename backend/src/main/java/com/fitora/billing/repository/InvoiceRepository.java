@@ -35,6 +35,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID>,
     List<Invoice> findForUpdate(@Param("tenantId") UUID tenantId,
             @Param("ids") Collection<UUID> ids);
 
+    /** The numbers of the invoices among {@code ids}, e.g. for a page of payments. */
+    @Query("select new com.fitora.billing.repository.InvoiceNumberRow(i.id, i.number)"
+            + " from Invoice i where i.tenantId = :tenantId and i.id in :ids")
+    List<InvoiceNumberRow> findNumbers(@Param("tenantId") UUID tenantId,
+            @Param("ids") Collection<UUID> ids);
+
     /**
      * What the member owes over their open invoices; {@code overdueAmount} is the part due before
      * {@code today}. Zeros (and no date) when nothing is open.

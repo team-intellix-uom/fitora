@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.hibernate.annotations.BatchSize;
 import org.springframework.data.domain.Persistable;
 
 import com.fitora.billing.api.PaymentMethod;
@@ -64,8 +65,10 @@ public class Payment extends TenantScopedEntity implements Persistable<UUID> {
     @Column(name = "created_by", updatable = false)
     private UUID createdBy;
 
+    /** Loaded for a whole page of payments at once in lists. */
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "payment_id", nullable = false, updatable = false)
+    @BatchSize(size = 100)
     private List<PaymentAllocation> allocations = new ArrayList<>();
 
     /** Ids are assigned here, so Spring Data can't tell a new payment by a null id. */

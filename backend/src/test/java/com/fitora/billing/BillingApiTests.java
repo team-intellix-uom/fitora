@@ -28,6 +28,7 @@ import com.fitora.common.api.ApiException;
 import com.fitora.common.api.Money;
 import com.fitora.common.api.TenantContext;
 import com.fitora.common.web.GlobalExceptionHandler.FieldErrorItem;
+import com.fitora.member.api.MemberApiStatus;
 
 /**
  * {@link BillingApi} as other modules call it, e.g. memberships selling a plan
@@ -128,6 +129,23 @@ class BillingApiTests extends BillingApiTestBase {
                 membershipSale(sameera.id(), COLOMBO, null))))
                 .isInstanceOfSatisfying(ApiException.class,
                         ex -> assertThat(ex.getCode()).isEqualTo("MEMBER_NOT_FOUND"));
+    }
+
+    @Test
+    void refusesToInvoiceArchivedOrErasedMembers() {
+        assertThatThrownBy(() -> inAtlas(() -> billing.createInvoice(
+                membershipSale(hiruni.id(), COLOMBO, null))))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(422);
+                    assertThat(ex.getCode()).isEqualTo("MEMBER_ARCHIVED");
+                });
+        members.setStatus(kasun.id(), MemberApiStatus.ERASED);
+        assertThatThrownBy(() -> inAtlas(() -> billing.createInvoice(
+                membershipSale(kasun.id(), COLOMBO, null))))
+                .isInstanceOfSatisfying(ApiException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("MEMBER_ERASED"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing_invoice", Integer.class))
+                .isZero();
     }
 
     @Test

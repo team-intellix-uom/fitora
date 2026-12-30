@@ -45,6 +45,9 @@ import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fitora.auth.api.Roles;
+import com.fitora.auth.security.AuthPrincipal;
+import com.fitora.auth.security.JwtService;
 import com.fitora.common.api.TenantContext;
 import com.fitora.member.api.CreateMemberFromLead;
 import com.fitora.member.api.MemberApi;
@@ -178,6 +181,20 @@ public abstract class BillingApiTestBase {
             return summary;
         }
 
+        /** Changes a member's status, e.g. archives them after they were invoiced. */
+        public void setStatus(UUID memberId, MemberApiStatus status) {
+            entries.replaceAll(e -> {
+                if (!e.summary().id().equals(memberId)) {
+                    return e;
+                }
+                MemberSummary s = e.summary();
+                return new Entry(e.tenantId(), new MemberSummary(s.id(), s.memberNumber(),
+                        s.firstName(), s.lastName(), s.preferredName(), s.photoUrl(), status,
+                        s.homeBranchId(), s.homeBranchName(), s.assignedTrainerId(),
+                        s.hasActiveHealthWarnings()));
+            });
+        }
+
         /** The member ids {@link #getSummary} was asked for, in order. */
         public List<UUID> lookups() {
             return List.copyOf(lookups);
@@ -252,6 +269,9 @@ public abstract class BillingApiTestBase {
     @Autowired
     protected TestClock clock;
 
+    @Autowired
+    private JwtService jwt;
+
     /** Atlas, active, MEM-000012. */
     protected MemberSummary nimal;
     /** Atlas, active, MEM-000003. */
@@ -301,37 +321,59 @@ public abstract class BillingApiTestBase {
 
     // ---- Callers -----------------------------------------------------------------------------
 
-    /** A caller: role, gym and {@code X-Branch-Id} (null: none sent). */
-    protected record As(String role, UUID tenantId, String branchHeader) {
+    /**
+     * A caller: role, gym, {@code X-Branch-Id} (null: none sent) and assigned branches.
+     *
+     * <p>Without {@code branchIds} the caller comes from {@code X-Dev-*} headers (auth's
+     * {@code DevCallerSecurityChain}, which assigns no branches). With them, the request carries a
+     * real access token and goes through auth's {@code JwtAuthenticationFilter}, which also checks
+     * {@code X-Branch-Id} against those branches.
+     */
+    protected record As(String role, UUID tenantId, String branchHeader, List<UUID> branchIds) {
 
         /** The same caller with another {@code X-Branch-Id}. */
         public As at(Object branch) {
-            return new As(role, tenantId, branch == null ? null : branch.toString());
+            return new As(role, tenantId, branch == null ? null : branch.toString(), branchIds);
         }
     }
 
     protected static As owner() {
-        return new As("OWNER", ATLAS, COLOMBO.toString());
+        return new As("OWNER", ATLAS, COLOMBO.toString(), null);
     }
 
     protected static As atlas(String role) {
-        return new As(role, ATLAS, COLOMBO.toString());
+        return new As(role, ATLAS, COLOMBO.toString(), null);
     }
 
     protected static As pulse(String role) {
-        return new As(role, PULSE, KANDY.toString());
+        return new As(role, PULSE, KANDY.toString(), null);
     }
 
-    protected ResponseEntity<JsonNode> call(As as, HttpMethod method, String path, Object body) {
+    /** An Atlas caller signed in with a token that assigns {@code branches}. */
+    protected static As signedIn(String role, UUID... branches) {
+        return new As(role, ATLAS, branches.length == 0 ? null : branches[0].toString(),
+                List.of(branches));
+    }
+
+    protected HttpHeaders headers(As as) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-Dev-Role", as.role());
-        headers.set("X-Dev-Tenant-Id", as.tenantId().toString());
+        if (as.branchIds() != null) {
+            headers.setBearerAuth(jwt.issue(new AuthPrincipal(UUID.randomUUID(), as.tenantId(),
+                    Roles.valueOf(as.role()), as.branchIds())));
+        } else {
+            headers.set("X-Dev-Role", as.role());
+            headers.set("X-Dev-Tenant-Id", as.tenantId().toString());
+        }
         if (as.branchHeader() != null) {
             headers.set("X-Branch-Id", as.branchHeader());
         }
+        return headers;
+    }
+
+    protected ResponseEntity<JsonNode> call(As as, HttpMethod method, String path, Object body) {
         return http.exchange(URI.create(http.getRootUri() + path), method,
-                new HttpEntity<>(body, headers), JsonNode.class);
+                new HttpEntity<>(body, headers(as)), JsonNode.class);
     }
 
     protected ResponseEntity<JsonNode> get(As as, String path) {
@@ -385,6 +427,57 @@ public abstract class BillingApiTestBase {
             String amount) {
         return created(post(as, INVOICES, invoiceBody(memberId, issueDate, dueDate,
                 List.of(line("Service", 1, new BigDecimal(amount), "AMOUNT", 0, 0)))));
+    }
+
+    protected static final String PAYMENTS = "/api/v1/payments";
+
+    /** {@code {invoiceId, amount}} of a {@code POST /payments} body. */
+    protected static Map<String, Object> allocation(Object invoiceId, Object amount) {
+        Map<String, Object> allocation = new HashMap<>();
+        allocation.put("invoiceId", invoiceId == null ? null : invoiceId.toString());
+        allocation.put("amount", amount);
+        return allocation;
+    }
+
+    /** A {@code POST /payments} body. */
+    @SafeVarargs
+    protected static Map<String, Object> paymentBody(UUID memberId, String method, Object amount,
+            String reference, Map<String, Object>... allocations) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("memberId", memberId == null ? null : memberId.toString());
+        body.put("method", method);
+        body.put("amount", amount);
+        body.put("reference", reference);
+        body.put("allocations", List.of(allocations));
+        return body;
+    }
+
+    /** {@code POST /payments} with {@code Idempotency-Key: key} (null: none sent). */
+    protected ResponseEntity<JsonNode> pay(As as, Object key, Object body) {
+        HttpHeaders headers = headers(as);
+        if (key != null) {
+            headers.set("Idempotency-Key", key.toString());
+        }
+        return http.exchange(URI.create(http.getRootUri() + PAYMENTS), HttpMethod.POST,
+                new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
+    /** Pays {@code amount} of one invoice in cash with a fresh key; returns the payment. */
+    protected JsonNode payCash(As as, UUID memberId, String invoiceId, String amount) {
+        BigDecimal value = new BigDecimal(amount);
+        return created(pay(as, UUID.randomUUID(), paymentBody(memberId, "CASH", value, null,
+                allocation(invoiceId, value))));
+    }
+
+    /** {@code amount_paid} of an invoice, read from the table. */
+    protected BigDecimal amountPaid(String invoiceId) {
+        return jdbc.queryForObject("SELECT amount_paid FROM billing_invoice WHERE id = ?",
+                BigDecimal.class, UUID.fromString(invoiceId));
+    }
+
+    protected int countRows(String table) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+        return n == null ? 0 : n;
     }
 
     /** Marks {@code amount} of an invoice as paid, directly (payments arrive with M4-2 (d)). */

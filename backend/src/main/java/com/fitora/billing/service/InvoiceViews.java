@@ -4,9 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -15,37 +13,27 @@ import org.springframework.stereotype.Component;
 import com.fitora.billing.domain.Invoice;
 import com.fitora.billing.domain.InvoiceItem;
 import com.fitora.billing.repository.InvoicePaymentRow;
+import com.fitora.billing.service.BillingLookups.Lookups;
 import com.fitora.billing.web.dto.InvoiceItemResponse;
 import com.fitora.billing.web.dto.InvoicePaymentResponse;
 import com.fitora.billing.web.dto.InvoiceResponse;
 import com.fitora.billing.web.dto.InvoiceSummaryResponse;
-import com.fitora.billing.web.dto.MemberRefResponse;
 import com.fitora.common.api.Money;
 import com.fitora.common.api.PageResponse;
-import com.fitora.member.api.MemberApi;
-import com.fitora.tenant.api.BranchApi;
-import com.fitora.tenant.api.BranchSummary;
 
 /**
- * Invoices as the API shows them. Billing stores members and branches as ids only, so names come
- * from {@link MemberApi} (once per member on a page; there is no batch lookup yet) and
- * {@link BranchApi} (one call per page). {@code overdue} uses today in the business time zone.
+ * Invoices as the API shows them, with member and branch names from {@link BillingLookups}.
+ * {@code overdue} uses today in the business time zone.
  */
 @Component
 public class InvoiceViews {
 
-    /** Shown when the member module no longer knows the member. */
-    static final String UNKNOWN_MEMBER = "Unknown member";
-
-    private final MemberApi members;
-    private final BranchApi branches;
+    private final BillingLookups lookups;
     private final Clock clock;
     private final ZoneId zone;
 
-    public InvoiceViews(MemberApi members, BranchApi branches, Clock clock,
-            ZoneId defaultBusinessZone) {
-        this.members = members;
-        this.branches = branches;
+    public InvoiceViews(BillingLookups lookups, Clock clock, ZoneId defaultBusinessZone) {
+        this.lookups = lookups;
         this.clock = clock;
         this.zone = defaultBusinessZone;
     }
@@ -56,16 +44,16 @@ public class InvoiceViews {
     }
 
     public PageResponse<InvoiceSummaryResponse> page(Page<Invoice> page) {
-        Lookups lookups = lookups(page.getContent());
+        Lookups names = lookups(page.getContent());
         LocalDate today = today();
-        return PageResponse.from(page, invoice -> summary(invoice, lookups, today));
+        return PageResponse.from(page, invoice -> summary(invoice, names, today));
     }
 
     public InvoiceResponse detail(Invoice invoice, List<InvoicePaymentRow> payments) {
-        Lookups lookups = lookups(List.of(invoice));
+        Lookups names = lookups(List.of(invoice));
         return new InvoiceResponse(invoice.getId(), invoice.getNumber(), invoice.getStatus(),
-                invoice.getSource(), lookups.member(invoice.getMemberId()), invoice.getBranchId(),
-                lookups.branchName(invoice.getBranchId()), invoice.getIssueDate(),
+                invoice.getSource(), names.member(invoice.getMemberId()), invoice.getBranchId(),
+                names.branchName(invoice.getBranchId()), invoice.getIssueDate(),
                 invoice.getDueDate(), invoice.getItems().stream().map(InvoiceViews::item).toList(),
                 invoice.getSubtotal(), invoice.getDiscountTotal(), invoice.getTaxTotal(),
                 invoice.getTotal(), invoice.getAmountPaid(), invoice.balanceDue(),
@@ -80,11 +68,16 @@ public class InvoiceViews {
         return "/invoices/" + invoiceId + "/pdf";
     }
 
-    private static InvoiceSummaryResponse summary(Invoice invoice, Lookups lookups,
+    private Lookups lookups(Collection<Invoice> invoices) {
+        return lookups.of(invoices.stream().map(Invoice::getMemberId).toList(),
+                invoices.stream().map(Invoice::getBranchId).toList());
+    }
+
+    private static InvoiceSummaryResponse summary(Invoice invoice, Lookups names,
             LocalDate today) {
         return new InvoiceSummaryResponse(invoice.getId(), invoice.getNumber(),
-                invoice.getStatus(), invoice.getSource(), lookups.member(invoice.getMemberId()),
-                invoice.getBranchId(), lookups.branchName(invoice.getBranchId()),
+                invoice.getStatus(), invoice.getSource(), names.member(invoice.getMemberId()),
+                invoice.getBranchId(), names.branchName(invoice.getBranchId()),
                 invoice.getIssueDate(), invoice.getDueDate(), invoice.getTotal(),
                 invoice.getAmountPaid(), invoice.balanceDue(), invoice.isOverdue(today));
     }
@@ -94,34 +87,5 @@ public class InvoiceViews {
                 item.getUnitPrice(), item.getDiscountType(), item.getDiscountValue(),
                 item.getDiscountAmount(), item.getTaxRate(), item.getLineSubtotal(),
                 item.getLineTax(), item.getLineTotal());
-    }
-
-    private Lookups lookups(Collection<Invoice> invoices) {
-        Map<UUID, MemberRefResponse> memberRefs = new HashMap<>();
-        for (Invoice invoice : invoices) {
-            memberRefs.computeIfAbsent(invoice.getMemberId(), this::memberRef);
-        }
-        Map<UUID, BranchSummary> branchById = branches.findBranches(
-                invoices.stream().map(Invoice::getBranchId).distinct().toList());
-        return new Lookups(memberRefs, branchById);
-    }
-
-    private MemberRefResponse memberRef(UUID memberId) {
-        return members.getSummary(memberId)
-                .map(m -> new MemberRefResponse(m.id(), m.memberNumber(), m.fullName()))
-                .orElseGet(() -> new MemberRefResponse(memberId, null, UNKNOWN_MEMBER));
-    }
-
-    private record Lookups(Map<UUID, MemberRefResponse> members,
-            Map<UUID, BranchSummary> branches) {
-
-        MemberRefResponse member(UUID memberId) {
-            return members.get(memberId);
-        }
-
-        String branchName(UUID branchId) {
-            BranchSummary branch = branches.get(branchId);
-            return branch == null ? null : branch.name();
-        }
     }
 }

@@ -1,6 +1,7 @@
 package com.fitora.billing.service;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -37,6 +38,19 @@ public class BranchGuard {
     public UUID requireFilter(UUID branchId) {
         if (branchId != null && !branches.isBranchOfCurrentTenant(branchId)) {
             throw BillingErrors.branchNotFound();
+        }
+        return branchId;
+    }
+
+    /**
+     * A {@code branchId} list filter for a caller limited to {@code scope} ({@code null}: every
+     * branch). Not a branch of this gym: {@code 404 BRANCH_NOT_FOUND}; outside the scope:
+     * {@code 403 FORBIDDEN}.
+     */
+    public UUID requireListable(UUID branchId, Set<UUID> scope) {
+        requireFilter(branchId);
+        if (branchId != null && scope != null && !scope.contains(branchId)) {
+            throw BillingErrors.branchForbidden();
         }
         return branchId;
     }

@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fitora.member.api.MemberApiStatus;
 
 /** {@code POST /invoices}: service invoices (docs/api/billing.md#post-invoices). */
 @EnabledIf("com.fitora.billing.BillingApiTestBase#databaseAvailable")
@@ -213,9 +214,32 @@ class InvoiceCreateTests extends BillingApiTestBase {
     }
 
     @Test
-    void anArchivedMemberCanStillBeInvoiced() {
-        // docs/api/billing.md defines no error for it (listed under the backend notes).
+    void archivedOrErasedMembersGetNoNewInvoices() {
+        assertProblem(create(owner(), invoiceBody(hiruni.id(), ISSUE, DUE, docLines())),
+                HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ARCHIVED");
+
+        members.setStatus(kasun.id(), MemberApiStatus.ERASED);
+        assertProblem(create(owner(), invoiceBody(kasun.id(), ISSUE, DUE, docLines())),
+                HttpStatus.UNPROCESSABLE_ENTITY, "MEMBER_ERASED");
+        assertThat(count()).isZero();
+
+        // Restored, the member can be invoiced again.
+        members.setStatus(hiruni.id(), MemberApiStatus.ACTIVE);
         created(create(owner(), invoiceBody(hiruni.id(), ISSUE, DUE, docLines())));
+    }
+
+    @Test
+    void anInactiveMemberCanBeInvoiced() {
+        members.setStatus(kasun.id(), MemberApiStatus.INACTIVE);
+        created(create(owner(), invoiceBody(kasun.id(), ISSUE, DUE, docLines())));
+    }
+
+    @Test
+    void theArchivedRuleComesAfterTheOtherChecks() {
+        assertProblem(create(owner(), invoiceBody(hiruni.id(), ISSUE, DUE, List.of())),
+                HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+        assertProblem(create(owner().at(null), invoiceBody(hiruni.id(), ISSUE, DUE, docLines())),
+                HttpStatus.BAD_REQUEST, "BRANCH_REQUIRED");
     }
 
     @Test

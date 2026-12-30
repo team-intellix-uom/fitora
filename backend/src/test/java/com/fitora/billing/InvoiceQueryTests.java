@@ -12,6 +12,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.http.HttpStatus;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fitora.member.api.MemberApiStatus;
 
 /**
  * Reading invoices: {@code GET /invoices}, {@code GET /invoices/{id}},
@@ -142,7 +143,10 @@ class InvoiceQueryTests extends BillingApiTestBase {
     @Test
     void anArchivedMembersInvoicesAreNotFoundByTheirName() {
         // MemberApi's search leaves archived members out (backend notes in docs/api/billing.md).
+        // Invoiced while active, archived afterwards.
+        members.setStatus(hiruni.id(), MemberApiStatus.ACTIVE);
         String id = createInvoice(owner(), hiruni.id(), OCT_1, OCT_15).path("id").asText();
+        members.setStatus(hiruni.id(), MemberApiStatus.ARCHIVED);
 
         assertThat(list("?search=hiruni").path("content")).isEmpty();
         assertThat(values(list("?search=INV-2026-000001").path("content"), "id"))
