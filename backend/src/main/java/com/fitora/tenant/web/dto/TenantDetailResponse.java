@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.api.TenantStatus;
 import com.fitora.tenant.domain.Tenant;
@@ -16,6 +17,7 @@ public record TenantDetailResponse(
         String ownerEmail,
         PlanCode plan,
         TenantStatus status,
+        CurrencyCode currency,
         long branchCount,
         Instant createdAt,
         String contactPhone,
@@ -42,7 +44,8 @@ public record TenantDetailResponse(
     /** @param branchCount active and inactive branches */
     public static TenantDetailResponse from(Tenant tenant, long branchCount) {
         return new TenantDetailResponse(tenant.getId(), tenant.getName(), tenant.getSlug(),
-                tenant.getOwner().getEmail(), tenant.getPlan(), tenant.getStatus(), branchCount,
+                tenant.getOwner().getEmail(), tenant.getPlan(), tenant.getStatus(),
+                tenant.getCurrency(), branchCount,
                 tenant.getCreatedAt(), tenant.getContactPhone(), tenant.getAddress(),
                 tenant.getTimezone(),
                 new Owner(tenant.getOwner().getFullName(), tenant.getOwner().getEmail(),

@@ -32,9 +32,11 @@ import com.fitora.tenant.support.CallerRole;
 import com.fitora.tenant.support.CurrentCaller;
 import com.fitora.tenant.support.PageResponse;
 import com.fitora.tenant.web.dto.BranchResponse;
+import com.fitora.tenant.web.dto.ChangeTenantPlanRequest;
 import com.fitora.tenant.web.dto.ChangeTenantStatusRequest;
 import com.fitora.tenant.web.dto.RegisterTenantRequest;
 import com.fitora.tenant.web.dto.TenantDetailResponse;
+import com.fitora.tenant.web.dto.TenantStatusHistoryResponse;
 import com.fitora.tenant.web.dto.TenantSummaryResponse;
 
 /** Gyms on the platform (docs/api/tenant.md#platform-tenants-super_admin). SUPER_ADMIN only. */
@@ -114,6 +116,23 @@ public class PlatformTenantController {
         ChangeTenantStatusRequest request = validator.valid(body);
         Tenant tenant = service.changeStatus(id, request.action(), request.reason());
         return TenantDetailResponse.from(tenant, service.branchCount(id));
+    }
+
+    /** SRS FR-TEN-08. The same plan again is a no-op (200). */
+    @PatchMapping("/{id}/plan")
+    public TenantDetailResponse changePlan(@PathVariable UUID id,
+            @RequestBody(required = false) ChangeTenantPlanRequest body) {
+        requireSuperAdmin();
+        ChangeTenantPlanRequest request = validator.valid(body);
+        Tenant tenant = service.changePlan(id, request.plan(), request.reason());
+        return TenantDetailResponse.from(tenant, service.branchCount(id));
+    }
+
+    /** Newest first, not paged (SRS FR-TEN-05). */
+    @GetMapping("/{id}/status-history")
+    public List<TenantStatusHistoryResponse> statusHistory(@PathVariable UUID id) {
+        requireSuperAdmin();
+        return service.statusHistory(id).stream().map(TenantStatusHistoryResponse::from).toList();
     }
 
     private void requireSuperAdmin() {

@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Body of {@code PATCH /platform/tenants/{id}/status}. {@code reason} is trimmed; the service
- * requires it for {@code SUSPEND} and {@code CANCEL}.
+ * requires it for every action (SRS FR-TEN-07).
  */
 public record ChangeTenantStatusRequest(
         @NotNull(message = REQUIRED) TenantStatusAction action,

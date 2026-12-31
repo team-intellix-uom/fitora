@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.api.TenantStatus;
 
@@ -41,13 +42,6 @@ class TenantStatusActionTest {
     }
 
     @Test
-    void onlySuspendAndCancelNeedAReason() {
-        assertThat(TenantStatusAction.ACTIVATE.requiresReason()).isFalse();
-        assertThat(TenantStatusAction.SUSPEND.requiresReason()).isTrue();
-        assertThat(TenantStatusAction.CANCEL.requiresReason()).isTrue();
-    }
-
-    @Test
     void operationalMeansTrialOrActive() {
         assertThat(TRIAL.isOperational()).isTrue();
         assertThat(ACTIVE.isOperational()).isTrue();
@@ -60,7 +54,7 @@ class TenantStatusActionTest {
         LocalDate start = LocalDate.of(2026, 1, 31);
         Instant now = Instant.parse("2026-01-31T04:00:00Z");
         Tenant trial = Tenant.register(UUID.randomUUID(), "Gym", "gym", "+94771234567",
-                "1 Main Street", "Asia/Colombo", PlanCode.BASIC, true,
+                "1 Main Street", "Asia/Colombo", PlanCode.BASIC, null, true,
                 new TenantOwner("Owner", "Owner@Example.com", "+94771234568"), now, start);
         assertThat(trial.getStatus()).isEqualTo(TRIAL);
         assertThat(trial.getOwner().getEmail()).isEqualTo("owner@example.com");
@@ -72,17 +66,57 @@ class TenantStatusActionTest {
         assertThat(trial.getSubscription().getTrialEndsOn()).isNull();
         assertThat(trial.getStatusReason()).isEqualTo("Unpaid");
 
-        trial.changeStatus(TenantStatusAction.ACTIVATE, ACTIVE, null, now, later);
+        trial.changeStatus(TenantStatusAction.ACTIVATE, ACTIVE, "Paid", now, later);
         assertThat(trial.getSubscription().getCurrentPeriodEndsOn()).isEqualTo(later.plusMonths(1));
-        assertThat(trial.getStatusReason()).as("kept after activation").isEqualTo("Unpaid");
+        assertThat(trial.getStatusReason()).as("the latest reason").isEqualTo("Paid");
         assertThat(trial.getSubscription().getStartedOn()).isEqualTo(start);
 
         Tenant active = Tenant.register(UUID.randomUUID(), "Gym", "gym2", "+94771234567",
-                "1 Main Street", "Asia/Colombo", PlanCode.BASIC, false,
+                "1 Main Street", "Asia/Colombo", PlanCode.BASIC, CurrencyCode.USD, false,
                 new TenantOwner("Owner", "o2@example.com", "+94771234568"), now, start);
         assertThat(active.getStatus()).isEqualTo(ACTIVE);
         assertThat(active.getSubscription().getTrialEndsOn()).isNull();
         assertThat(active.getSubscription().getCurrentPeriodEndsOn())
                 .isEqualTo(LocalDate.of(2026, 2, 28));
+        assertThat(trial.getCurrency()).as("default").isEqualTo(CurrencyCode.LKR);
+        assertThat(active.getCurrency()).isEqualTo(CurrencyCode.USD);
+    }
+
+    @Test
+    void changingThePlanKeepsStatusReasonAndDates() {
+        LocalDate start = LocalDate.of(2026, 1, 31);
+        Instant registeredAt = Instant.parse("2026-01-31T04:00:00Z");
+        Tenant gym = Tenant.register(UUID.randomUUID(), "Gym", "gym", "+94771234567",
+                "1 Main Street", "Asia/Colombo", PlanCode.BASIC, null, true,
+                new TenantOwner("Owner", "o@example.com", "+94771234568"), registeredAt, start);
+        gym.changeStatus(TenantStatusAction.SUSPEND, SUSPENDED, "Unpaid", registeredAt, start);
+
+        Instant later = Instant.parse("2026-02-10T04:00:00Z");
+        gym.changePlan(PlanCode.PREMIUM, later);
+
+        assertThat(gym.getPlan()).isEqualTo(PlanCode.PREMIUM);
+        assertThat(gym.getUpdatedAt()).isEqualTo(later);
+        assertThat(gym.getStatus()).isEqualTo(SUSPENDED);
+        assertThat(gym.getStatusReason()).isEqualTo("Unpaid");
+        assertThat(gym.getStatusChangedAt()).isEqualTo(registeredAt);
+        assertThat(gym.getSubscription().getStartedOn()).isEqualTo(start);
+    }
+
+    @Test
+    void aPlanChangeRowKeepsTheStatus() {
+        Instant at = Instant.parse("2026-02-10T04:00:00Z");
+        TenantStatusHistory row = TenantStatusHistory.planChanged(ACTIVE, PlanCode.BASIC,
+                PlanCode.PREMIUM, "More branches", null, at);
+        assertThat(row.getAction()).isEqualTo(TenantStatusHistory.Action.CHANGE_PLAN);
+        assertThat(row.getFromStatus()).isEqualTo(ACTIVE);
+        assertThat(row.getToStatus()).isEqualTo(ACTIVE);
+        assertThat(row.getFromPlan()).isEqualTo(PlanCode.BASIC);
+        assertThat(row.getToPlan()).isEqualTo(PlanCode.PREMIUM);
+        assertThat(row.getReason()).isEqualTo("More branches");
+
+        TenantStatusHistory status = TenantStatusHistory.changed(TenantStatusAction.CANCEL,
+                ACTIVE, CANCELLED, "Closed", null, at);
+        assertThat(status.getFromPlan()).isNull();
+        assertThat(status.getToPlan()).isNull();
     }
 }

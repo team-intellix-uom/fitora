@@ -16,6 +16,7 @@ import org.springframework.http.HttpMethod;
 import com.fitora.common.api.TenantContext;
 import com.fitora.tenant.api.BranchApi;
 import com.fitora.tenant.api.BranchSummary;
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.TenantApi;
 import com.fitora.tenant.api.TenantInfo;
 import com.fitora.tenant.api.TenantStatus;
@@ -101,7 +102,7 @@ class BranchApiTests extends TenantApiTestBase {
 
         TenantInfo info = tenantApi.findBySlug("  Pulse-Studio ").orElseThrow();
         assertThat(info).isEqualTo(new TenantInfo(id, "Pulse Studio", "pulse-studio",
-                TenantStatus.TRIAL, "Asia/Colombo"));
+                TenantStatus.TRIAL, "Asia/Colombo", CurrencyCode.LKR));
         assertThat(info.operational()).isTrue();
         assertThat(tenantApi.findById(id)).contains(info);
         assertThat(tenantApi.findBySlug("nope")).isEmpty();

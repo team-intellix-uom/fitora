@@ -38,6 +38,6 @@ public class TenantApiService implements TenantApi {
 
     private static TenantInfo info(Tenant tenant) {
         return new TenantInfo(tenant.getId(), tenant.getName(), tenant.getSlug(),
-                tenant.getStatus(), tenant.getTimezone());
+                tenant.getStatus(), tenant.getTimezone(), tenant.getCurrency());
     }
 }

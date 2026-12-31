@@ -14,6 +14,7 @@ export const ROUTES = {
   platform: {
     home: '/platform',
     tenants: '/platform/tenants',
+    tenantDetail: '/platform/tenants/:tenantId',
     account: '/platform/account',
   },
   app: {
@@ -35,6 +36,7 @@ export const ROUTES = {
     attendance: '/app/attendance',
     reports: '/app/reports',
     settings: '/app/settings',
+    branches: '/app/settings/branches',
     staffUsers: '/app/settings/staff-users',
     auditLog: '/app/settings/audit-log',
     account: '/app/account',

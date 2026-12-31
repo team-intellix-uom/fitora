@@ -1,8 +1,13 @@
 package com.fitora.tenant.service;
 
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 
-/** A validated {@code POST /platform/tenants} body (docs/api/tenant.md). */
+/**
+ * A validated {@code POST /platform/tenants} body (docs/api/tenant.md).
+ *
+ * @param currency {@code null} means {@link CurrencyCode#DEFAULT}
+ */
 public record NewTenant(
         String name,
         String slug,
@@ -12,5 +17,6 @@ public record NewTenant(
         String ownerEmail,
         String ownerPhone,
         PlanCode plan,
-        boolean startTrial) {
+        boolean startTrial,
+        CurrencyCode currency) {
 }

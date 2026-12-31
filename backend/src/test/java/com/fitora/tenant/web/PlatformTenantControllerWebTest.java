@@ -34,6 +34,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.api.TenantStatus;
 import com.fitora.tenant.domain.Tenant;
@@ -63,7 +64,8 @@ class PlatformTenantControllerWebTest {
 
     private static Tenant tenant() {
         return Tenant.register(ID, "Iron Temple", "iron-temple", "+94771234567",
-                "12 Galle Rd, Colombo 03", "Asia/Colombo", PlanCode.STANDARD, true,
+                "12 Galle Rd, Colombo 03", "Asia/Colombo", PlanCode.STANDARD, CurrencyCode.LKR,
+                true,
                 new TenantOwner("Sunil Silva", "sunil@irontemple.lk", "+94771234568"),
                 Instant.parse("2026-12-08T04:00:00Z"), LocalDate.of(2026, 12, 8));
     }
@@ -88,6 +90,10 @@ class PlatformTenantControllerWebTest {
         mvc.perform(patch(TENANTS + "/{id}/status", ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"action\":\"SUSPEND\"}"))
                 .andExpect(status().isForbidden());
+        mvc.perform(get(TENANTS + "/{id}/status-history", ID)
+                        .header(DevCurrentCaller.ROLE_HEADER, "RECEPTIONIST"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         verifyNoInteractions(service);
     }
 
@@ -102,6 +108,7 @@ class PlatformTenantControllerWebTest {
                 .andExpect(header().string("Location", TENANTS + "/" + ID))
                 .andExpect(jsonPath("$.status").value("TRIAL"))
                 .andExpect(jsonPath("$.branchCount").value(1))
+                .andExpect(jsonPath("$.currency").value("LKR"))
                 .andExpect(jsonPath("$.owner.email").value("sunil@irontemple.lk"))
                 .andExpect(jsonPath("$.subscription.trialEndsOn").value("2026-12-22"))
                 .andExpect(jsonPath("$.subscription.currentPeriodEndsOn").isEmpty());
@@ -110,7 +117,87 @@ class PlatformTenantControllerWebTest {
         verify(service).register(captor.capture());
         assertThat(captor.getValue()).isEqualTo(new NewTenant("Iron Temple", "iron-temple",
                 "+94771234567", "12 Galle Rd, Colombo 03", "Sunil Silva", "sunil@irontemple.lk",
-                "+94771234568", PlanCode.STANDARD, true));
+                "+94771234568", PlanCode.STANDARD, true, CurrencyCode.LKR));
+    }
+
+    @Test
+    void passesTheChosenCurrencyAndRejectsUnknownOnes() throws Exception {
+        when(service.register(any())).thenReturn(tenant());
+        mvc.perform(asAdmin(post(TENANTS)).contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY.replace("\"startTrial\": true",
+                                "\"startTrial\": true, \"currency\": \"USD\"")))
+                .andExpect(status().isCreated());
+        ArgumentCaptor<NewTenant> captor = ArgumentCaptor.forClass(NewTenant.class);
+        verify(service).register(captor.capture());
+        assertThat(captor.getValue().currency()).isEqualTo(CurrencyCode.USD);
+
+        for (String bad : List.of("\"JPY\"", "\"usd\"", "\"\"", "42")) {
+            mvc.perform(asAdmin(post(TENANTS)).contentType(MediaType.APPLICATION_JSON)
+                            .content(VALID_BODY.replace("\"startTrial\": true",
+                                    "\"startTrial\": true, \"currency\": " + bad)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("currency"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"));
+        }
+    }
+
+    @Test
+    void planChangeIsForSuperAdminsBeforeTheBodyIsChecked() throws Exception {
+        for (String role : List.of("OWNER", "RECEPTIONIST", "TRAINER", "FINANCE", "MEMBER")) {
+            mvc.perform(patch(TENANTS + "/{id}/plan", ID).header(DevCurrentCaller.ROLE_HEADER, role)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void checksThePlanBody() throws Exception {
+        mvc.perform(asAdmin(patch(TENANTS + "/{id}/plan", ID))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[*].field", hasItems("plan", "reason")))
+                .andExpect(jsonPath("$.fieldErrors[*].code", hasItems("REQUIRED")));
+        mvc.perform(asAdmin(patch(TENANTS + "/{id}/plan", ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\":\"PREMIUM\",\"reason\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("reason"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("REQUIRED"));
+        mvc.perform(asAdmin(patch(TENANTS + "/{id}/plan", ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\":\"PREMIUM\",\"reason\":\"" + "x".repeat(501) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("reason"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("TOO_LONG"));
+        mvc.perform(asAdmin(patch(TENANTS + "/{id}/plan", ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\":\"GOLD\",\"reason\":\"x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("plan"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_FORMAT"));
+        mvc.perform(asAdmin(patch(TENANTS + "/{id}/plan", ID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        mvc.perform(asAdmin(patch(TENANTS + "/not-a-uuid/plan"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\":\"PREMIUM\",\"reason\":\"x\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TENANT_NOT_FOUND"));
+        verifyNoInteractions(service);
+
+        when(service.changePlan(ID, PlanCode.PREMIUM, "More branches")).thenReturn(tenant());
+        when(service.branchCount(ID)).thenReturn(1L);
+        mvc.perform(asAdmin(patch(TENANTS + "/{id}/plan", ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\":\"PREMIUM\",\"reason\":\"  More branches \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ID.toString()))
+                .andExpect(jsonPath("$.currency").value("LKR"));
+        verify(service).changePlan(ID, PlanCode.PREMIUM, "More branches");
     }
 
     @Test

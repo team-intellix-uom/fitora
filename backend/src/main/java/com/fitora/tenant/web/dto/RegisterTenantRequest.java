@@ -16,6 +16,7 @@ import static com.fitora.tenant.domain.FieldRules.SLUG_PATTERN;
 import static com.fitora.tenant.domain.FieldRules.TOO_LONG;
 import static com.fitora.tenant.domain.FieldRules.TOO_SHORT;
 
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.domain.FieldRules;
 import com.fitora.tenant.service.NewTenant;
@@ -28,13 +29,19 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Body of {@code POST /platform/tenants}. Strings are trimmed (blank = missing); the slug and
- * emails are lower-cased before they are checked.
+ * emails are lower-cased before they are checked. {@code currency} is optional (default
+ * {@code LKR}); an unknown code is {@code INVALID_FORMAT}, like an unknown plan.
  */
 public record RegisterTenantRequest(
         @NotNull(message = REQUIRED) @Valid Gym gym,
         @NotNull(message = REQUIRED) @Valid Owner owner,
         @NotNull(message = REQUIRED) PlanCode plan,
-        @NotNull(message = REQUIRED) Boolean startTrial) {
+        @NotNull(message = REQUIRED) Boolean startTrial,
+        CurrencyCode currency) {
+
+    public RegisterTenantRequest {
+        currency = currency == null ? CurrencyCode.DEFAULT : currency;
+    }
 
     /** The gym's own details. */
     public record Gym(
@@ -92,6 +99,6 @@ public record RegisterTenantRequest(
     /** Only after validation. */
     public NewTenant toNewTenant() {
         return new NewTenant(gym.name(), gym.slug(), gym.contactPhone(), gym.address(),
-                owner.fullName(), owner.email(), owner.phone(), plan, startTrial);
+                owner.fullName(), owner.email(), owner.phone(), plan, startTrial, currency);
     }
 }
