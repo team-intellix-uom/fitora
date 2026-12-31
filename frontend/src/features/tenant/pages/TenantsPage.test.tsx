@@ -118,6 +118,8 @@ describe('TenantsPage', () => {
     await user.type(dialog.getByLabelText(/^Full name/), 'Sunil Silva');
     await user.type(dialog.getByLabelText(/^Owner phone/), '077 123 4568');
     await user.type(dialog.getByLabelText(/^Email/), 'sunil@example.com');
+    expect(dialog.getByLabelText(/^Currency/)).toHaveValue('LKR'); // FR-TEN-02 default
+    await user.selectOptions(dialog.getByLabelText(/^Currency/), 'USD');
     await submit();
     expect(await dialog.findByText('Another gym already uses this slug.')).toBeInTheDocument();
 
@@ -132,5 +134,6 @@ describe('TenantsPage', () => {
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toMatch(/^\/platform\/tenants\/[\w-]+$/);
     expect(screen.getByText('Trial ends')).toBeInTheDocument();
+    expect(screen.getByText('USD — US dollar')).toBeInTheDocument();
   });
 });

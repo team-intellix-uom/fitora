@@ -23,6 +23,8 @@ import {
   toE164,
 } from './fieldRules';
 import {
+  CURRENCY_CODES,
+  DEFAULT_CURRENCY,
   PLAN_CODES,
   type Branch,
   type CreateBranchRequest,
@@ -73,6 +75,7 @@ export const registerTenantSchema = z.object({
   }),
   plan: z.enum(PLAN_CODES),
   startTrial: z.boolean(),
+  currency: z.enum(CURRENCY_CODES, { message: 'Choose a currency' }),
 });
 
 export type RegisterTenantForm = z.infer<typeof registerTenantSchema>;
@@ -82,6 +85,7 @@ export const emptyRegistration: RegisterTenantForm = {
   owner: { fullName: '', email: '', phone: '' },
   plan: 'BASIC',
   startTrial: true,
+  currency: DEFAULT_CURRENCY,
 };
 
 export function toRegisterRequest(v: RegisterTenantForm): RegisterTenantRequest {
@@ -99,6 +103,7 @@ export function toRegisterRequest(v: RegisterTenantForm): RegisterTenantRequest 
     },
     plan: v.plan,
     startTrial: v.startTrial,
+    currency: v.currency,
   };
 }
 
@@ -115,6 +120,16 @@ export const statusReasonSchema = z.object({
 });
 
 export type StatusReasonForm = z.infer<typeof statusReasonSchema>;
+
+// ---------------------------------------------------------------------------
+// Plan change (FR-TEN-08): a plan and a reason
+// ---------------------------------------------------------------------------
+
+export const changePlanSchema = statusReasonSchema.extend({
+  plan: z.enum(PLAN_CODES, { message: 'Choose a plan' }),
+});
+
+export type ChangePlanForm = z.infer<typeof changePlanSchema>;
 
 // ---------------------------------------------------------------------------
 // Branch

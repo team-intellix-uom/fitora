@@ -6,7 +6,7 @@ import { Button, Checkbox, FormField, Input, Modal, Select, toast } from '@/comp
 import { applyFieldErrors, getErrorMessage } from '@/lib/api/errors';
 
 import { useRegisterTenantMutation } from '../api';
-import { PLAN_LABEL } from '../display';
+import { CURRENCY_LABEL, PLAN_LABEL } from '../display';
 import { TRIAL_DAYS, slugify } from '../fieldRules';
 import {
   emptyRegistration,
@@ -14,7 +14,7 @@ import {
   toRegisterRequest,
   type RegisterTenantForm,
 } from '../schemas';
-import { PLAN_CODES, type TenantDetail } from '../types';
+import { CURRENCY_CODES, PLAN_CODES, type TenantDetail } from '../types';
 
 import { Textarea } from './Textarea';
 
@@ -149,8 +149,22 @@ function RegisterGymForm({ onClose, onRegistered }: Omit<RegisterGymModalProps, 
               ))}
             </Select>
           </FormField>
+          <FormField
+            label="Currency"
+            required
+            hint="Invoices and prices of this gym use it."
+            error={errors.currency?.message}
+          >
+            <Select {...form.register('currency')}>
+              {CURRENCY_CODES.map((currency) => (
+                <option key={currency} value={currency}>
+                  {CURRENCY_LABEL[currency]}
+                </option>
+              ))}
+            </Select>
+          </FormField>
           <Checkbox
-            className="sm:self-center"
+            className="sm:col-span-2"
             label="Start with a free trial"
             description={`${TRIAL_DAYS} days. Without it the gym is active straight away.`}
             {...form.register('startTrial')}

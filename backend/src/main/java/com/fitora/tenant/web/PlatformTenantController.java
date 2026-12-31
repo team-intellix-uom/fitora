@@ -32,6 +32,7 @@ import com.fitora.tenant.support.CallerRole;
 import com.fitora.tenant.support.CurrentCaller;
 import com.fitora.tenant.support.PageResponse;
 import com.fitora.tenant.web.dto.BranchResponse;
+import com.fitora.tenant.web.dto.ChangeTenantPlanRequest;
 import com.fitora.tenant.web.dto.ChangeTenantStatusRequest;
 import com.fitora.tenant.web.dto.RegisterTenantRequest;
 import com.fitora.tenant.web.dto.TenantDetailResponse;
@@ -114,6 +115,16 @@ public class PlatformTenantController {
         requireSuperAdmin();
         ChangeTenantStatusRequest request = validator.valid(body);
         Tenant tenant = service.changeStatus(id, request.action(), request.reason());
+        return TenantDetailResponse.from(tenant, service.branchCount(id));
+    }
+
+    /** SRS FR-TEN-08. The same plan again is a no-op (200). */
+    @PatchMapping("/{id}/plan")
+    public TenantDetailResponse changePlan(@PathVariable UUID id,
+            @RequestBody(required = false) ChangeTenantPlanRequest body) {
+        requireSuperAdmin();
+        ChangeTenantPlanRequest request = validator.valid(body);
+        Tenant tenant = service.changePlan(id, request.plan(), request.reason());
         return TenantDetailResponse.from(tenant, service.branchCount(id));
     }
 

@@ -11,6 +11,11 @@ export type TenantStatus = (typeof TENANT_STATUSES)[number];
 export const PLAN_CODES = ['BASIC', 'STANDARD', 'PREMIUM'] as const;
 export type PlanCode = (typeof PLAN_CODES)[number];
 
+/** ISO 4217 codes a gym can work in (FR-TEN-02); fixed list for CORE. */
+export const CURRENCY_CODES = ['LKR', 'USD', 'EUR', 'GBP', 'INR'] as const;
+export type CurrencyCode = (typeof CURRENCY_CODES)[number];
+export const DEFAULT_CURRENCY: CurrencyCode = 'LKR';
+
 export const TENANT_STATUS_ACTIONS = ['ACTIVATE', 'SUSPEND', 'CANCEL'] as const;
 export type TenantStatusAction = (typeof TENANT_STATUS_ACTIONS)[number];
 
@@ -22,6 +27,8 @@ export interface TenantSummary {
   ownerEmail: string;
   plan: PlanCode;
   status: TenantStatus;
+  /** Set at registration (default LKR). */
+  currency: CurrencyCode;
   /** Active and inactive branches. */
   branchCount: number;
   createdAt: string;
@@ -55,6 +62,15 @@ export interface RegisterTenantRequest {
   owner: { fullName: string; email: string; phone: string };
   plan: PlanCode;
   startTrial: boolean;
+  /** Optional for the API (default LKR); the form always sends it. */
+  currency?: CurrencyCode;
+}
+
+/** PATCH /platform/tenants/{id}/plan (FR-TEN-08). The same plan again is a no-op. */
+export interface ChangeTenantPlanRequest {
+  plan: PlanCode;
+  /** Required, 1–500 characters. */
+  reason: string;
 }
 
 export interface ChangeTenantStatusRequest {
@@ -63,8 +79,8 @@ export interface ChangeTenantStatusRequest {
   reason: string;
 }
 
-/** REGISTER, then one entry per status change. */
-export type TenantHistoryAction = 'REGISTER' | TenantStatusAction;
+/** REGISTER, then one entry per status change and per plan change. */
+export type TenantHistoryAction = 'REGISTER' | TenantStatusAction | 'CHANGE_PLAN';
 
 /** GET /platform/tenants/{id}/status-history, newest first. */
 export interface TenantStatusHistoryEntry {
@@ -72,7 +88,12 @@ export interface TenantStatusHistoryEntry {
   action: TenantHistoryAction;
   /** null for REGISTER. */
   fromStatus: TenantStatus | null;
+  /** For CHANGE_PLAN the same as fromStatus: the status doesn't change. */
   toStatus: TenantStatus;
+  /** Set only for CHANGE_PLAN. */
+  fromPlan: PlanCode | null;
+  /** Set only for CHANGE_PLAN. */
+  toPlan: PlanCode | null;
   /** null for REGISTER. */
   reason: string | null;
   /** User id; null until auth exists. */

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.api.TenantStatus;
 
@@ -53,6 +54,11 @@ public class Tenant {
     @Column(nullable = false, length = 20)
     private TenantStatus status;
 
+    /** ISO 4217 code of the gym's money (SRS FR-TEN-02). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 3)
+    private CurrencyCode currency;
+
     @Embedded
     private TenantOwner owner;
 
@@ -83,11 +89,12 @@ public class Tenant {
      * A newly registered gym: {@code TRIAL} for {@link FieldRules#TRIAL_DAYS} days, or
      * {@code ACTIVE} with a first one-month period.
      *
+     * @param currency the gym's money; {@code null} means {@link CurrencyCode#DEFAULT}
      * @param today business date in {@code timezone}
      */
     public static Tenant register(UUID id, String name, String slug, String contactPhone,
-            String address, String timezone, PlanCode plan, boolean startTrial, TenantOwner owner,
-            Instant now, LocalDate today) {
+            String address, String timezone, PlanCode plan, CurrencyCode currency,
+            boolean startTrial, TenantOwner owner, Instant now, LocalDate today) {
         Tenant tenant = new Tenant();
         tenant.id = id;
         tenant.name = name;
@@ -97,6 +104,7 @@ public class Tenant {
         tenant.timezone = timezone;
         tenant.plan = plan;
         tenant.status = startTrial ? TenantStatus.TRIAL : TenantStatus.ACTIVE;
+        tenant.currency = currency == null ? CurrencyCode.DEFAULT : currency;
         tenant.owner = owner;
         tenant.subscription = TenantSubscription.start(startTrial, today);
         tenant.statusChangedAt = now;
@@ -117,6 +125,15 @@ public class Tenant {
         status = next;
         statusChangedAt = now;
         statusReason = reason;
+        updatedAt = now;
+    }
+
+    /**
+     * Moves the gym to another plan (SRS FR-TEN-08). The status, its reason and the subscription
+     * dates are kept; the caller checks that the gym isn't cancelled and the plan differs.
+     */
+    public void changePlan(PlanCode next, Instant now) {
+        plan = next;
         updatedAt = now;
     }
 
@@ -150,6 +167,10 @@ public class Tenant {
 
     public TenantStatus getStatus() {
         return status;
+    }
+
+    public CurrencyCode getCurrency() {
+        return currency;
     }
 
     public TenantOwner getOwner() {

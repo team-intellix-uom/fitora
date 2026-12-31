@@ -2,6 +2,7 @@ import { slugify, timeZoneOptions, toE164 } from './fieldRules';
 import {
   branchSchema,
   branchToForm,
+  changePlanSchema,
   emptyRegistration,
   registerTenantSchema,
   statusReasonSchema,
@@ -20,6 +21,7 @@ const validGym: RegisterTenantForm = {
   owner: { fullName: 'Sunil Silva', email: 'Sunil@IronTemple.lk', phone: '+94771234568' },
   plan: 'STANDARD',
   startTrial: true,
+  currency: 'LKR',
 };
 
 /** Field path → first message. */
@@ -48,7 +50,18 @@ describe('registerTenantSchema', () => {
       },
       plan: 'STANDARD',
       startTrial: true,
+      currency: 'LKR',
     });
+  });
+
+  it('starts with LKR and sends the chosen currency (FR-TEN-02)', () => {
+    expect(emptyRegistration.currency).toBe('LKR');
+    expect(
+      toRegisterRequest(registerTenantSchema.parse({ ...validGym, currency: 'GBP' })).currency,
+    ).toBe('GBP');
+    expect(
+      errorsOf(registerTenantSchema.safeParse({ ...validGym, currency: 'JPY' })),
+    ).toEqual({ currency: 'Choose a currency' });
   });
 
   it('asks for every field of an empty form', () => {
@@ -119,6 +132,22 @@ describe('statusReasonSchema', () => {
     });
     expect(statusReasonSchema.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
     expect(statusReasonSchema.parse({ reason: ' Unpaid ' })).toEqual({ reason: 'Unpaid' });
+  });
+});
+
+describe('changePlanSchema', () => {
+  it('needs a known plan and a reason of at most 500 characters', () => {
+    expect(changePlanSchema.parse({ plan: 'PREMIUM', reason: ' Bigger ' })).toEqual({
+      plan: 'PREMIUM',
+      reason: 'Bigger',
+    });
+    expect(errorsOf(changePlanSchema.safeParse({ plan: 'GOLD', reason: ' ' }))).toEqual({
+      plan: 'Choose a plan',
+      reason: 'Give a reason',
+    });
+    expect(
+      errorsOf(changePlanSchema.safeParse({ plan: 'BASIC', reason: 'x'.repeat(501) })),
+    ).toEqual({ reason: 'Use at most 500 characters' });
   });
 });
 

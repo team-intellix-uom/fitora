@@ -28,6 +28,7 @@ describe('TenantDetailPage', () => {
     expect(screen.getByText('Nimal Perera')).toBeInTheDocument();
     expect(screen.getByText('Premium')).toBeInTheDocument();
     expect(screen.getByText('Period ends')).toBeInTheDocument();
+    expect(screen.getByText('LKR — Sri Lankan rupee')).toBeInTheDocument(); // FR-TEN-02
     const branches = within(await screen.findByRole('table', { name: 'Branches' }));
     expect(await branches.findByText('Nugegoda')).toBeInTheDocument();
     expect(branches.getByText('CMB')).toBeInTheDocument();
@@ -123,6 +124,75 @@ describe('TenantDetailPage', () => {
     expect(await screen.findByText("A cancelled gym can't be activated.")).toBeInTheDocument();
     expect(await screen.findByText('Reason: Closed')).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('changes the plan with a reason and shows it in the history (FR-TEN-08)', async () => {
+    const { user } = await renderGym(PULSE_TENANT_ID, 'Pulse Studio');
+
+    await user.click(button('Change plan')!);
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Change plan of Pulse Studio' }),
+    );
+    const save = dialog.getByRole('button', { name: 'Change plan' });
+    expect(dialog.getByLabelText(/^New plan/)).toHaveValue('BASIC');
+    expect(save).toBeDisabled(); // the same plan would change nothing
+
+    await user.selectOptions(dialog.getByLabelText(/^New plan/), 'PREMIUM');
+    await user.click(save);
+    expect(await dialog.findByText('Give a reason')).toBeInTheDocument();
+    await user.type(dialog.getByLabelText(/^Reason/), 'Opening a second branch');
+    await user.click(save);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('Premium')).toBeInTheDocument();
+    expect(screen.getByText('Trial ends')).toBeInTheDocument(); // still on trial
+    expect(button('Activate')).toBeInTheDocument();
+
+    const history = within(screen.getByRole('table', { name: 'Status history' }));
+    await waitFor(() => expect(history.getAllByRole('row')).toHaveLength(3)); // header + 2
+    const [, latest] = history.getAllByRole('row');
+    expect(within(latest!).getByText('Plan changed')).toBeInTheDocument();
+    expect(within(latest!).getByText('Basic plan')).toBeInTheDocument();
+    expect(within(latest!).getByText('Premium plan')).toBeInTheDocument();
+    expect(within(latest!).getByText('Opening a second branch')).toBeInTheDocument();
+  });
+
+  it("shows the server's plan errors inline and hides the action for a cancelled gym", async () => {
+    server.use(
+      http.patch(apiUrl('/platform/tenants/:id/plan'), () =>
+        validationError([{ field: 'reason', code: 'TOO_LONG', message: 'Too long' }]),
+      ),
+    );
+    const { user } = await renderGym(PULSE_TENANT_ID, 'Pulse Studio');
+    await user.click(button('Change plan')!);
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.selectOptions(dialog.getByLabelText(/^New plan/), 'STANDARD');
+    await user.type(dialog.getByLabelText(/^Reason/), 'More classes');
+    await user.click(dialog.getByRole('button', { name: 'Change plan' }));
+    expect(await dialog.findByText('Too long')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument(); // stays open to fix it
+
+    await user.click(dialog.getByRole('button', { name: 'Go back' }));
+    await user.click(button('Cancel gym')!);
+    const cancel = within(await screen.findByRole('alertdialog'));
+    await user.type(cancel.getByLabelText(/^Reason/), 'Closed');
+    await user.click(cancel.getByRole('button', { name: 'Cancel gym' }));
+    await waitFor(() => expect(button('Change plan')).not.toBeInTheDocument());
+  });
+
+  it('says when someone else cancelled the gym before the plan change', async () => {
+    const { user } = await renderGym(PULSE_TENANT_ID, 'Pulse Studio');
+    await changeTenantStatus(PULSE_TENANT_ID, { action: 'CANCEL', reason: 'Closed' });
+
+    await user.click(button('Change plan')!);
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.selectOptions(dialog.getByLabelText(/^New plan/), 'PREMIUM');
+    await user.type(dialog.getByLabelText(/^Reason/), 'Upgrade');
+    await user.click(dialog.getByRole('button', { name: 'Change plan' }));
+
+    expect(await screen.findByText("A cancelled gym's plan can't be changed.")).toBeInTheDocument();
+    expect(await screen.findByText('Reason: Closed')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('says when a gym does not exist', async () => {

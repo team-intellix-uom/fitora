@@ -83,7 +83,7 @@ public class PlatformTenantService {
         String timezone = defaultZone.getId();
         Tenant tenant = Tenant.register(UUID.randomUUID(), request.name(), slug,
                 request.contactPhone(), request.address(), timezone, request.plan(),
-                request.startTrial(),
+                request.currency(), request.startTrial(),
                 new TenantOwner(request.ownerFullName(), ownerEmail, request.ownerPhone()),
                 now, LocalDate.now(clock.withZone(defaultZone)));
         tenants.saveAndFlush(tenant);
@@ -174,6 +174,40 @@ public class PlatformTenantService {
         // TODO(F6): AuditService.record(...) once common's audit trail is merged.
         events.publishEvent(new TenantStatusChangedEvent(tenant.getId(), previous, next,
                 trimmedReason, now));
+        return tenant;
+    }
+
+    /**
+     * Moves a gym to another plan (SRS FR-TEN-08) and adds a {@code CHANGE_PLAN} history row in
+     * the same transaction. The status and subscription dates stay as they are. The same plan
+     * again changes nothing and adds no row.
+     *
+     * @param reason required (SRS FR-TEN-07 style); trimmed
+     * @throws TenantRuleException {@code 400} (reason missing), {@code 404 TENANT_NOT_FOUND} or
+     *     {@code 422 TENANT_CANCELLED}
+     */
+    public Tenant changePlan(UUID tenantId, PlanCode plan, String reason) {
+        String trimmedReason = FieldRules.trimToNull(reason);
+        if (trimmedReason == null) {
+            throw TenantRuleException.validation(
+                    List.of(new TenantRuleException.FieldProblem("reason", FieldRules.REQUIRED)));
+        }
+        Tenant tenant = get(tenantId);
+        if (tenant.getStatus() == TenantStatus.CANCELLED) {
+            throw TenantRuleException.rule("TENANT_CANCELLED", "Gym cancelled",
+                    "A cancelled gym's plan can't be changed.");
+        }
+        PlanCode previous = tenant.getPlan();
+        if (previous == plan) {
+            return tenant;
+        }
+
+        Instant now = now();
+        tenant.changePlan(plan, now);
+        tenants.saveAndFlush(tenant);
+        recordHistory(tenant.getId(), TenantStatusHistory.planChanged(tenant.getStatus(),
+                previous, plan, trimmedReason, null, now));
+        // TODO(F6): AuditService.record(...) once common's audit trail is merged.
         return tenant;
     }
 

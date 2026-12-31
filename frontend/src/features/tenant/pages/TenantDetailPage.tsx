@@ -22,10 +22,12 @@ import { formatDate, formatDateTime } from '@/lib/utils/date';
 import { useTenantBranchesQuery, useTenantQuery, useTenantStatusHistoryQuery } from '../api';
 import { BackLink } from '../components/BackLink';
 import { BranchStatusBadge } from '../components/BranchStatusBadge';
+import { ChangePlanDialog } from '../components/ChangePlanDialog';
 import { ChangeStatusDialog } from '../components/ChangeStatusDialog';
 import { TenantStatusBadge } from '../components/TenantStatusBadge';
 import {
   ALLOWED_ACTIONS,
+  CURRENCY_LABEL,
   HISTORY_ACTION_LABEL,
   PLAN_LABEL,
   TENANT_STATUS_BADGE,
@@ -72,6 +74,7 @@ export default function TenantDetailPage() {
 
 function GymDetail({ gym }: { gym: TenantDetail }) {
   const [action, setAction] = useState<TenantStatusAction | null>(null);
+  const [changingPlan, setChangingPlan] = useState(false);
   const { subscription, owner } = gym;
   const closed = gym.status === 'SUSPENDED' || gym.status === 'CANCELLED';
 
@@ -81,11 +84,21 @@ function GymDetail({ gym }: { gym: TenantDetail }) {
       <PageHeader
         title={gym.name}
         description={<TenantStatusBadge status={gym.status} />}
-        actions={ALLOWED_ACTIONS[gym.status].map((a) => (
-          <Button key={a} variant={ACTION_BUTTON[a].variant} onClick={() => setAction(a)}>
-            {ACTION_BUTTON[a].label}
-          </Button>
-        ))}
+        actions={
+          <>
+            {/* A cancelled gym keeps its plan (422 TENANT_CANCELLED). */}
+            {gym.status !== 'CANCELLED' && (
+              <Button variant="secondary" onClick={() => setChangingPlan(true)}>
+                Change plan
+              </Button>
+            )}
+            {ALLOWED_ACTIONS[gym.status].map((a) => (
+              <Button key={a} variant={ACTION_BUTTON[a].variant} onClick={() => setAction(a)}>
+                {ACTION_BUTTON[a].label}
+              </Button>
+            ))}
+          </>
+        }
       />
 
       {closed && (
@@ -104,6 +117,7 @@ function GymDetail({ gym }: { gym: TenantDetail }) {
           <Row label="Phone">{formatPhone(gym.contactPhone)}</Row>
           <Row label="Address">{gym.address}</Row>
           <Row label="Time zone">{gym.timezone}</Row>
+          <Row label="Currency">{CURRENCY_LABEL[gym.currency]}</Row>
           <Row label="Registered">{formatDate(gym.createdAt)}</Row>
         </DetailCard>
         <DetailCard title="Owner">
@@ -128,6 +142,7 @@ function GymDetail({ gym }: { gym: TenantDetail }) {
       <GymStatusHistory gymId={gym.id} />
 
       <ChangeStatusDialog gym={gym} action={action} onClose={() => setAction(null)} />
+      <ChangePlanDialog gym={gym} open={changingPlan} onClose={() => setChangingPlan(false)} />
     </>
   );
 }
@@ -173,12 +188,25 @@ const historyColumns: DataTableColumn<TenantStatusHistoryEntry>[] = [
   },
   { id: 'action', header: 'Action', cell: (h) => HISTORY_ACTION_LABEL[h.action] },
   {
+    // A plan change keeps the status, so it shows the plans instead.
     id: 'from',
     header: 'From',
     hideBelow: 'sm',
-    cell: (h) => (h.fromStatus ? <TenantStatusBadge status={h.fromStatus} /> : '—'),
+    cell: (h) =>
+      h.fromPlan ? (
+        `${PLAN_LABEL[h.fromPlan]} plan`
+      ) : h.fromStatus ? (
+        <TenantStatusBadge status={h.fromStatus} />
+      ) : (
+        '—'
+      ),
   },
-  { id: 'to', header: 'To', cell: (h) => <TenantStatusBadge status={h.toStatus} /> },
+  {
+    id: 'to',
+    header: 'To',
+    cell: (h) =>
+      h.toPlan ? `${PLAN_LABEL[h.toPlan]} plan` : <TenantStatusBadge status={h.toStatus} />,
+  },
   {
     id: 'reason',
     header: 'Reason',
@@ -187,7 +215,7 @@ const historyColumns: DataTableColumn<TenantStatusHistoryEntry>[] = [
   },
 ];
 
-/** FR-TEN-05: every status change, newest first. */
+/** FR-TEN-05: every status change (and plan change, FR-TEN-08), newest first. */
 function GymStatusHistory({ gymId }: { gymId: string }) {
   const history = useTenantStatusHistoryQuery(gymId);
   return (

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.fitora.common.domain.TenantScopedEntity;
+import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.api.TenantStatus;
 
 import jakarta.persistence.Column;
@@ -24,9 +25,9 @@ import jakarta.persistence.Table;
 @Table(name = "tenant_status_history")
 public class TenantStatusHistory extends TenantScopedEntity {
 
-    /** {@code REGISTER} or one of {@link TenantStatusAction}. */
+    /** {@code REGISTER}, one of {@link TenantStatusAction}, or {@code CHANGE_PLAN}. */
     public enum Action {
-        REGISTER, ACTIVATE, SUSPEND, CANCEL;
+        REGISTER, ACTIVATE, SUSPEND, CANCEL, CHANGE_PLAN;
 
         static Action of(TenantStatusAction action) {
             return valueOf(action.name());
@@ -50,6 +51,16 @@ public class TenantStatusHistory extends TenantScopedEntity {
     @Column(name = "to_status", nullable = false, length = 20, updatable = false)
     private TenantStatus toStatus;
 
+    /** Set only for {@code CHANGE_PLAN}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "from_plan", length = 20, updatable = false)
+    private PlanCode fromPlan;
+
+    /** Set only for {@code CHANGE_PLAN}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "to_plan", length = 20, updatable = false)
+    private PlanCode toPlan;
+
     @Column(length = FieldRules.REASON_MAX, updatable = false)
     private String reason;
 
@@ -63,10 +74,13 @@ public class TenantStatusHistory extends TenantScopedEntity {
     }
 
     private TenantStatusHistory(Action action, TenantStatus fromStatus, TenantStatus toStatus,
-            String reason, UUID changedBy, Instant changedAt) {
+            PlanCode fromPlan, PlanCode toPlan, String reason, UUID changedBy,
+            Instant changedAt) {
         this.action = action;
         this.fromStatus = fromStatus;
         this.toStatus = toStatus;
+        this.fromPlan = fromPlan;
+        this.toPlan = toPlan;
         this.reason = reason;
         this.changedBy = changedBy;
         this.changedAt = changedAt;
@@ -75,13 +89,22 @@ public class TenantStatusHistory extends TenantScopedEntity {
     /** The first row of a gym: registered in {@code status}. */
     public static TenantStatusHistory registered(TenantStatus status, UUID changedBy,
             Instant at) {
-        return new TenantStatusHistory(Action.REGISTER, null, status, null, changedBy, at);
+        return new TenantStatusHistory(Action.REGISTER, null, status, null, null, null,
+                changedBy, at);
     }
 
     /** A status change from {@code from} to {@code to}. */
     public static TenantStatusHistory changed(TenantStatusAction action, TenantStatus from,
             TenantStatus to, String reason, UUID changedBy, Instant at) {
-        return new TenantStatusHistory(Action.of(action), from, to, reason, changedBy, at);
+        return new TenantStatusHistory(Action.of(action), from, to, null, null, reason,
+                changedBy, at);
+    }
+
+    /** A plan change (SRS FR-TEN-08); the gym keeps its {@code status}. */
+    public static TenantStatusHistory planChanged(TenantStatus status, PlanCode from,
+            PlanCode to, String reason, UUID changedBy, Instant at) {
+        return new TenantStatusHistory(Action.CHANGE_PLAN, status, status, from, to, reason,
+                changedBy, at);
     }
 
     public UUID getId() {
@@ -98,6 +121,14 @@ public class TenantStatusHistory extends TenantScopedEntity {
 
     public TenantStatus getToStatus() {
         return toStatus;
+    }
+
+    public PlanCode getFromPlan() {
+        return fromPlan;
+    }
+
+    public PlanCode getToPlan() {
+        return toPlan;
     }
 
     public String getReason() {

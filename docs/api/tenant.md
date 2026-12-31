@@ -36,7 +36,7 @@ Common codes for every endpoint below:
 
 | Action                                   | SUPER_ADMIN | OWNER | RECEPTIONIST / TRAINER / FINANCE |
 | ---------------------------------------- | :---------: | :---: | :------------------------------: |
-| `/platform/tenants/**` (all)             |      ✓      |       |                                  |
+| `/platform/tenants/**` (all, incl. `/plan`) |   ✓      |       |                                  |
 | `GET /branches`                          |             |   ✓   |  ✓ (only their own branches)     |
 | `POST /branches`, `PATCH /branches/{id}` |             |   ✓   |                                  |
 
@@ -48,15 +48,19 @@ Common codes for every endpoint below:
 type TenantStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED';
 /** Fixed list for CORE; there is no plans endpoint. */
 type PlanCode = 'BASIC' | 'STANDARD' | 'PREMIUM';
+/** ISO 4217 code of the gym's money (SRS FR-TEN-02). Fixed list for CORE. */
+type CurrencyCode = 'LKR' | 'USD' | 'EUR' | 'GBP' | 'INR';
 type TenantStatusAction = 'SUSPEND' | 'ACTIVATE' | 'CANCEL';
-/** A row of a gym's status history: REGISTER plus every status change. */
-type TenantHistoryAction = 'REGISTER' | TenantStatusAction;
+/** A row of a gym's status history: REGISTER, every status change and every plan change. */
+type TenantHistoryAction = 'REGISTER' | TenantStatusAction | 'CHANGE_PLAN';
 
 interface TenantStatusHistoryEntry {
   id: UUID;
   action: TenantHistoryAction;
   fromStatus: TenantStatus | null; // null for REGISTER
-  toStatus: TenantStatus;
+  toStatus: TenantStatus;          // CHANGE_PLAN: the same as fromStatus (status unchanged)
+  fromPlan: PlanCode | null;       // set only for CHANGE_PLAN
+  toPlan: PlanCode | null;         // set only for CHANGE_PLAN
   reason: string | null;           // null for REGISTER
   changedBy: UUID | null;          // user id; null until auth exists
   changedAt: string;               // timestamp
@@ -70,6 +74,7 @@ interface TenantSummary {
   ownerEmail: string;
   plan: PlanCode;
   status: TenantStatus;
+  currency: CurrencyCode;    // set at registration (default 'LKR'); no endpoint changes it yet
   branchCount: number;       // active and inactive branches
   createdAt: string;         // timestamp
 }
@@ -116,10 +121,13 @@ Creates the tenant, its first branch (`Main`, code `MAIN`, the gym's address and
   "gym": { "name": "Iron Temple", "slug": "iron-temple", "contactPhone": "+94771234567", "address": "12 Galle Rd, Colombo 03" },
   "owner": { "fullName": "Sunil Silva", "email": "sunil@irontemple.lk", "phone": "+94771234568" },
   "plan": "STANDARD",
-  "startTrial": true
+  "startTrial": true,
+  "currency": "LKR"
 }
 ```
 
+- `currency` is optional: one `CurrencyCode`, exactly as listed (upper case). Left out or `null`
+  means `"LKR"`. Anything else is `400 VALIDATION_FAILED` (field `currency`, `INVALID_FORMAT`).
 - `startTrial: true` starts in `TRIAL` (14 days, `trialEndsOn` set); `false` starts `ACTIVE`
   (`currentPeriodEndsOn` one month ahead).
 - Returns `201 TenantDetail` with a `Location` header.
@@ -171,11 +179,35 @@ transaction. Audited.
 | 404    | `TENANT_NOT_FOUND`          | No such tenant                       |
 | 422    | `INVALID_STATUS_TRANSITION` | Action not allowed from this status  |
 
+### `PATCH /platform/tenants/{id}/plan`: change a gym's plan
+
+SRS FR-TEN-08.
+
+```json
+{ "plan": "PREMIUM", "reason": "Owner asked for more branches" }
+```
+
+- `plan` is required, one `PlanCode`. `reason` is required, 1–500 chars after trimming.
+- Returns the updated `TenantDetail` (`plan` and `subscription.plan` both changed). The status,
+  `statusReason`, `statusChangedAt` and the subscription dates stay as they are; the new plan
+  applies from now (no proration in CORE).
+- Adds one `CHANGE_PLAN` status-history row (`fromPlan`, `toPlan`, `reason`; `fromStatus` and
+  `toStatus` both the current status) in the same database transaction. Audited.
+- The **same plan again is a no-op**: `200` with the unchanged `TenantDetail` and no history row.
+- Checks run in this order: role (403), body (400), gym exists (404), gym cancelled (422), same
+  plan (no-op).
+
+| Status | code               | When                                            |
+| ------ | ------------------ | ----------------------------------------------- |
+| 404    | `TENANT_NOT_FOUND` | No such tenant                                  |
+| 422    | `TENANT_CANCELLED` | The gym is `CANCELLED` (even for the same plan) |
+
 ### `GET /platform/tenants/{id}/status-history`: status history
 
 SRS FR-TEN-05. Returns `TenantStatusHistoryEntry[]`, newest first, **not paged**: one `REGISTER`
 row (`fromStatus: null`, `toStatus` the starting status) written when the gym is registered, then
-one row per status change. Rows are never edited or deleted.
+one row per status change and one `CHANGE_PLAN` row per plan change. Rows are never edited or
+deleted.
 
 | Status | code               | When           |
 | ------ | ------------------ | -------------- |
@@ -225,7 +257,8 @@ Strings are trimmed, and blank counts as missing. Owner and branch emails are st
 | `code`                                  | required, 2–10 of A-Z 0-9 '-'                | `REQUIRED`, `INVALID_BRANCH_CODE`   |
 | `timezone`                              | IANA region, e.g. `Asia/Colombo`             | `REQUIRED` (PATCH null), `INVALID_TIMEZONE` |
 | `plan`, `startTrial`, `action`          | required, one of the listed values           | `REQUIRED`, `INVALID_FORMAT`        |
-| `reason`                                | required for every status action, 1–500 chars | `REQUIRED`, `TOO_LONG`              |
+| `currency` (register)                   | optional, one `CurrencyCode` (default `LKR`) | `INVALID_FORMAT`                    |
+| `reason`                                | required for every status action and plan change, 1–500 chars | `REQUIRED`, `TOO_LONG` |
 | `active` (PATCH)                        | boolean                                      | `REQUIRED` (null), `INVALID_FORMAT` |
 | query `status`, `plan`, `page`, `size`  | a listed value; `page` ≥ 0; `size` 1–100     | `INVALID_FORMAT`, `OUT_OF_RANGE`    |
 | query `sort`                            | `createdAt`, `name` or `slug`, `asc`/`desc`  | `INVALID_SORT`                      |
@@ -240,7 +273,8 @@ A 409 carries one `fieldErrors` entry whose `code` is the 409 code (e.g.
   Returns active and inactive branches (`BranchSummary.active`); another tenant's branch is never
   found.
 - `com.fitora.tenant.api.TenantApi`: `findById(id)`, `findBySlug(slug)` → `TenantInfo`
-  (`operational()` = `TRIAL` or `ACTIVE`).
+  (`operational()` = `TRIAL` or `ACTIVE`; `currency()` = the gym's `CurrencyCode`, e.g. for
+  invoices instead of a hard-coded `LKR`).
 - Events (`com.fitora.tenant.events`): `TenantRegisteredEvent` (auth creates and invites the owner
   from it), `TenantStatusChangedEvent`. Listen with `@TransactionalEventListener`.
 - Tenant scope: `com.fitora.common.api.TenantContext`; tenant entities extend

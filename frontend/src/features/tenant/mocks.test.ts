@@ -16,6 +16,7 @@ import {
 import { server } from '@/test/msw/server';
 
 import {
+  changeTenantPlan,
   changeTenantStatus,
   createBranch,
   getTenant,
@@ -28,6 +29,7 @@ import {
 } from './api';
 import { signInAs } from './testUtils';
 import type {
+  ChangeTenantPlanRequest,
   ChangeTenantStatusRequest,
   RegisterTenantRequest,
   TenantStatusAction,
@@ -276,6 +278,115 @@ describe('platform tenants mock', () => {
       status: 404,
       code: 'TENANT_NOT_FOUND',
     });
+    expect(
+      await failure(changeTenantPlan(missing, { plan: 'PREMIUM', reason: 'x' })),
+    ).toMatchObject({ status: 404, code: 'TENANT_NOT_FOUND' });
+  });
+});
+
+describe('gym currency mock (FR-TEN-02)', () => {
+  beforeEach(() => {
+    signInAs('SUPER_ADMIN');
+  });
+
+  it('defaults to LKR and keeps the chosen currency', async () => {
+    expect((await registerTenant(newGym)).currency).toBe('LKR');
+    const usd = await registerTenant({
+      ...newGym,
+      gym: { ...newGym.gym, slug: 'titan-usd' },
+      owner: { ...newGym.owner, email: 'usd@titan.lk' },
+      currency: 'USD',
+    });
+    expect(usd.currency).toBe('USD');
+    expect((await getTenant(usd.id)).currency).toBe('USD');
+    expect((await searchTenants({ search: 'titan-usd' })).content).toMatchObject([
+      { currency: 'USD' },
+    ]);
+    expect((await getTenant(ATLAS_TENANT_ID)).currency).toBe('LKR');
+  });
+
+  it.each(['JPY', 'usd', '', 42])('refuses currency %j', async (currency) => {
+    const body = { ...newGym, currency } as unknown as RegisterTenantRequest;
+    expect(await failure(registerTenant(body))).toMatchObject({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      fieldErrors: [{ field: 'currency', code: 'INVALID_FORMAT' }],
+    });
+  });
+});
+
+describe('plan change mock (FR-TEN-08)', () => {
+  beforeEach(() => {
+    signInAs('SUPER_ADMIN');
+  });
+
+  it('changes the plan, keeps the status and records it', async () => {
+    await changeTenantStatus(PULSE_TENANT_ID, { action: 'SUSPEND', reason: 'Unpaid' });
+
+    const gym = await changeTenantPlan(PULSE_TENANT_ID, { plan: 'PREMIUM', reason: ' Bigger ' });
+
+    expect(gym).toMatchObject({
+      plan: 'PREMIUM',
+      status: 'SUSPENDED',
+      statusReason: 'Unpaid',
+      subscription: { plan: 'PREMIUM', status: 'SUSPENDED' },
+    });
+    const [latest, suspended] = await listTenantStatusHistory(PULSE_TENANT_ID);
+    expect(latest).toMatchObject({
+      action: 'CHANGE_PLAN',
+      fromStatus: 'SUSPENDED',
+      toStatus: 'SUSPENDED',
+      fromPlan: 'BASIC',
+      toPlan: 'PREMIUM',
+      reason: 'Bigger',
+      changedBy: null,
+    });
+    expect(suspended).toMatchObject({ action: 'SUSPEND', fromPlan: null, toPlan: null });
+  });
+
+  it('does nothing for the same plan', async () => {
+    const before = await getTenant(ATLAS_TENANT_ID);
+    expect(await changeTenantPlan(ATLAS_TENANT_ID, { plan: 'PREMIUM', reason: 'x' })).toEqual(
+      before,
+    );
+    expect(await listTenantStatusHistory(ATLAS_TENANT_ID)).toHaveLength(1);
+  });
+
+  it('refuses a cancelled gym, even for the same plan', async () => {
+    await changeTenantStatus(PULSE_TENANT_ID, { action: 'CANCEL', reason: 'Closed' });
+    for (const plan of ['PREMIUM', 'BASIC'] as const) {
+      expect(await failure(changeTenantPlan(PULSE_TENANT_ID, { plan, reason: 'x' }))).toMatchObject(
+        { status: 422, code: 'TENANT_CANCELLED' },
+      );
+    }
+    expect(await getTenant(PULSE_TENANT_ID)).toMatchObject({ plan: 'BASIC' });
+  });
+
+  it('checks the plan and the reason', async () => {
+    const send = (body: unknown) =>
+      failure(changeTenantPlan(PULSE_TENANT_ID, body as ChangeTenantPlanRequest));
+    expect((await send({})).fieldErrors).toMatchObject([
+      { field: 'plan', code: 'REQUIRED' },
+      { field: 'reason', code: 'REQUIRED' },
+    ]);
+    expect(await send({ plan: 'GOLD', reason: 'x' })).toMatchObject({
+      status: 400,
+      fieldErrors: [{ field: 'plan', code: 'INVALID_FORMAT' }],
+    });
+    expect(await send({ plan: 'PREMIUM', reason: '   ' })).toMatchObject({
+      fieldErrors: [{ field: 'reason', code: 'REQUIRED' }],
+    });
+    expect(await send({ plan: 'PREMIUM', reason: 'x'.repeat(501) })).toMatchObject({
+      fieldErrors: [{ field: 'reason', code: 'TOO_LONG' }],
+    });
+    expect(await listTenantStatusHistory(PULSE_TENANT_ID)).toHaveLength(1);
+  });
+
+  it('is for the Super Admin only', async () => {
+    signInAs('OWNER');
+    expect(
+      await failure(changeTenantPlan(PULSE_TENANT_ID, { plan: 'PREMIUM', reason: 'x' })),
+    ).toMatchObject({ status: 403, code: 'FORBIDDEN' });
   });
 });
 

@@ -11,6 +11,7 @@ import { qk } from '@/lib/query/queryKeys';
 
 import type {
   Branch,
+  ChangeTenantPlanRequest,
   ChangeTenantStatusRequest,
   CreateBranchRequest,
   RegisterTenantRequest,
@@ -64,6 +65,11 @@ export async function registerTenant(body: RegisterTenantRequest) {
 
 export async function changeTenantStatus(id: UUID, body: ChangeTenantStatusRequest) {
   const { data } = await apiClient.patch<TenantDetail>(`/platform/tenants/${id}/status`, body);
+  return data;
+}
+
+export async function changeTenantPlan(id: UUID, body: ChangeTenantPlanRequest) {
+  const { data } = await apiClient.patch<TenantDetail>(`/platform/tenants/${id}/plan`, body);
   return data;
 }
 
@@ -140,6 +146,17 @@ export function useChangeTenantStatusMutation(id: UUID) {
     mutationFn: (body: ChangeTenantStatusRequest) => changeTenantStatus(id, body),
     onSuccess: (tenant) => queryClient.setQueryData(tenantKeys.detail(id), tenant),
     // Also after an error: a 422 means someone else changed the status first.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tenantKeys.all }),
+  });
+}
+
+/** FR-TEN-08. Refreshes the gym, the list and the status history (plan changes are in it). */
+export function useChangeTenantPlanMutation(id: UUID) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ChangeTenantPlanRequest) => changeTenantPlan(id, body),
+    onSuccess: (tenant) => queryClient.setQueryData(tenantKeys.detail(id), tenant),
+    // Also after an error: a 422 means someone else cancelled the gym first.
     onSettled: () => queryClient.invalidateQueries({ queryKey: tenantKeys.all }),
   });
 }

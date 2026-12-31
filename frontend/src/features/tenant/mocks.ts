@@ -10,7 +10,8 @@
  *   22 made-up gyms in every status, so the list has two pages. Those 22 live only here:
  *   other features keep seeing the two gyms of @/mocks/db. Branches added or renamed on
  *   the Branches page are copied to `db.branches`, so other features accept them.
- * History: every gym has a REGISTER entry, and every mocked status change adds one.
+ * History: every gym has a REGISTER entry, and every mocked status or plan change adds one.
+ * Currency: every seeded gym uses LKR, as the backend seed does; registering may choose another.
  */
 import { http, HttpResponse, type HttpHandler } from 'msw';
 
@@ -53,10 +54,13 @@ import {
   isTimeZone,
 } from './fieldRules';
 import {
+  CURRENCY_CODES,
+  DEFAULT_CURRENCY,
   PLAN_CODES,
   TENANT_STATUSES,
   TENANT_STATUS_ACTIONS,
   type Branch,
+  type CurrencyCode,
   type PlanCode,
   type TenantDetail,
   type TenantStatus,
@@ -110,6 +114,7 @@ const oneOf =
 const isStatus = oneOf<TenantStatus>(TENANT_STATUSES);
 const isPlan = oneOf<PlanCode>(PLAN_CODES);
 const isAction = oneOf<TenantStatusAction>(TENANT_STATUS_ACTIONS);
+const isCurrency = oneOf<CurrencyCode>(CURRENCY_CODES);
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const roleId = (role: Role) => createMockUser(role).id;
@@ -245,10 +250,15 @@ function createTenantMocks(): HttpHandler[] {
     reason?: string;
   }
 
-  function addHistory(tenantId: UUID, entry: Omit<TenantStatusHistoryEntry, 'id' | 'changedBy'>) {
+  /** `fromPlan` / `toPlan` are only given for CHANGE_PLAN. */
+  function addHistory(
+    tenantId: UUID,
+    entry: Omit<TenantStatusHistoryEntry, 'id' | 'changedBy' | 'fromPlan' | 'toPlan'> &
+      Partial<Pick<TenantStatusHistoryEntry, 'fromPlan' | 'toPlan'>>,
+  ) {
     historySeq += 1;
     const id = `55555555-0000-0000-0000-${String(historySeq).padStart(12, '0')}`;
-    history.push({ ...entry, id, tenantId, changedBy: null });
+    history.push({ fromPlan: null, toPlan: null, ...entry, id, tenantId, changedBy: null });
   }
 
   function seedGym(g: GymSeed) {
@@ -279,6 +289,7 @@ function createTenantMocks(): HttpHandler[] {
       ownerEmail: g.ownerEmail,
       plan: g.plan,
       status: g.status,
+      currency: DEFAULT_CURRENCY,
       createdAt,
       contactPhone: g.phone,
       address: g.address,
@@ -470,6 +481,7 @@ function createTenantMocks(): HttpHandler[] {
     ownerEmail: t.ownerEmail,
     plan: t.plan,
     status: t.status,
+    currency: t.currency,
     branchCount: branchesOfGym(t.id).length,
     createdAt: t.createdAt,
   });
@@ -593,7 +605,12 @@ function createTenantMocks(): HttpHandler[] {
       if (typeof startTrial !== 'boolean') {
         checks.add('startTrial', startTrial == null ? 'REQUIRED' : 'INVALID_FORMAT');
       }
-      if (checks.errors.length || !isPlan(plan)) return validationError(checks.errors);
+      // Optional; left out or null is LKR. Exactly as listed (upper case), like the backend enum.
+      const currency = body.currency ?? DEFAULT_CURRENCY;
+      if (!isCurrency(currency)) checks.add('currency', 'INVALID_FORMAT');
+      if (checks.errors.length || !isPlan(plan) || !isCurrency(currency)) {
+        return validationError(checks.errors);
+      }
 
       if (tenants.some((t) => t.slug === slug)) return conflict('gym.slug', 'TENANT_SLUG_TAKEN');
       if (tenants.some((t) => t.ownerEmail === email)) {
@@ -609,6 +626,7 @@ function createTenantMocks(): HttpHandler[] {
         ownerEmail: email,
         plan,
         status,
+        currency,
         createdAt: now,
         contactPhone,
         address,
@@ -718,6 +736,40 @@ function createTenantMocks(): HttpHandler[] {
             ? dayFromToday({ months: 1 })
             : tenant.subscription.currentPeriodEndsOn,
       };
+      return HttpResponse.json(toDetail(tenant));
+    }),
+
+    // FR-TEN-08. Order as the backend: role, body, gym exists, gym cancelled, same plan.
+    http.patch(apiUrl('/platform/tenants/:id/plan'), async ({ request, params }) => {
+      const caller = authorize(request, ['SUPER_ADMIN']);
+      if (caller instanceof Response) return caller;
+      const body = await readBody(request);
+      if (body instanceof Response) return body;
+
+      const checks = new FieldChecks();
+      const { plan } = body;
+      if (!isPlan(plan)) checks.add('plan', plan == null ? 'REQUIRED' : 'INVALID_FORMAT');
+      const reason = checks.text('reason', body.reason, { max: REASON_MAX });
+      if (checks.errors.length || !isPlan(plan)) return validationError(checks.errors);
+
+      const tenant = tenants.find((t) => t.id === params.id);
+      if (!tenant) return tenantNotFound();
+      if (tenant.status === 'CANCELLED') {
+        return businessRule('TENANT_CANCELLED', "A cancelled gym's plan can't be changed.");
+      }
+      if (tenant.plan === plan) return HttpResponse.json(toDetail(tenant)); // no-op
+
+      addHistory(tenant.id, {
+        action: 'CHANGE_PLAN',
+        fromStatus: tenant.status,
+        toStatus: tenant.status,
+        fromPlan: tenant.plan,
+        toPlan: plan,
+        reason,
+        changedAt: new Date().toISOString(),
+      });
+      tenant.plan = plan;
+      tenant.subscription = { ...tenant.subscription, plan };
       return HttpResponse.json(toDetail(tenant));
     }),
 

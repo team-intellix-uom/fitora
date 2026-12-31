@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fitora.common.api.TenantContext;
+import com.fitora.tenant.api.CurrencyCode;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.domain.Branch;
 import com.fitora.tenant.domain.Tenant;
@@ -68,8 +69,9 @@ public class DevTenantSeeder implements ApplicationRunner {
         if (!tenants.existsById(ATLAS_TENANT_ID)) {
             Tenant atlas = Tenant.register(ATLAS_TENANT_ID, "Atlas Fitness", "atlas-fitness",
                     "+94771000001", "10 Main Street, Colombo", zone.getId(), PlanCode.PREMIUM,
-                    false, new TenantOwner("Nimal Perera", "owner@atlasfitness.lk",
-                            "+94771000001"), now, today);
+                    CurrencyCode.LKR, false,
+                    new TenantOwner("Nimal Perera", "owner@atlasfitness.lk", "+94771000001"),
+                    now, today);
             tenants.saveAndFlush(atlas);
             registered(atlas, now);
             branches.save(branch(ATLAS_COLOMBO_BRANCH_ID, ATLAS_TENANT_ID, "Colombo", "CMB",
@@ -80,7 +82,8 @@ public class DevTenantSeeder implements ApplicationRunner {
         }
         if (!tenants.existsById(PULSE_TENANT_ID)) {
             Tenant pulse = Tenant.register(PULSE_TENANT_ID, "Pulse Studio", "pulse-studio",
-                    "+94812000001", "11 Main Street, Kandy", zone.getId(), PlanCode.BASIC, true,
+                    "+94812000001", "11 Main Street, Kandy", zone.getId(), PlanCode.BASIC,
+                    CurrencyCode.LKR, true,
                     new TenantOwner("Ayesha Ranasinghe", "owner@pulsestudio.lk",
                             "+94812000001"), now, today);
             tenants.saveAndFlush(pulse);
