@@ -1,5 +1,88 @@
 /**
- * Tenant & Settings domain types. Mirror the backend DTOs from docs/contracts.md.
- * Shared building blocks (UUID, PageResponse, PageParams) live in @/lib/api/types.
+ * Tenant & Branch types. Mirror docs/api/tenant.md (backend: com.fitora.tenant.web.dto).
+ * Dates (`startedOn`, …) are YYYY-MM-DD; timestamps (`createdAt`, …) are ISO-8601 UTC.
  */
-export {};
+import type { PageParams, UUID } from '@/lib/api/types';
+
+export const TENANT_STATUSES = ['TRIAL', 'ACTIVE', 'SUSPENDED', 'CANCELLED'] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+/** Fixed list for CORE; there is no plans endpoint. */
+export const PLAN_CODES = ['BASIC', 'STANDARD', 'PREMIUM'] as const;
+export type PlanCode = (typeof PLAN_CODES)[number];
+
+export const TENANT_STATUS_ACTIONS = ['ACTIVATE', 'SUSPEND', 'CANCEL'] as const;
+export type TenantStatusAction = (typeof TENANT_STATUS_ACTIONS)[number];
+
+export interface TenantSummary {
+  id: UUID;
+  name: string;
+  /** Shown as "Gym ID": staff type it to sign in. */
+  slug: string;
+  ownerEmail: string;
+  plan: PlanCode;
+  status: TenantStatus;
+  /** Active and inactive branches. */
+  branchCount: number;
+  createdAt: string;
+}
+
+export interface TenantDetail extends TenantSummary {
+  contactPhone: string;
+  address: string;
+  timezone: string;
+  owner: { fullName: string; email: string; phone: string };
+  subscription: {
+    plan: PlanCode;
+    status: TenantStatus;
+    startedOn: string;
+    trialEndsOn: string | null;
+    currentPeriodEndsOn: string | null;
+  };
+  statusChangedAt: string;
+  /** The last SUSPEND / CANCEL reason; kept after re-activation. */
+  statusReason: string | null;
+}
+
+export interface TenantSearchParams extends PageParams {
+  status?: TenantStatus;
+  plan?: PlanCode;
+  search?: string;
+}
+
+export interface RegisterTenantRequest {
+  gym: { name: string; slug: string; contactPhone: string; address: string };
+  owner: { fullName: string; email: string; phone: string };
+  plan: PlanCode;
+  startTrial: boolean;
+}
+
+export interface ChangeTenantStatusRequest {
+  action: TenantStatusAction;
+  /** Required for SUSPEND and CANCEL, ignored for ACTIVATE. */
+  reason?: string;
+}
+
+export interface Branch {
+  id: UUID;
+  name: string;
+  code: string;
+  address: string;
+  phone: string;
+  email: string | null;
+  timezone: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface CreateBranchRequest {
+  name: string;
+  code: string;
+  address: string;
+  phone: string;
+  email: string | null;
+  timezone: string;
+}
+
+/** A field left out is unchanged; `email: null` clears the email. */
+export type UpdateBranchRequest = Partial<CreateBranchRequest & { active: boolean }>;

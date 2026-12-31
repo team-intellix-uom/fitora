@@ -49,6 +49,17 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
   - Tests: backend unit, web slice and integration (`LeadTests`,
     `FollowUpTests`, `LeadConversionTests` with a fake `MemberApi`); frontend
     schema and page tests.
+- 2026-12-31 — Module 1 frontend (A2) on `feature/m1-tenant-ui`, rebuilt from `dev`:
+  - `features/tenant`: request functions and hooks for all of
+    `docs/api/tenant.md`; gyms list (search, status and plan filters, sorting,
+    paging, all in the URL), "Register gym" form, gym page (details, owner,
+    subscription, branches; activate, suspend and cancel, the last two with a
+    reason); Settings page and Branches page (add, edit, activate, deactivate).
+  - `features/platform`: overview with the number of gyms per status and the
+    newest gyms, counted from the gyms list.
+  - MSW mocks for the whole contract: the two seeded gyms plus 22 demo gyms.
+  - Routes added: `/platform/tenants/:tenantId`, `/app/settings/branches`.
+  - Tests: mocks against the contract, form schemas, every page.
 
 ## Decisions
 - `TenantScopedEntity` lives at `com.fitora.common.domain`: `ArchitectureTest`
@@ -81,6 +92,12 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
 - CRM: the conversion form is CRM's own (members exports no form yet); ProblemDetail
   extensions are dropped by `ApiError`, so duplicate-phone / duplicate-ID errors
   link to a search instead of the record.
+- Tenant UI: the Gyms pages and menu item are in `features/tenant`, next to their
+  API; `features/platform` has only the overview. Each is registered once.
+- Tenant UI: Branches opens from the Settings page and has no menu item, because
+  `router.test.tsx` (Member 4) fixes the owner's menu at 16 items.
+- Tenant mocks answer a request without any token as the allowed role: router
+  tests set a user but no token, and a 401 would sign them out mid-test.
 
 ## Problems
 - No Docker or local PostgreSQL on this machine, so the Testcontainers
@@ -95,6 +112,11 @@ Module 2 CRM (leads), reporting backend, Platform dashboard. Tenant core (F4):
 - Frontend: `node_modules` lacked `recharts` and `html5-qrcode` (in the
   lockfile, not installed), so typecheck failed in billing/attendance until
   `npm ci`.
+- `router.test.tsx` (Member 4) can fail now and then for RECEPTIONIST and OWNER,
+  also on `dev` without this branch: the test sets no token, a mock answers 401,
+  and the app moves to the login page. Failed once in the runs for A2.
+- A registered gym's owner is not created or invited yet: waits for Member 2's
+  listener on `TenantRegisteredEvent` (request row of 2026-12-08).
 
 ## Evidence
 - 2026-12-08 `./mvnw test`: BUILD SUCCESS, 76 tests, 50 run and pass
