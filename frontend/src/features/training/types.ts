@@ -38,6 +38,20 @@ export const CONSUMING_STATUSES = [
 export const FREE_SLOTS_REASONS = ['ON_LEAVE', 'NO_AVAILABILITY', 'TRAINER_INACTIVE'] as const;
 export type FreeSlotsReason = (typeof FREE_SLOTS_REASONS)[number];
 
+/** Error codes the UI maps to messages (docs/api/training.md#error-code-index). */
+export const TRAINING_ERROR_CODES = {
+  trainerHasBookings: 'TRAINER_HAS_BOOKINGS',
+  trainerProfileExists: 'TRAINER_PROFILE_EXISTS',
+  trainerUserNotEligible: 'TRAINER_USER_NOT_ELIGIBLE',
+  availabilityOverlap: 'AVAILABILITY_OVERLAP',
+  outsideOpeningHours: 'OUTSIDE_OPENING_HOURS',
+  trainerNotAtBranch: 'TRAINER_NOT_AT_BRANCH',
+  leaveOverlap: 'LEAVE_OVERLAP',
+  leaveHasBookings: 'LEAVE_HAS_BOOKINGS',
+  unsupportedFileType: 'UNSUPPORTED_FILE_TYPE',
+  fileTooLarge: 'FILE_TOO_LARGE',
+} as const;
+
 // ---------------------------------------------------------------------------
 // Trainers
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { SearchX, UserCog, UserRound } from 'lucide-react';
+import { SearchX, UserCog, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -21,9 +21,11 @@ import { useDebounce } from '@/lib/hooks/useDebounce';
 import { formatNumber } from '@/lib/utils/format';
 
 import { useTrainersQuery } from '../api';
+import { AddTrainerDrawer } from '../components/AddTrainerDrawer';
 import { TrainerStatusBadges } from '../components/TrainerStatusBadges';
 import { featureMeta } from '../meta';
 import { TRAINING_PATHS } from '../paths';
+import { canAddTrainer } from '../permissions';
 import type { TrainerSummary } from '../types';
 
 export const TRAINERS_PAGE_SIZE = 20;
@@ -118,6 +120,7 @@ export default function TrainersPage() {
 
   // Search is typed locally and pushed to the URL once the user pauses.
   const [search, setSearch] = useState(filters.search ?? '');
+  const [adding, setAdding] = useState(false);
   const debouncedSearch = useDebounce(search, 300);
   useEffect(() => {
     setSearchParams(
@@ -150,6 +153,7 @@ export default function TrainersPage() {
   ];
 
   const total = query.data?.totalElements;
+  const canAdd = canAddTrainer(user);
 
   return (
     <>
@@ -157,6 +161,16 @@ export default function TrainersPage() {
         title="Trainers"
         eyebrow={`Module ${featureMeta.module} · ${featureMeta.name}`}
         description="Personal trainers, where they work and who is away today."
+        actions={
+          canAdd && (
+            <Button
+              leftIcon={<UserPlus aria-hidden="true" className="h-4 w-4" />}
+              onClick={() => setAdding(true)}
+            >
+              Add trainer
+            </Button>
+          )
+        }
       />
       <section aria-label="Trainer list" className="flex flex-col gap-4">
         <p className="text-sm text-muted" aria-live="polite">
@@ -231,7 +245,11 @@ export default function TrainersPage() {
               <EmptyState
                 icon={UserCog}
                 title="No trainers yet"
-                description="Trainer profiles appear here once they are set up."
+                description={
+                  canAdd
+                    ? 'Add a trainer profile for a staff user with the Trainer role.'
+                    : 'Trainer profiles appear here once they are set up.'
+                }
               />
             )
           }
@@ -247,6 +265,7 @@ export default function TrainersPage() {
           }
         />
       </section>
+      {canAdd && <AddTrainerDrawer open={adding} onClose={() => setAdding(false)} />}
     </>
   );
 }

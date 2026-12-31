@@ -1,5 +1,5 @@
-import { ArrowLeft, Lock, UserX } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowLeft, CalendarPlus, Lock, Pencil, UserX } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { PageHeader } from '@/components/common';
@@ -10,23 +10,36 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   EmptyState,
   SkeletonCard,
   buttonVariants,
+  toast,
 } from '@/components/ui';
 import { getErrorMessage, isApiError } from '@/lib/api/errors';
 import { useAuth } from '@/lib/auth';
 
-import { useTrainerAvailabilityQuery, useTrainerLeaveQuery, useTrainerQuery } from '../api';
+import {
+  useDeleteLeaveMutation,
+  useTrainerAvailabilityQuery,
+  useTrainerLeaveQuery,
+  useTrainerQuery,
+  useUpdateTrainerMutation,
+} from '../api';
 import { AssignedMembers } from '../components/AssignedMembers';
-import { LeaveList } from '../components/LeaveList';
+import { AvailabilityEditor } from '../components/AvailabilityEditor';
+import { EditTrainerDrawer } from '../components/EditTrainerDrawer';
+import { LeaveForm } from '../components/LeaveForm';
+import { LeaveList, leaveRange } from '../components/LeaveList';
 import { QualificationList } from '../components/QualificationList';
+import { TrainerPhotoControl } from '../components/TrainerPhotoControl';
 import { TrainerStatusBadges } from '../components/TrainerStatusBadges';
 import { WeeklyAvailability } from '../components/WeeklyAvailability';
 import { todayBusinessDate } from '../lib/time';
 import { featureMeta } from '../meta';
 import { TRAINING_PATHS } from '../paths';
-import type { Trainer } from '../types';
+import { trainerPermissions } from '../permissions';
+import { TRAINING_ERROR_CODES, type Trainer, type TrainerLeave } from '../types';
 
 const EYEBROW = `Module ${featureMeta.module} · ${featureMeta.name}`;
 
@@ -36,18 +49,20 @@ function SectionCard({
   loading,
   error,
   onRetry,
+  actions,
   children,
 }: {
   title: string;
   loading?: boolean;
   error?: unknown;
   onRetry?: () => void;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   if (loading) return <SkeletonCard title={title} />;
   return (
     <Card>
-      <CardHeader title={title} />
+      <CardHeader title={title} actions={error ? undefined : actions} />
       <CardBody>
         {error ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
@@ -75,14 +90,92 @@ function BackLink() {
   );
 }
 
+/** Owner-only: deactivate (with confirmation) or reactivate. */
+function ActiveToggle({ trainer }: { trainer: Trainer }) {
+  const update = useUpdateTrainerMutation();
+  const [confirming, setConfirming] = useState(false);
+
+  const setActive = (active: boolean) =>
+    update.mutate(
+      {
+        id: trainer.userId,
+        body: {
+          bio: trainer.bio,
+          qualifications: trainer.qualifications,
+          specialisations: trainer.specialisations,
+          branchIds: trainer.branchIds,
+          active,
+        },
+      },
+      {
+        onSuccess: () => {
+          setConfirming(false);
+          toast.success(active ? `${trainer.name} reactivated` : `${trainer.name} deactivated`);
+        },
+        onError: (error) => {
+          setConfirming(false);
+          toast.error(
+            isApiError(error) && error.code === TRAINING_ERROR_CODES.trainerHasBookings
+              ? `${trainer.name} has booked sessions. Reschedule or cancel them first.`
+              : getErrorMessage(error),
+          );
+        },
+      },
+    );
+
+  if (!trainer.active) {
+    return (
+      <Button variant="secondary" loading={update.isPending} onClick={() => setActive(true)}>
+        Reactivate
+      </Button>
+    );
+  }
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setConfirming(true)}>
+        Deactivate
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        title={`Deactivate ${trainer.name}?`}
+        description="They can't be booked until reactivated. Their profile, history and assigned members stay."
+        confirmLabel="Deactivate"
+        destructive
+        loading={update.isPending}
+        onConfirm={() => setActive(false)}
+        onCancel={() => setConfirming(false)}
+      />
+    </>
+  );
+}
+
 function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolean }) {
+  const { user } = useAuth();
+  const can = trainerPermissions(user, trainer.userId);
   const today = todayBusinessDate();
   const availability = useTrainerAvailabilityQuery(trainer.userId);
   const leave = useTrainerLeaveQuery(trainer.userId, today);
+  const deleteLeave = useDeleteLeaveMutation();
+  const [editing, setEditing] = useState(false);
+  const [editingAvailability, setEditingAvailability] = useState(false);
+  const [addingLeave, setAddingLeave] = useState(false);
+  const [leaveToDelete, setLeaveToDelete] = useState<TrainerLeave | null>(null);
   const onLeaveToday = leave.data?.some((l) => l.fromDate <= today && today <= l.toDate);
   const branchNames = Object.fromEntries(
     trainer.branchIds.map((id, i) => [id, trainer.branchNames[i] ?? 'Unknown branch']),
   );
+
+  const confirmDeleteLeave = () => {
+    if (!leaveToDelete) return;
+    deleteLeave.mutate(
+      { id: trainer.userId, leaveId: leaveToDelete.id },
+      {
+        onSuccess: () => toast.success('Leave deleted'),
+        onError: (error) => toast.error(getErrorMessage(error)),
+        onSettled: () => setLeaveToDelete(null),
+      },
+    );
+  };
 
   return (
     <>
@@ -90,7 +183,20 @@ function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolea
         title={trainer.name}
         eyebrow={EYEBROW}
         description={<TrainerStatusBadges active={trainer.active} onLeaveToday={onLeaveToday} />}
-        actions={canSeeList ? <BackLink /> : undefined}
+        actions={
+          <>
+            {canSeeList && <BackLink />}
+            {can.canDeactivate && <ActiveToggle trainer={trainer} />}
+            {can.canEditProfile && (
+              <Button
+                leftIcon={<Pencil aria-hidden="true" className="h-4 w-4" />}
+                onClick={() => setEditing(true)}
+              >
+                Edit profile
+              </Button>
+            )}
+          </>
+        }
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
@@ -98,7 +204,11 @@ function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolea
             <CardHeader title="About" />
             <CardBody className="flex flex-col gap-4">
               <div className="flex items-center gap-4">
-                <Avatar name={trainer.name} src={trainer.photoUrl} size="lg" decorative />
+                {can.canEditProfile ? (
+                  <TrainerPhotoControl trainer={trainer} />
+                ) : (
+                  <Avatar name={trainer.name} src={trainer.photoUrl} size="lg" decorative />
+                )}
                 <dl className="grid gap-1 text-sm">
                   <div className="flex gap-2">
                     <dt className="text-muted">Phone</dt>
@@ -145,6 +255,19 @@ function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolea
             loading={availability.isPending}
             error={availability.error}
             onRetry={() => void availability.refetch()}
+            actions={
+              can.canEditSchedule && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Pencil aria-hidden="true" className="h-4 w-4" />}
+                  onClick={() => setEditingAvailability(true)}
+                  aria-label="Edit availability"
+                >
+                  Edit
+                </Button>
+              )
+            }
           >
             <WeeklyAvailability slots={availability.data?.slots ?? []} branchNames={branchNames} />
           </SectionCard>
@@ -153,14 +276,62 @@ function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolea
             loading={leave.isPending}
             error={leave.error}
             onRetry={() => void leave.refetch()}
+            actions={
+              can.canEditSchedule && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<CalendarPlus aria-hidden="true" className="h-4 w-4" />}
+                  onClick={() => setAddingLeave(true)}
+                >
+                  Add leave
+                </Button>
+              )
+            }
           >
-            <LeaveList leave={leave.data ?? []} />
+            <LeaveList
+              leave={leave.data ?? []}
+              onDelete={can.canEditSchedule ? setLeaveToDelete : undefined}
+            />
           </SectionCard>
         </div>
       </div>
       <div className="mt-4">
         <AssignedMembers trainerId={trainer.userId} />
       </div>
+
+      {can.canEditProfile && (
+        <EditTrainerDrawer
+          open={editing}
+          onClose={() => setEditing(false)}
+          trainer={trainer}
+          showAdminFields={can.canEditAdminFields}
+        />
+      )}
+      {can.canEditSchedule && availability.data && (
+        <AvailabilityEditor
+          open={editingAvailability}
+          onClose={() => setEditingAvailability(false)}
+          trainer={trainer}
+          availability={availability.data}
+        />
+      )}
+      {can.canEditSchedule && (
+        <LeaveForm open={addingLeave} onClose={() => setAddingLeave(false)} trainer={trainer} />
+      )}
+      <ConfirmDialog
+        open={!!leaveToDelete}
+        title="Delete this leave?"
+        description={
+          leaveToDelete &&
+          `${leaveRange(leaveToDelete)} (${leaveToDelete.reason}). ${trainer.name} can be booked on these days again.`
+        }
+        confirmLabel="Delete leave"
+        destructive
+        loading={deleteLeave.isPending}
+        onConfirm={confirmDeleteLeave}
+        onCancel={() => setLeaveToDelete(null)}
+      />
     </>
   );
 }

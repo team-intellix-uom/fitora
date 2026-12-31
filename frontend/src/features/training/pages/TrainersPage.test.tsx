@@ -106,3 +106,42 @@ describe('Trainers list', () => {
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument();
   });
 });
+
+describe('Add trainer', () => {
+  const drawer = () => within(screen.getByRole('dialog', { name: 'Add trainer' }));
+
+  it('lets the owner add a staff user as a trainer and opens the new profile', async () => {
+    const { user } = await renderList();
+    await user.click(screen.getByRole('button', { name: 'Add trainer' }));
+    const select = await drawer().findByRole('combobox', { name: /Staff user/ });
+    await waitFor(() => expect(select).toBeEnabled());
+    await user.selectOptions(select, 'Amaya Gunasekara · amaya@atlasfitness.lk');
+    // The selected branch (Colombo) is ticked already.
+    expect(drawer().getByRole('checkbox', { name: /Colombo/ })).toBeChecked();
+    await user.click(drawer().getByRole('button', { name: 'Add specialisation' }));
+    await user.type(drawer().getByLabelText('Specialisation 1'), 'Pilates');
+    await user.click(drawer().getByRole('button', { name: 'Add trainer' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Amaya Gunasekara' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Pilates')).toBeInTheDocument();
+  });
+
+  it('asks for a staff user and a branch', async () => {
+    const { user } = await renderList();
+    await user.click(screen.getByRole('button', { name: 'Add trainer' }));
+    await waitFor(() =>
+      expect(drawer().getByRole('combobox', { name: /Staff user/ })).toBeEnabled(),
+    );
+    await user.click(drawer().getByRole('checkbox', { name: /Colombo/ }));
+    await user.click(drawer().getByRole('button', { name: 'Add trainer' }));
+    expect(await drawer().findByText('Choose the staff user to add')).toBeInTheDocument();
+    expect(drawer().getByText('Choose at least one branch')).toBeInTheDocument();
+  });
+
+  it('is not offered to reception', async () => {
+    await renderList(ROUTE, 'RECEPTIONIST');
+    expect(screen.queryByRole('button', { name: 'Add trainer' })).not.toBeInTheDocument();
+  });
+});
