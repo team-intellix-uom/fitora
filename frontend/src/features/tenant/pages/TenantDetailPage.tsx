@@ -17,16 +17,22 @@ import {
   type DataTableColumn,
 } from '@/components/ui';
 import { getErrorMessage, toApiError } from '@/lib/api/errors';
-import { formatDate } from '@/lib/utils/date';
+import { formatDate, formatDateTime } from '@/lib/utils/date';
 
-import { useTenantBranchesQuery, useTenantQuery } from '../api';
+import { useTenantBranchesQuery, useTenantQuery, useTenantStatusHistoryQuery } from '../api';
 import { BackLink } from '../components/BackLink';
 import { BranchStatusBadge } from '../components/BranchStatusBadge';
 import { ChangeStatusDialog } from '../components/ChangeStatusDialog';
 import { TenantStatusBadge } from '../components/TenantStatusBadge';
-import { ALLOWED_ACTIONS, PLAN_LABEL, TENANT_STATUS_BADGE, formatDay } from '../display';
+import {
+  ALLOWED_ACTIONS,
+  HISTORY_ACTION_LABEL,
+  PLAN_LABEL,
+  TENANT_STATUS_BADGE,
+  formatDay,
+} from '../display';
 import { formatPhone } from '../fieldRules';
-import type { Branch, TenantDetail, TenantStatusAction } from '../types';
+import type { Branch, TenantDetail, TenantStatusAction, TenantStatusHistoryEntry } from '../types';
 
 const ACTION_BUTTON = {
   ACTIVATE: { label: 'Activate', variant: 'primary' },
@@ -119,6 +125,8 @@ function GymDetail({ gym }: { gym: TenantDetail }) {
 
       <GymBranches gymId={gym.id} />
 
+      <GymStatusHistory gymId={gym.id} />
+
       <ChangeStatusDialog gym={gym} action={action} onClose={() => setAction(null)} />
     </>
   );
@@ -152,6 +160,49 @@ function GymBranches({ gymId }: { gymId: string }) {
       skeletonRows={2}
       error={branches.isError ? getErrorMessage(branches.error) : undefined}
       onRetry={() => void branches.refetch()}
+    />
+  );
+}
+
+const historyColumns: DataTableColumn<TenantStatusHistoryEntry>[] = [
+  {
+    id: 'changedAt',
+    header: 'Date',
+    className: 'whitespace-nowrap',
+    cell: (h) => formatDateTime(h.changedAt),
+  },
+  { id: 'action', header: 'Action', cell: (h) => HISTORY_ACTION_LABEL[h.action] },
+  {
+    id: 'from',
+    header: 'From',
+    hideBelow: 'sm',
+    cell: (h) => (h.fromStatus ? <TenantStatusBadge status={h.fromStatus} /> : '—'),
+  },
+  { id: 'to', header: 'To', cell: (h) => <TenantStatusBadge status={h.toStatus} /> },
+  {
+    id: 'reason',
+    header: 'Reason',
+    className: 'min-w-0 break-words',
+    cell: (h) => h.reason ?? '—',
+  },
+];
+
+/** FR-TEN-05: every status change, newest first. */
+function GymStatusHistory({ gymId }: { gymId: string }) {
+  const history = useTenantStatusHistoryQuery(gymId);
+  return (
+    <DataTable
+      className="mt-6"
+      caption="Status history"
+      showCaption
+      columns={historyColumns}
+      rows={history.data}
+      getRowId={(h) => h.id}
+      loading={history.isPending}
+      skeletonRows={2}
+      error={history.isError ? getErrorMessage(history.error) : undefined}
+      onRetry={() => void history.refetch()}
+      emptyState={<p className="text-sm text-muted">No status changes yet.</p>}
     />
   );
 }

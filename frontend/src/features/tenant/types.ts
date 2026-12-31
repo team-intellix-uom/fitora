@@ -40,7 +40,7 @@ export interface TenantDetail extends TenantSummary {
     currentPeriodEndsOn: string | null;
   };
   statusChangedAt: string;
-  /** The last SUSPEND / CANCEL reason; kept after re-activation. */
+  /** Reason of the last status change; every change is in the status history. */
   statusReason: string | null;
 }
 
@@ -59,8 +59,25 @@ export interface RegisterTenantRequest {
 
 export interface ChangeTenantStatusRequest {
   action: TenantStatusAction;
-  /** Required for SUSPEND and CANCEL, ignored for ACTIVATE. */
-  reason?: string;
+  /** Required for every action (FR-TEN-07), 1–500 characters. */
+  reason: string;
+}
+
+/** REGISTER, then one entry per status change. */
+export type TenantHistoryAction = 'REGISTER' | TenantStatusAction;
+
+/** GET /platform/tenants/{id}/status-history, newest first. */
+export interface TenantStatusHistoryEntry {
+  id: UUID;
+  action: TenantHistoryAction;
+  /** null for REGISTER. */
+  fromStatus: TenantStatus | null;
+  toStatus: TenantStatus;
+  /** null for REGISTER. */
+  reason: string | null;
+  /** User id; null until auth exists. */
+  changedBy: UUID | null;
+  changedAt: string;
 }
 
 export interface Branch {

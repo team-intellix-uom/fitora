@@ -21,12 +21,18 @@ import {
   getTenant,
   listBranches,
   listTenantBranches,
+  listTenantStatusHistory,
   registerTenant,
   searchTenants,
   updateBranch,
 } from './api';
 import { signInAs } from './testUtils';
-import type { RegisterTenantRequest, TenantSummary } from './types';
+import type {
+  ChangeTenantStatusRequest,
+  RegisterTenantRequest,
+  TenantStatusAction,
+  TenantSummary,
+} from './types';
 
 /** The mock API must behave like docs/api/tenant.md, or the screens are built on sand. */
 
@@ -50,6 +56,9 @@ const newGym: RegisterTenantRequest = {
   plan: 'STANDARD',
   startTrial: true,
 };
+
+/** A body without a reason, which the type no longer allows: the server must refuse it. */
+const withoutReason = (action: TenantStatusAction) => ({ action }) as ChangeTenantStatusRequest;
 
 const newBranch = {
   name: 'Galle',
@@ -171,15 +180,24 @@ describe('platform tenants mock', () => {
     ]);
   });
 
-  it('follows the status table, needs a reason, and keeps it after re-activation', async () => {
-    expect(await failure(changeTenantStatus(ATLAS_TENANT_ID, { action: 'SUSPEND' }))).toMatchObject(
-      {
-        status: 400,
-        fieldErrors: [{ field: 'reason', code: 'REQUIRED' }],
-      },
-    );
+  it.each<TenantStatusAction>(['ACTIVATE', 'SUSPEND', 'CANCEL'])(
+    'needs a reason to %s',
+    async (action) => {
+      const missing = { status: 400, fieldErrors: [{ field: 'reason', code: 'REQUIRED' }] };
+      expect(
+        await failure(changeTenantStatus(PULSE_TENANT_ID, withoutReason(action))),
+      ).toMatchObject(missing);
+      expect(
+        await failure(changeTenantStatus(PULSE_TENANT_ID, { action, reason: '   ' })),
+      ).toMatchObject(missing);
+      expect(await getTenant(PULSE_TENANT_ID)).toMatchObject({ status: 'TRIAL' });
+      expect(await listTenantStatusHistory(PULSE_TENANT_ID)).toHaveLength(1);
+    },
+  );
+
+  it('follows the status table and keeps the latest reason', async () => {
     expect(
-      await failure(changeTenantStatus(ATLAS_TENANT_ID, { action: 'ACTIVATE' })),
+      await failure(changeTenantStatus(ATLAS_TENANT_ID, { action: 'ACTIVATE', reason: 'x' })),
     ).toMatchObject({ status: 422, code: 'INVALID_STATUS_TRANSITION' });
 
     const suspended = await changeTenantStatus(PULSE_TENANT_ID, {
@@ -192,13 +210,59 @@ describe('platform tenants mock', () => {
       subscription: { status: 'SUSPENDED', trialEndsOn: null },
     });
 
-    const active = await changeTenantStatus(PULSE_TENANT_ID, { action: 'ACTIVATE' });
-    expect(active).toMatchObject({ status: 'ACTIVE', statusReason: 'Unpaid' });
+    const active = await changeTenantStatus(PULSE_TENANT_ID, {
+      action: 'ACTIVATE',
+      reason: 'Paid',
+    });
+    expect(active).toMatchObject({ status: 'ACTIVE', statusReason: 'Paid' });
 
     await changeTenantStatus(PULSE_TENANT_ID, { action: 'CANCEL', reason: 'Closed' });
     expect(
-      await failure(changeTenantStatus(PULSE_TENANT_ID, { action: 'ACTIVATE' })),
+      await failure(changeTenantStatus(PULSE_TENANT_ID, { action: 'ACTIVATE', reason: 'x' })),
     ).toMatchObject({ status: 422, detail: "A cancelled gym can't be activated." });
+  });
+
+  it('records a history entry for every change, newest first', async () => {
+    const gym = await registerTenant(newGym);
+    expect(await listTenantStatusHistory(gym.id)).toMatchObject([
+      { action: 'REGISTER', fromStatus: null, toStatus: 'TRIAL', reason: null, changedBy: null },
+    ]);
+
+    await changeTenantStatus(gym.id, { action: 'SUSPEND', reason: ' Unpaid ' });
+    await changeTenantStatus(gym.id, { action: 'ACTIVATE', reason: 'Paid' });
+    await failure(changeTenantStatus(gym.id, { action: 'ACTIVATE', reason: 'twice' }));
+    await changeTenantStatus(gym.id, { action: 'CANCEL', reason: 'Closed' });
+
+    const history = await listTenantStatusHistory(gym.id);
+    expect(history.map((h) => [h.action, h.fromStatus, h.toStatus, h.reason])).toEqual([
+      ['CANCEL', 'ACTIVE', 'CANCELLED', 'Closed'],
+      ['ACTIVATE', 'SUSPENDED', 'ACTIVE', 'Paid'],
+      ['SUSPEND', 'TRIAL', 'SUSPENDED', 'Unpaid'],
+      ['REGISTER', null, 'TRIAL', null],
+    ]);
+    expect(new Set(history.map((h) => h.id)).size).toBe(4);
+    expect(history[0]!.changedAt).toBe((await getTenant(gym.id)).statusChangedAt);
+    expect(history[0]).not.toHaveProperty('tenantId');
+  });
+
+  it('seeds a history that matches each gym', async () => {
+    expect(await listTenantStatusHistory(ATLAS_TENANT_ID)).toMatchObject([
+      { action: 'REGISTER', toStatus: 'ACTIVE' },
+    ]);
+    const [suspended] = (await searchTenants({ status: 'SUSPENDED' })).content;
+    const gym = await getTenant(suspended!.id);
+    expect(await listTenantStatusHistory(gym.id)).toMatchObject([
+      { action: 'SUSPEND', fromStatus: 'ACTIVE', toStatus: 'SUSPENDED', reason: gym.statusReason },
+      { action: 'REGISTER', toStatus: 'ACTIVE' },
+    ]);
+  });
+
+  it('keeps the status history for the Super Admin only', async () => {
+    signInAs('OWNER');
+    expect(await failure(listTenantStatusHistory(ATLAS_TENANT_ID))).toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+    });
   });
 
   it('answers 404 for an unknown gym', async () => {
@@ -208,6 +272,10 @@ describe('platform tenants mock', () => {
       code: 'TENANT_NOT_FOUND',
     });
     expect(await failure(listTenantBranches(missing))).toMatchObject({ status: 404 });
+    expect(await failure(listTenantStatusHistory(missing))).toMatchObject({
+      status: 404,
+      code: 'TENANT_NOT_FOUND',
+    });
   });
 });
 

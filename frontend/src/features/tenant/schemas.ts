@@ -103,7 +103,7 @@ export function toRegisterRequest(v: RegisterTenantForm): RegisterTenantRequest 
 }
 
 // ---------------------------------------------------------------------------
-// Suspend / cancel
+// Status change (every action needs a reason)
 // ---------------------------------------------------------------------------
 
 export const statusReasonSchema = z.object({

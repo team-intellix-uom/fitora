@@ -1,6 +1,6 @@
 import type { BadgeVariant } from '@/components/ui';
 
-import type { PlanCode, TenantStatus, TenantStatusAction } from './types';
+import type { PlanCode, TenantHistoryAction, TenantStatus, TenantStatusAction } from './types';
 
 export const TENANT_STATUS_BADGE: Record<TenantStatus, { label: string; variant: BadgeVariant }> = {
   TRIAL: { label: 'Trial', variant: 'pending' },
@@ -21,6 +21,14 @@ export const ALLOWED_ACTIONS: Record<TenantStatus, readonly TenantStatusAction[]
   ACTIVE: ['SUSPEND', 'CANCEL'],
   SUSPENDED: ['ACTIVATE', 'CANCEL'],
   CANCELLED: [],
+};
+
+/** Status-history action labels. */
+export const HISTORY_ACTION_LABEL: Record<TenantHistoryAction, string> = {
+  REGISTER: 'Registered',
+  ACTIVATE: 'Activated',
+  SUSPEND: 'Suspended',
+  CANCEL: 'Cancelled',
 };
 
 const dayFmt = new Intl.DateTimeFormat('en-GB', {

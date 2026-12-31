@@ -88,6 +88,10 @@ class PlatformTenantControllerWebTest {
         mvc.perform(patch(TENANTS + "/{id}/status", ID).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"action\":\"SUSPEND\"}"))
                 .andExpect(status().isForbidden());
+        mvc.perform(get(TENANTS + "/{id}/status-history", ID)
+                        .header(DevCurrentCaller.ROLE_HEADER, "RECEPTIONIST"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         verifyNoInteractions(service);
     }
 

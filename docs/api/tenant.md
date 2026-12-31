@@ -49,6 +49,18 @@ type TenantStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED';
 /** Fixed list for CORE; there is no plans endpoint. */
 type PlanCode = 'BASIC' | 'STANDARD' | 'PREMIUM';
 type TenantStatusAction = 'SUSPEND' | 'ACTIVATE' | 'CANCEL';
+/** A row of a gym's status history: REGISTER plus every status change. */
+type TenantHistoryAction = 'REGISTER' | TenantStatusAction;
+
+interface TenantStatusHistoryEntry {
+  id: UUID;
+  action: TenantHistoryAction;
+  fromStatus: TenantStatus | null; // null for REGISTER
+  toStatus: TenantStatus;
+  reason: string | null;           // null for REGISTER
+  changedBy: UUID | null;          // user id; null until auth exists
+  changedAt: string;               // timestamp
+}
 
 interface TenantSummary {
   id: UUID;
@@ -75,7 +87,7 @@ interface TenantDetail extends TenantSummary {
     currentPeriodEndsOn: string | null; // date, set while ACTIVE
   };
   statusChangedAt: string;   // timestamp
-  statusReason: string | null; // last SUSPEND / CANCEL reason
+  statusReason: string | null; // reason of the last status change (all of them: status-history)
 }
 
 interface Branch {
@@ -139,8 +151,11 @@ name), or `404 TENANT_NOT_FOUND`.
 { "action": "SUSPEND", "reason": "Unpaid invoice INV-000123" }
 ```
 
-`reason` (max 500 chars) is required for `SUSPEND` and `CANCEL` and ignored for `ACTIVATE`.
-Returns the updated `TenantDetail`. Audited.
+`reason` (1–500 chars after trimming) is **required for every action**: `ACTIVATE` (including
+re-activating a suspended gym), `SUSPEND` and `CANCEL` (SRS FR-TEN-07). Missing or blank:
+`400 VALIDATION_FAILED` with `fieldErrors: [{ "field": "reason", "code": "REQUIRED" }]`.
+Returns the updated `TenantDetail`. Each change adds one status-history row in the same database
+transaction. Audited.
 
 | From \ action | `ACTIVATE` | `SUSPEND`   | `CANCEL`    |
 | ------------- | ---------- | ----------- | ----------- |
@@ -155,6 +170,16 @@ Returns the updated `TenantDetail`. Audited.
 | ------ | --------------------------- | ------------------------------------ |
 | 404    | `TENANT_NOT_FOUND`          | No such tenant                       |
 | 422    | `INVALID_STATUS_TRANSITION` | Action not allowed from this status  |
+
+### `GET /platform/tenants/{id}/status-history`: status history
+
+SRS FR-TEN-05. Returns `TenantStatusHistoryEntry[]`, newest first, **not paged**: one `REGISTER`
+row (`fromStatus: null`, `toStatus` the starting status) written when the gym is registered, then
+one row per status change. Rows are never edited or deleted.
+
+| Status | code               | When           |
+| ------ | ------------------ | -------------- |
+| 404    | `TENANT_NOT_FOUND` | No such tenant |
 
 ## Branches (signed-in tenant)
 
@@ -200,7 +225,7 @@ Strings are trimmed, and blank counts as missing. Owner and branch emails are st
 | `code`                                  | required, 2–10 of A-Z 0-9 '-'                | `REQUIRED`, `INVALID_BRANCH_CODE`   |
 | `timezone`                              | IANA region, e.g. `Asia/Colombo`             | `REQUIRED` (PATCH null), `INVALID_TIMEZONE` |
 | `plan`, `startTrial`, `action`          | required, one of the listed values           | `REQUIRED`, `INVALID_FORMAT`        |
-| `reason`                                | required for `SUSPEND`/`CANCEL`, ≤ 500 chars | `REQUIRED`, `TOO_LONG`              |
+| `reason`                                | required for every status action, 1–500 chars | `REQUIRED`, `TOO_LONG`              |
 | `active` (PATCH)                        | boolean                                      | `REQUIRED` (null), `INVALID_FORMAT` |
 | query `status`, `plan`, `page`, `size`  | a listed value; `page` ≥ 0; `size` 1–100     | `INVALID_FORMAT`, `OUT_OF_RANGE`    |
 | query `sort`                            | `createdAt`, `name` or `slug`, `asc`/`desc`  | `INVALID_SORT`                      |

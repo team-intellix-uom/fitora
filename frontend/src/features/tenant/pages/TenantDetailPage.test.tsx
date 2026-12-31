@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { http } from 'msw';
 
-import { ATLAS_TENANT_ID, PULSE_TENANT_ID } from '@/mocks/db';
+import { ATLAS_TENANT_ID, PULSE_TENANT_ID, apiUrl, validationError } from '@/mocks/db';
+import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render';
 
 import { changeTenantStatus } from '../api';
@@ -53,8 +55,45 @@ describe('TenantDetailPage', () => {
       await screen.findByRole('alertdialog', { name: 'Activate Atlas Fitness?' }),
     );
     await user.click(activate.getByRole('button', { name: 'Activate gym' }));
+    expect(await activate.findByText('Give a reason')).toBeInTheDocument(); // FR-TEN-07
+    await user.type(activate.getByLabelText(/^Reason/), 'Invoice paid');
+    await user.click(activate.getByRole('button', { name: 'Activate gym' }));
     await waitFor(() => expect(button('Suspend')).toBeInTheDocument());
     expect(screen.queryByText(/^Reason:/)).not.toBeInTheDocument();
+
+    const history = within(screen.getByRole('table', { name: 'Status history' }));
+    await waitFor(() => expect(history.getAllByRole('row')).toHaveLength(4)); // header + 3
+    const [, latest, suspended, registered] = history.getAllByRole('row');
+    expect(within(latest!).getByText('Activated')).toBeInTheDocument();
+    expect(within(latest!).getByText('Invoice paid')).toBeInTheDocument();
+    expect(within(suspended!).getByText('Unpaid invoice INV-000123')).toBeInTheDocument();
+    expect(within(registered!).getByText('Registered')).toBeInTheDocument();
+  });
+
+  it('shows the status history, newest first', async () => {
+    await renderGym(PULSE_TENANT_ID, 'Pulse Studio');
+    const history = within(await screen.findByRole('table', { name: 'Status history' }));
+    expect(await history.findByText('Registered')).toBeInTheDocument();
+    for (const header of ['Date', 'Action', 'From', 'To', 'Reason']) {
+      expect(history.getByRole('columnheader', { name: header })).toBeInTheDocument();
+    }
+    expect(history.getByText('Trial')).toBeInTheDocument();
+  });
+
+  it("shows the server's reason error inline", async () => {
+    server.use(
+      http.patch(apiUrl('/platform/tenants/:id/status'), () =>
+        validationError([{ field: 'reason', code: 'REQUIRED', message: 'Give a reason' }]),
+      ),
+    );
+    const { user } = await renderGym(PULSE_TENANT_ID, 'Pulse Studio');
+    await user.click(button('Suspend')!);
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await user.type(dialog.getByRole('textbox'), 'Unpaid');
+    await user.click(dialog.getByRole('button', { name: 'Suspend gym' }));
+
+    expect(await dialog.findByText('Give a reason')).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument(); // stays open to fix it
   });
 
   it('cancels a gym for good', async () => {
@@ -77,9 +116,9 @@ describe('TenantDetailPage', () => {
     await changeTenantStatus(PULSE_TENANT_ID, { action: 'CANCEL', reason: 'Closed' });
 
     await user.click(button('Activate')!);
-    await user.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Activate gym' }),
-    );
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await user.type(dialog.getByLabelText(/^Reason/), 'Paid');
+    await user.click(dialog.getByRole('button', { name: 'Activate gym' }));
 
     expect(await screen.findByText("A cancelled gym can't be activated.")).toBeInTheDocument();
     expect(await screen.findByText('Reason: Closed')).toBeInTheDocument();

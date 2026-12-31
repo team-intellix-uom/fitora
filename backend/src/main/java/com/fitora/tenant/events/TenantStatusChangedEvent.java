@@ -11,7 +11,7 @@ import com.fitora.tenant.api.TenantStatus;
  * with {@code @TransactionalEventListener}. The auth module may use it to end the sessions of a
  * gym that is no longer operational ({@link TenantStatus#isOperational()}).
  *
- * @param reason the given reason for {@code SUSPEND} / {@code CANCEL}; {@code null} on activation
+ * @param reason the given reason; required for every action, so never {@code null}
  */
 public record TenantStatusChangedEvent(
         UUID tenantId,

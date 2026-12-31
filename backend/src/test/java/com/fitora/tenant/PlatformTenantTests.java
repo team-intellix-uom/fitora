@@ -225,16 +225,15 @@ class PlatformTenantTests extends TenantApiTestBase {
         assertProblem(changeStatus(id, "SUSPEND", "again"),
                 HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_STATUS_TRANSITION");
 
-        JsonNode active = changeStatus(id, "ACTIVATE", null).getBody();
+        JsonNode active = changeStatus(id, "ACTIVATE", "Invoice paid").getBody();
         assertThat(active.path("status").asText()).isEqualTo("ACTIVE");
         assertThat(active.path("subscription").path("currentPeriodEndsOn").asText())
                 .isEqualTo(today().plusMonths(1).toString());
-        assertThat(active.path("statusReason").asText()).as("kept")
-                .isEqualTo("Unpaid invoice INV-000123");
+        assertThat(active.path("statusReason").asText()).isEqualTo("Invoice paid");
         assertThat(active.path("statusChangedAt").asText())
                 .isGreaterThanOrEqualTo(suspended.path("statusChangedAt").asText());
 
-        assertProblem(changeStatus(id, "ACTIVATE", null),
+        assertProblem(changeStatus(id, "ACTIVATE", "again"),
                 HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_STATUS_TRANSITION");
 
         JsonNode cancelled = changeStatus(id, "CANCEL", "Gym closed").getBody();
@@ -250,7 +249,82 @@ class PlatformTenantTests extends TenantApiTestBase {
                 TenantStatus.SUSPENDED, TenantStatus.ACTIVE, TenantStatus.CANCELLED);
         assertThat(changes.get(0).previousStatus()).isEqualTo(TenantStatus.TRIAL);
         assertThat(changes.get(0).reason()).isEqualTo("Unpaid invoice INV-000123");
-        assertThat(changes.get(1).reason()).isNull();
+        assertThat(changes.get(1).reason()).isEqualTo("Invoice paid");
+    }
+
+    @Test
+    void everyActionNeedsAReason() {
+        String id = registered(registerBody()).path("id").asText();
+        for (String action : List.of("ACTIVATE", "SUSPEND", "CANCEL")) {
+            for (String reason : java.util.Arrays.asList(null, "", "   ")) {
+                JsonNode problem = assertProblem(changeStatus(id, action, reason),
+                        HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+                assertThat(fieldErrors(problem)).as("%s %s", action, reason)
+                        .containsExactly("reason:REQUIRED");
+            }
+        }
+        assertThat(admin(HttpMethod.GET, TENANTS + "/" + id, null).getBody()
+                .path("status").asText()).isEqualTo("TRIAL");
+        assertThat(history(id)).as("rejected changes leave no rows").hasSize(1);
+    }
+
+    @Test
+    void recordsARowPerChangeNewestFirst() {
+        String id = registered(registerBody()).path("id").asText();
+        String other = registered(registerBody()).path("id").asText();
+        changeStatus(id, "SUSPEND", "Unpaid invoice");
+        changeStatus(id, "ACTIVATE", " Invoice paid ");
+        assertProblem(changeStatus(id, "ACTIVATE", "twice"),
+                HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_STATUS_TRANSITION");
+        changeStatus(id, "CANCEL", "Gym closed");
+
+        JsonNode rows = history(id);
+        assertThat(rows).hasSize(4);
+        List<String> summary = new java.util.ArrayList<>();
+        rows.forEach(row -> summary.add(row.path("action").asText() + ":"
+                + row.path("fromStatus").asText(null) + ">" + row.path("toStatus").asText()
+                + ":" + row.path("reason").asText(null)));
+        assertThat(summary).containsExactly(
+                "CANCEL:ACTIVE>CANCELLED:Gym closed",
+                "ACTIVATE:SUSPENDED>ACTIVE:Invoice paid",
+                "SUSPEND:TRIAL>SUSPENDED:Unpaid invoice",
+                "REGISTER:null>TRIAL:null");
+        for (JsonNode row : rows) {
+            assertThat(row.path("id").asText()).isNotBlank();
+            assertThat(row.path("changedBy").isNull()).as("until auth").isTrue();
+            assertThat(row.path("changedAt").asText()).isNotBlank();
+        }
+        assertThat(rows.get(0).path("changedAt").asText()).isEqualTo(
+                admin(HttpMethod.GET, TENANTS + "/" + id, null).getBody()
+                        .path("statusChangedAt").asText());
+
+        assertThat(history(other)).as("only its own gym's rows").hasSize(1);
+        Integer ownRows = jdbc.queryForObject("select count(*) from tenant_status_history"
+                + " where tenant_id = ?::uuid", Integer.class, id);
+        assertThat(ownRows).as("saved with the gym's tenant_id").isEqualTo(4);
+    }
+
+    @Test
+    void historyOfAnUnknownGymIs404() {
+        assertProblem(admin(HttpMethod.GET, TENANTS + "/" + UUID.randomUUID() + "/status-history",
+                null), HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND");
+    }
+
+    @Test
+    void historyIsForSuperAdminsOnly() {
+        String id = registered(registerBody()).path("id").asText();
+        for (String role : List.of("OWNER", "RECEPTIONIST", "TRAINER", "FINANCE", "MEMBER")) {
+            assertProblem(call(role, null, null, HttpMethod.GET,
+                    TENANTS + "/" + id + "/status-history", null),
+                    HttpStatus.FORBIDDEN, "FORBIDDEN");
+        }
+    }
+
+    private JsonNode history(String id) {
+        ResponseEntity<JsonNode> response = admin(HttpMethod.GET,
+                TENANTS + "/" + id + "/status-history", null);
+        assertThat(response.getStatusCode()).as("%s", response.getBody()).isEqualTo(HttpStatus.OK);
+        return response.getBody();
     }
 
     @Test

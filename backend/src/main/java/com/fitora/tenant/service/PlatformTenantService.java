@@ -18,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fitora.common.api.TenantContext;
 import com.fitora.tenant.api.PlanCode;
 import com.fitora.tenant.api.TenantStatus;
 import com.fitora.tenant.domain.Branch;
@@ -25,10 +26,12 @@ import com.fitora.tenant.domain.FieldRules;
 import com.fitora.tenant.domain.Tenant;
 import com.fitora.tenant.domain.TenantOwner;
 import com.fitora.tenant.domain.TenantStatusAction;
+import com.fitora.tenant.domain.TenantStatusHistory;
 import com.fitora.tenant.events.TenantRegisteredEvent;
 import com.fitora.tenant.events.TenantStatusChangedEvent;
 import com.fitora.tenant.repository.BranchRepository;
 import com.fitora.tenant.repository.TenantRepository;
+import com.fitora.tenant.repository.TenantStatusHistoryRepository;
 import com.fitora.tenant.repository.TenantSpecifications;
 
 /**
@@ -41,14 +44,17 @@ public class PlatformTenantService {
 
     private final TenantRepository tenants;
     private final BranchRepository branches;
+    private final TenantStatusHistoryRepository history;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final ZoneId defaultZone;
 
     public PlatformTenantService(TenantRepository tenants, BranchRepository branches,
+            TenantStatusHistoryRepository history,
             ApplicationEventPublisher events, Clock clock, ZoneId defaultBusinessZone) {
         this.tenants = tenants;
         this.branches = branches;
+        this.history = history;
         this.events = events;
         this.clock = clock;
         this.defaultZone = defaultBusinessZone;
@@ -86,6 +92,8 @@ public class PlatformTenantService {
                 FieldRules.MAIN_BRANCH_CODE, tenant.getAddress(), tenant.getContactPhone(), null,
                 timezone, now);
         branches.saveAndFlush(main);
+        recordHistory(tenant.getId(),
+                TenantStatusHistory.registered(tenant.getStatus(), null, now));
 
         events.publishEvent(new TenantRegisteredEvent(tenant.getId(), tenant.getName(),
                 tenant.getSlug(), tenant.getPlan(), tenant.getStatus(), main.getId(),
@@ -139,13 +147,15 @@ public class PlatformTenantService {
      * Suspends, re-activates or cancels a gym and announces it with
      * {@link TenantStatusChangedEvent}.
      *
-     * @param reason required for {@code SUSPEND} and {@code CANCEL}, ignored for {@code ACTIVATE}
+     * Adds a status-history row in the same transaction.
+     *
+     * @param reason required for every action (SRS FR-TEN-07)
      * @throws TenantRuleException {@code 400} (reason missing), {@code 404 TENANT_NOT_FOUND} or
      *     {@code 422 INVALID_STATUS_TRANSITION}
      */
     public Tenant changeStatus(UUID tenantId, TenantStatusAction action, String reason) {
         String trimmedReason = FieldRules.trimToNull(reason);
-        if (action.requiresReason() && trimmedReason == null) {
+        if (trimmedReason == null) {
             throw TenantRuleException.validation(
                     List.of(new TenantRuleException.FieldProblem("reason", FieldRules.REQUIRED)));
         }
@@ -159,10 +169,34 @@ public class PlatformTenantService {
         LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(tenant.getTimezone())));
         tenant.changeStatus(action, next, trimmedReason, now, today);
         tenants.saveAndFlush(tenant);
+        recordHistory(tenant.getId(),
+                TenantStatusHistory.changed(action, previous, next, trimmedReason, null, now));
         // TODO(F6): AuditService.record(...) once common's audit trail is merged.
         events.publishEvent(new TenantStatusChangedEvent(tenant.getId(), previous, next,
-                action.requiresReason() ? trimmedReason : null, now));
+                trimmedReason, now));
         return tenant;
+    }
+
+    /**
+     * A gym's status history, newest first (SRS FR-TEN-05).
+     *
+     * @throws TenantRuleException {@code 404 TENANT_NOT_FOUND}
+     */
+    @Transactional(readOnly = true)
+    public List<TenantStatusHistory> statusHistory(UUID tenantId) {
+        get(tenantId);
+        return history.findAllOfTenant(tenantId);
+    }
+
+    /**
+     * Saves a history row of {@code tenantId}. The Super Admin has no tenant, so the row gets its
+     * tenant from {@link TenantContext} bound here.
+     */
+    private void recordHistory(UUID tenantId, TenantStatusHistory row) {
+        // TODO(F5): changedBy = the signed-in Super Admin's user id once auth provides it.
+        try (TenantContext.Scope scope = TenantContext.enter(tenantId)) {
+            history.saveAndFlush(row);
+        }
     }
 
     private Instant now() {

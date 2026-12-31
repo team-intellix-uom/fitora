@@ -16,6 +16,7 @@ import type {
   RegisterTenantRequest,
   TenantDetail,
   TenantSearchParams,
+  TenantStatusHistoryEntry,
   TenantSummary,
   UpdateBranchRequest,
 } from './types';
@@ -25,6 +26,7 @@ const tenantKeys = {
   list: (params: TenantSearchParams) => qk.platform.list({ ...params }),
   detail: (id: UUID) => qk.platform.detail(id),
   branches: (id: UUID) => [...qk.platform.detail(id), 'branches'] as const,
+  statusHistory: (id: UUID) => [...qk.platform.detail(id), 'status-history'] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -45,6 +47,13 @@ export async function getTenant(id: UUID) {
 
 export async function listTenantBranches(id: UUID) {
   const { data } = await apiClient.get<Branch[]>(`/platform/tenants/${id}/branches`);
+  return data;
+}
+
+export async function listTenantStatusHistory(id: UUID) {
+  const { data } = await apiClient.get<TenantStatusHistoryEntry[]>(
+    `/platform/tenants/${id}/status-history`,
+  );
   return data;
 }
 
@@ -99,6 +108,15 @@ export function useTenantBranchesQuery(id: UUID) {
   return useQuery({
     queryKey: tenantKeys.branches(id),
     queryFn: () => listTenantBranches(id),
+    meta: { silent: true },
+  });
+}
+
+/** Newest first; refreshed after every status change (it lives under the gym's detail key). */
+export function useTenantStatusHistoryQuery(id: UUID) {
+  return useQuery({
+    queryKey: tenantKeys.statusHistory(id),
+    queryFn: () => listTenantStatusHistory(id),
     meta: { silent: true },
   });
 }

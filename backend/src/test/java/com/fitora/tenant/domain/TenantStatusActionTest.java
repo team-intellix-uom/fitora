@@ -41,13 +41,6 @@ class TenantStatusActionTest {
     }
 
     @Test
-    void onlySuspendAndCancelNeedAReason() {
-        assertThat(TenantStatusAction.ACTIVATE.requiresReason()).isFalse();
-        assertThat(TenantStatusAction.SUSPEND.requiresReason()).isTrue();
-        assertThat(TenantStatusAction.CANCEL.requiresReason()).isTrue();
-    }
-
-    @Test
     void operationalMeansTrialOrActive() {
         assertThat(TRIAL.isOperational()).isTrue();
         assertThat(ACTIVE.isOperational()).isTrue();
@@ -72,9 +65,9 @@ class TenantStatusActionTest {
         assertThat(trial.getSubscription().getTrialEndsOn()).isNull();
         assertThat(trial.getStatusReason()).isEqualTo("Unpaid");
 
-        trial.changeStatus(TenantStatusAction.ACTIVATE, ACTIVE, null, now, later);
+        trial.changeStatus(TenantStatusAction.ACTIVATE, ACTIVE, "Paid", now, later);
         assertThat(trial.getSubscription().getCurrentPeriodEndsOn()).isEqualTo(later.plusMonths(1));
-        assertThat(trial.getStatusReason()).as("kept after activation").isEqualTo("Unpaid");
+        assertThat(trial.getStatusReason()).as("the latest reason").isEqualTo("Paid");
         assertThat(trial.getSubscription().getStartedOn()).isEqualTo(start);
 
         Tenant active = Tenant.register(UUID.randomUUID(), "Gym", "gym2", "+94771234567",

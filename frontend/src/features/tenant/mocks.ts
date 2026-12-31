@@ -10,6 +10,7 @@
  *   22 made-up gyms in every status, so the list has two pages. Those 22 live only here:
  *   other features keep seeing the two gyms of @/mocks/db. Branches added or renamed on
  *   the Branches page are copied to `db.branches`, so other features accept them.
+ * History: every gym has a REGISTER entry, and every mocked status change adds one.
  */
 import { http, HttpResponse, type HttpHandler } from 'msw';
 
@@ -60,11 +61,13 @@ import {
   type TenantDetail,
   type TenantStatus,
   type TenantStatusAction,
+  type TenantStatusHistoryEntry,
   type TenantSummary,
 } from './types';
 
 type StoredTenant = Omit<TenantDetail, 'branchCount'>;
 type StoredBranch = Branch & { tenantId: UUID };
+type StoredHistory = TenantStatusHistoryEntry & { tenantId: UUID };
 type Json = Record<string, unknown>;
 
 const DAY = 24 * 60 * 60_000;
@@ -213,6 +216,9 @@ const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 function createTenantMocks(): HttpHandler[] {
   let tenants: StoredTenant[] = [];
   let branches: StoredBranch[] = [];
+  let history: StoredHistory[] = [];
+  // Its own counter, so the gyms and branches keep the ids they had before history existed.
+  let historySeq = 0;
   let seq = 0;
 
   const newId = (prefix: string) => {
@@ -239,8 +245,33 @@ function createTenantMocks(): HttpHandler[] {
     reason?: string;
   }
 
+  function addHistory(tenantId: UUID, entry: Omit<TenantStatusHistoryEntry, 'id' | 'changedBy'>) {
+    historySeq += 1;
+    const id = `55555555-0000-0000-0000-${String(historySeq).padStart(12, '0')}`;
+    history.push({ ...entry, id, tenantId, changedBy: null });
+  }
+
   function seedGym(g: GymSeed) {
     const createdAt = daysAgo(g.registeredDaysAgo);
+    const changedAt = g.reason ? daysAgo(1) : createdAt;
+    // A suspended or cancelled gym was registered active, then changed a day ago.
+    const registeredAs: TenantStatus = g.status === 'TRIAL' ? 'TRIAL' : 'ACTIVE';
+    addHistory(g.id, {
+      action: 'REGISTER',
+      fromStatus: null,
+      toStatus: registeredAs,
+      reason: null,
+      changedAt: createdAt,
+    });
+    if (g.status !== registeredAs) {
+      addHistory(g.id, {
+        action: g.status === 'CANCELLED' ? 'CANCEL' : 'SUSPEND',
+        fromStatus: registeredAs,
+        toStatus: g.status,
+        reason: g.reason ?? null,
+        changedAt,
+      });
+    }
     tenants.push({
       id: g.id,
       name: g.name,
@@ -261,7 +292,7 @@ function createTenantMocks(): HttpHandler[] {
           g.status === 'TRIAL' ? dayFromToday({ days: TRIAL_DAYS - g.registeredDaysAgo }) : null,
         currentPeriodEndsOn: g.status === 'TRIAL' ? null : dayFromToday({ days: 20 }),
       },
-      statusChangedAt: g.reason ? daysAgo(1) : createdAt,
+      statusChangedAt: changedAt,
       statusReason: g.reason ?? null,
     });
   }
@@ -286,6 +317,8 @@ function createTenantMocks(): HttpHandler[] {
   function seed() {
     tenants = [];
     branches = [];
+    history = [];
+    historySeq = 0;
     seq = 0;
 
     seedGym({
@@ -592,6 +625,13 @@ function createTenantMocks(): HttpHandler[] {
         statusReason: null,
       };
       tenants.push(tenant);
+      addHistory(tenant.id, {
+        action: 'REGISTER',
+        fromStatus: null,
+        toStatus: status,
+        reason: null,
+        changedAt: now,
+      });
       seedBranch(
         tenant.id,
         newId('44444444'),
@@ -619,6 +659,20 @@ function createTenantMocks(): HttpHandler[] {
       return HttpResponse.json(branchesOfGym(tenant.id).map(toBranch));
     }),
 
+    http.get(apiUrl('/platform/tenants/:id/status-history'), ({ request, params }) => {
+      const caller = authorize(request, ['SUPER_ADMIN']);
+      if (caller instanceof Response) return caller;
+      const tenant = tenants.find((t) => t.id === params.id);
+      if (!tenant) return tenantNotFound();
+      // Newest first; entries of the same moment keep the order they were added in, reversed.
+      const rows = history
+        .map((row, index) => ({ row, index }))
+        .filter(({ row }) => row.tenantId === tenant.id)
+        .sort((a, b) => compare(b.row.changedAt, a.row.changedAt) || b.index - a.index)
+        .map(({ row: { tenantId: _tenantId, ...entry } }) => entry);
+      return HttpResponse.json(rows);
+    }),
+
     http.patch(apiUrl('/platform/tenants/:id/status'), async ({ request, params }) => {
       const caller = authorize(request, ['SUPER_ADMIN']);
       if (caller instanceof Response) return caller;
@@ -631,7 +685,7 @@ function createTenantMocks(): HttpHandler[] {
       }
       const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
       if (reason.length > REASON_MAX) return invalid(['reason', 'TOO_LONG']);
-      if (action !== 'ACTIVATE' && !reason) return invalid(['reason', 'REQUIRED']);
+      if (!reason) return invalid(['reason', 'REQUIRED']);
 
       const tenant = tenants.find((t) => t.id === params.id);
       if (!tenant) return tenantNotFound();
@@ -644,9 +698,17 @@ function createTenantMocks(): HttpHandler[] {
       }
 
       const status = NEXT_STATUS[action];
+      const changedAt = new Date().toISOString();
+      addHistory(tenant.id, {
+        action,
+        fromStatus: tenant.status,
+        toStatus: status,
+        reason,
+        changedAt,
+      });
       tenant.status = status;
-      tenant.statusChangedAt = new Date().toISOString();
-      if (action !== 'ACTIVATE') tenant.statusReason = reason;
+      tenant.statusChangedAt = changedAt;
+      tenant.statusReason = reason;
       tenant.subscription = {
         ...tenant.subscription,
         status,

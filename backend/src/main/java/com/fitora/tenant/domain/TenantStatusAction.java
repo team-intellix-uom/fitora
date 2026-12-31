@@ -31,9 +31,4 @@ public enum TenantStatusAction {
         };
         return Optional.ofNullable(next);
     }
-
-    /** {@code SUSPEND} and {@code CANCEL} need a reason; it is ignored for {@code ACTIVATE}. */
-    public boolean requiresReason() {
-        return this != ACTIVATE;
-    }
 }

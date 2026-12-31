@@ -62,7 +62,7 @@ public class Tenant {
     @Column(name = "status_changed_at", nullable = false)
     private Instant statusChangedAt;
 
-    /** The last {@code SUSPEND} / {@code CANCEL} reason; kept after re-activation. */
+    /** Reason of the last status change; the full list is in {@code tenant_status_history}. */
     @Column(name = "status_reason", length = FieldRules.REASON_MAX)
     private String statusReason;
 
@@ -108,7 +108,7 @@ public class Tenant {
     /**
      * Applies an allowed status change ({@link TenantStatusAction#nextStatus}).
      *
-     * @param reason stored for {@code SUSPEND} and {@code CANCEL}, ignored for {@code ACTIVATE}
+     * @param reason why; required for every action and kept as the latest reason
      * @param today business date in the gym's time zone
      */
     public void changeStatus(TenantStatusAction action, TenantStatus next, String reason,
@@ -116,9 +116,7 @@ public class Tenant {
         subscription = subscription.after(action, next, today);
         status = next;
         statusChangedAt = now;
-        if (action.requiresReason()) {
-            statusReason = reason;
-        }
+        statusReason = reason;
         updatedAt = now;
     }
 

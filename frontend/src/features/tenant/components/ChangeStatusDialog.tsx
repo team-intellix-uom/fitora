@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 
-import { Button, ConfirmDialog, FormField, Modal, toast } from '@/components/ui';
+import { Button, FormField, Modal, toast } from '@/components/ui';
 import { applyFieldErrors } from '@/lib/api/errors';
 
 import { useChangeTenantStatusMutation } from '../api';
@@ -19,50 +19,39 @@ interface ChangeStatusDialogProps {
   onClose: () => void;
 }
 
-const REASON_COPY = {
-  SUSPEND: {
-    verb: 'Suspend',
-    description: 'Nobody from this gym can sign in until you activate it again.',
-  },
-  CANCEL: {
-    verb: 'Cancel',
-    description: "This is final: a cancelled gym can't be activated again.",
-  },
-} as const;
-
-/** Confirms PATCH /platform/tenants/{id}/status; suspend and cancel need a reason. */
-export function ChangeStatusDialog({ gym, action, onClose }: ChangeStatusDialogProps) {
-  if (action === null) return null;
-  return action === 'ACTIVATE' ? (
-    <ActivateDialog gym={gym} onClose={onClose} />
-  ) : (
-    <ReasonDialog key={action} gym={gym} action={action} onClose={onClose} />
-  );
+function copyOf(action: TenantStatusAction, gym: TenantDetail) {
+  switch (action) {
+    case 'ACTIVATE':
+      return {
+        verb: 'Activate',
+        variant: 'primary',
+        description:
+          gym.status === 'TRIAL'
+            ? 'The trial ends and a paid period of one month starts today.'
+            : 'Its people can sign in again, and a paid period of one month starts today.',
+      } as const;
+    case 'SUSPEND':
+      return {
+        verb: 'Suspend',
+        variant: 'destructive',
+        description: 'Nobody from this gym can sign in until you activate it again.',
+      } as const;
+    case 'CANCEL':
+      return {
+        verb: 'Cancel',
+        variant: 'destructive',
+        description: "This is final: a cancelled gym can't be activated again.",
+      } as const;
+  }
 }
 
-const showDone = (gym: TenantDetail) =>
-  toast.success(`${gym.name} is now ${TENANT_STATUS_BADGE[gym.status].label.toLowerCase()}`);
-
-function ActivateDialog({ gym, onClose }: { gym: TenantDetail; onClose: () => void }) {
-  const change = useChangeTenantStatusMutation(gym.id);
-  return (
-    <ConfirmDialog
-      open
-      title={`Activate ${gym.name}?`}
-      description={
-        gym.status === 'TRIAL'
-          ? 'The trial ends and a paid period of one month starts today.'
-          : 'Its people can sign in again, and a paid period of one month starts today.'
-      }
-      confirmLabel="Activate gym"
-      loading={change.isPending}
-      onCancel={onClose}
-      onConfirm={() =>
-        // A failure is shown as a toast, and the page reloads the gym's real status.
-        change.mutate({ action: 'ACTIVATE' }, { onSuccess: showDone, onSettled: onClose })
-      }
-    />
-  );
+/**
+ * Confirms PATCH /platform/tenants/{id}/status. Every action needs a reason (FR-TEN-07); it is
+ * kept in the gym's status history.
+ */
+export function ChangeStatusDialog({ gym, action, onClose }: ChangeStatusDialogProps) {
+  if (action === null) return null;
+  return <ReasonDialog key={action} gym={gym} action={action} onClose={onClose} />;
 }
 
 function ReasonDialog({
@@ -71,11 +60,11 @@ function ReasonDialog({
   onClose,
 }: {
   gym: TenantDetail;
-  action: keyof typeof REASON_COPY;
+  action: TenantStatusAction;
   onClose: () => void;
 }) {
   const formId = useId();
-  const { verb, description } = REASON_COPY[action];
+  const { verb, variant, description } = copyOf(action, gym);
   const change = useChangeTenantStatusMutation(gym.id);
   const form = useForm<StatusReasonForm>({
     resolver: zodResolver(statusReasonSchema),
@@ -87,11 +76,14 @@ function ReasonDialog({
       { action, reason },
       {
         onSuccess: (saved) => {
-          showDone(saved);
+          toast.success(
+            `${saved.name} is now ${TENANT_STATUS_BADGE[saved.status].label.toLowerCase()}`,
+          );
           onClose();
         },
         onError: (error) => {
-          // Without field errors the global handler has shown a toast already.
+          // Field errors (e.g. reason REQUIRED) stay inline; otherwise the global handler
+          // has shown a toast already, and the page reloads the gym's real status.
           if (!applyFieldErrors(form, error)) onClose();
         },
       },
@@ -110,12 +102,9 @@ function ReasonDialog({
           <Button variant="secondary" onClick={onClose} disabled={change.isPending}>
             Go back
           </Button>
-          <Button
-            type="submit"
-            form={formId}
-            variant="destructive"
-            loading={change.isPending}
-          >{`${verb} gym`}</Button>
+          <Button type="submit" form={formId} variant={variant} loading={change.isPending}>
+            {`${verb} gym`}
+          </Button>
         </>
       }
     >
@@ -123,7 +112,7 @@ function ReasonDialog({
         <FormField
           label="Reason"
           required
-          hint="Shown on the gym's page."
+          hint="Kept in the gym's status history."
           error={form.formState.errors.reason?.message}
         >
           <Textarea {...form.register('reason')} />
