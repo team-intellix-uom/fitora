@@ -25,6 +25,11 @@ function toHundredths(value: number): number {
   return Math.sign(value) * Math.round(Number((Math.abs(value) * 100).toFixed(4)));
 }
 
+/** Money and percents carry at most 2 decimals (docs/api/training.md#conventions). */
+export function hasTwoDecimals(value: number): boolean {
+  return Number.isFinite(value) && Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
+}
+
 /**
  * Package price maths (docs/api/training.md#package-maths). Runs in integer cents
  * and basis points, so HALF_UP rounding is exact; the API boundary uses LKR numbers.
@@ -34,6 +39,12 @@ export function packagePricing(price: number, taxRatePercent: number) {
   const basis = subtotal * toHundredths(taxRatePercent);
   const tax = Math.floor((2 * basis + 10_000) / 20_000); // basis / 10 000, half up
   return { subtotal: subtotal / 100, taxAmount: tax / 100, total: (subtotal + tax) / 100 };
+}
+
+/** Display only: total (incl. tax) per session, rounded to the cent. */
+export function pricePerSession(total: number, sessionCount: number): number {
+  if (sessionCount < 1) return 0;
+  return Math.round(toHundredths(total) / sessionCount) / 100;
 }
 
 /** Last valid day: validFrom counts as day 1. */

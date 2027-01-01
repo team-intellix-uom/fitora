@@ -101,6 +101,14 @@ describe('Trainers list', () => {
     expect(names()).toHaveLength(4);
   });
 
+  it.each<Role>(['OWNER', 'RECEPTIONIST'])('links %s to the PT packages', async (role) => {
+    await renderList(ROUTE, role);
+    expect(screen.getByRole('link', { name: 'PT packages' })).toHaveAttribute(
+      'href',
+      '/app/trainers/packages',
+    );
+  });
+
   it('turns trainers away', async () => {
     renderApp({ route: ROUTE, user: signInAs('TRAINER') });
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument();

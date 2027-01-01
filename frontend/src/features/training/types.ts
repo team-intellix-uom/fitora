@@ -50,6 +50,12 @@ export const TRAINING_ERROR_CODES = {
   leaveHasBookings: 'LEAVE_HAS_BOOKINGS',
   unsupportedFileType: 'UNSUPPORTED_FILE_TYPE',
   fileTooLarge: 'FILE_TOO_LARGE',
+  packageNameTaken: 'PACKAGE_NAME_TAKEN',
+  packageArchived: 'PACKAGE_ARCHIVED',
+  packageInUse: 'PACKAGE_IN_USE',
+  startDateInPast: 'START_DATE_IN_PAST',
+  memberArchived: 'MEMBER_ARCHIVED',
+  memberNotFound: 'MEMBER_NOT_FOUND',
 } as const;
 
 // ---------------------------------------------------------------------------

@@ -40,3 +40,21 @@ export function trainerPermissions(
 /** Only the owner adds trainer profiles. */
 export const canAddTrainer = (user: Pick<AuthUser, 'role'> | null | undefined) =>
   user?.role === 'OWNER';
+
+export interface PackagePermissions {
+  /** Create, edit, archive, restore and delete packages. */
+  canManage: boolean;
+  /** Sell a package to a member. */
+  canSell: boolean;
+}
+
+/** FINANCE (and anyone else who can open the page) only reads. */
+export function packagePermissions(
+  user: Pick<AuthUser, 'role'> | null | undefined,
+): PackagePermissions {
+  const role = user?.role;
+  return {
+    canManage: role === 'OWNER',
+    canSell: role === 'OWNER' || role === 'RECEPTIONIST',
+  };
+}

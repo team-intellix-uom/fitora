@@ -26,6 +26,7 @@ import {
   SLOT_STEP_MINUTES,
   computeFreeSlots,
   findAvailabilityOverlaps,
+  hasTwoDecimals,
   insideOpeningHours,
   isLateCancel,
   lateCancelAtOf,
@@ -863,7 +864,6 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const optionalText = (v: unknown) => text(v) || null;
-const hasTwoDecimals = (v: number) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6;
 
 const rule = (status: 409 | 422, code: string, message: string, fieldErrors: FieldError[] = []) =>
   problem({ status, code, message, fieldErrors });

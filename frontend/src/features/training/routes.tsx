@@ -1,8 +1,8 @@
-import { Dumbbell, IdCard, UserCog } from 'lucide-react';
+import { Dumbbell, IdCard, Package, UserCog } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
 import type { Role } from '@/lib/auth';
-import type { FeatureModule } from '@/lib/router';
+import type { FeatureModule, NavItem } from '@/lib/router';
 
 import { TRAINING_PATHS } from './paths';
 
@@ -18,6 +18,9 @@ const TRAINER_PROFILE_ROLES = [
   'TRAINER',
 ] as const satisfies readonly Role[];
 const MY_PROFILE_ROLES = ['TRAINER'] as const satisfies readonly Role[];
+/** PT packages: the owner manages, reception sells, finance reads. */
+const PACKAGE_READ_ROLES = ['OWNER', 'RECEPTIONIST', 'FINANCE'] as const satisfies readonly Role[];
+const SELL_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -35,6 +38,16 @@ export const routes: FeatureModule['routes'] = {
       path: TRAINING_PATHS.myProfile,
       page: () => import('./pages/TrainerProfilePage'),
       roles: MY_PROFILE_ROLES,
+    },
+    {
+      path: TRAINING_PATHS.packages,
+      page: () => import('./pages/PtPackagesPage'),
+      roles: PACKAGE_READ_ROLES,
+    },
+    {
+      path: TRAINING_PATHS.sellPackage,
+      page: () => import('./pages/SellPtPackagePage'),
+      roles: SELL_ROLES,
     },
     {
       path: TRAINING_PATHS.profilePattern,
@@ -68,4 +81,17 @@ export const nav: FeatureModule['nav'] = {
       order: 240,
     },
   ],
+};
+
+/**
+ * Sidebar item for the PT packages page, not in `nav` yet: router.test.tsx pins the
+ * menus (Request to Member 4 in docs/contracts.md, 2026-12-31). Add it to `nav.staff`
+ * once that is settled; until then the Trainers page links here.
+ */
+export const PT_PACKAGES_NAV_ITEM: NavItem = {
+  label: 'PT packages',
+  path: TRAINING_PATHS.packages,
+  icon: Package,
+  roles: PACKAGE_READ_ROLES,
+  order: 241,
 };

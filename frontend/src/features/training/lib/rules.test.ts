@@ -3,12 +3,14 @@ import type { AvailabilitySlot, OpeningHours } from '../types';
 import {
   computeFreeSlots,
   findAvailabilityOverlaps,
+  hasTwoDecimals,
   insideOpeningHours,
   isLateCancel,
   lateCancelAtOf,
   packageBalance,
   packagePricing,
   packageStatus,
+  pricePerSession,
   validUntilOf,
 } from './rules';
 import { dayOfWeekOf, instantAt, localPartsOf, nextDateOn } from './time';
@@ -55,6 +57,19 @@ describe('package maths', () => {
       total: 383.3,
     });
     expect(packagePricing(12500, 0).total).toBe(12500);
+  });
+
+  it('works out the price per session to the cent', () => {
+    expect(pricePerSession(43050, 20)).toBe(2152.5);
+    expect(pricePerSession(100, 3)).toBe(33.33);
+    expect(pricePerSession(0, 5)).toBe(0);
+  });
+
+  it('accepts at most 2 decimals', () => {
+    expect(hasTwoDecimals(23000)).toBe(true);
+    expect(hasTwoDecimals(0.1 + 0.2)).toBe(true);
+    expect(hasTwoDecimals(12.345)).toBe(false);
+    expect(hasTwoDecimals(Number.NaN)).toBe(false);
   });
 });
 

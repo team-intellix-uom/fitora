@@ -13,6 +13,13 @@ import { qk } from '@/lib/query/queryKeys';
 import type {
   CreateLeaveRequest,
   CreateTrainerRequest,
+  MemberPtPackage,
+  MemberPtPackageStatus,
+  MemberRef,
+  PtPackage,
+  PtPackageListParams,
+  PtPackageRequest,
+  SellPtPackageRequest,
   Trainer,
   TrainerAvailability,
   TrainerCandidate,
@@ -38,6 +45,15 @@ export const trainingKeys = {
   leave: (id: UUID, from?: string) => [...qk.training.all, 'trainers', id, 'leave', from] as const,
   assignedMembers: (id: UUID, page: number) =>
     [...qk.training.all, 'trainers', id, 'assigned-members', page] as const,
+  packages: () => [...qk.training.all, 'packages'] as const,
+  packageList: (params: PtPackageListParams) =>
+    [...qk.training.all, 'packages', 'list', params] as const,
+  /** Every member's PT packages (a sale changes them). */
+  allMemberPackages: () => [...qk.training.all, 'member-packages'] as const,
+  memberPackages: (memberId: UUID, status?: MemberPtPackageStatus) =>
+    [...qk.training.all, 'member-packages', memberId, status] as const,
+  memberSearch: (term: string) => [...qk.training.all, 'member-search', term] as const,
+  memberRef: (id: UUID) => [...qk.training.all, 'member-ref', id] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -281,5 +297,189 @@ export function useAssignedMembersQuery(trainerId: UUID | undefined, page: numbe
     enabled: !!trainerId,
     placeholderData: keepPreviousData,
     meta: { silent: true },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// PT packages
+// ---------------------------------------------------------------------------
+
+/** Active packages offered on the sell page (the API caps `size` at 100). */
+export const PACKAGES_FOR_SALE_SIZE = 100;
+
+export async function getPtPackages(params: PtPackageListParams): Promise<PageResponse<PtPackage>> {
+  const { data } = await apiClient.get<PageResponse<PtPackage>>('/pt-packages', { params });
+  return data;
+}
+
+/** Silent: the page renders its own error state. Keeps the old page while paging. */
+export function usePtPackagesQuery(params: PtPackageListParams) {
+  return useQuery({
+    queryKey: trainingKeys.packageList(params),
+    queryFn: () => getPtPackages(params),
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+/** Silent: the sell page renders its own error state. */
+export function usePtPackagesForSaleQuery() {
+  const params: PtPackageListParams = { active: true, size: PACKAGES_FOR_SALE_SIZE };
+  return useQuery({
+    queryKey: trainingKeys.packageList(params),
+    queryFn: async () => (await getPtPackages(params)).content,
+    meta: { silent: true },
+  });
+}
+
+export async function createPtPackage(body: PtPackageRequest): Promise<PtPackage> {
+  const { data } = await apiClient.post<PtPackage>('/pt-packages', body);
+  return data;
+}
+
+export async function updatePtPackage(id: UUID, body: PtPackageRequest): Promise<PtPackage> {
+  const { data } = await apiClient.put<PtPackage>(`/pt-packages/${id}`, body);
+  return data;
+}
+
+export async function archivePtPackage(id: UUID): Promise<PtPackage> {
+  const { data } = await apiClient.post<PtPackage>(`/pt-packages/${id}/archive`);
+  return data;
+}
+
+export async function restorePtPackage(id: UUID): Promise<PtPackage> {
+  const { data } = await apiClient.post<PtPackage>(`/pt-packages/${id}/restore`);
+  return data;
+}
+
+export async function deletePtPackage(id: UUID): Promise<void> {
+  await apiClient.delete(`/pt-packages/${id}`);
+}
+
+function useInvalidatePackages() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: trainingKeys.packages() });
+}
+
+/** Create (no `id`) or edit. Silent: the drawer shows field errors and a banner. */
+export function useSavePtPackageMutation() {
+  const invalidate = useInvalidatePackages();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: UUID; body: PtPackageRequest }) =>
+      id ? updatePtPackage(id, body) : createPtPackage(body),
+    meta: { silent: true },
+    onSuccess: invalidate,
+  });
+}
+
+/** Archive or restore. Errors use the global toast. */
+export function useSetPtPackageArchivedMutation() {
+  const invalidate = useInvalidatePackages();
+  return useMutation({
+    mutationFn: ({ id, archived }: { id: UUID; archived: boolean }) =>
+      archived ? archivePtPackage(id) : restorePtPackage(id),
+    onSuccess: invalidate,
+  });
+}
+
+/** Silent: the page explains PACKAGE_IN_USE. */
+export function useDeletePtPackageMutation() {
+  const invalidate = useInvalidatePackages();
+  return useMutation({
+    mutationFn: deletePtPackage,
+    meta: { silent: true },
+    onSuccess: invalidate,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Members (Module 4, docs/api/members.md) — for the sell flow's member step
+// ---------------------------------------------------------------------------
+
+const MEMBER_SEARCH_SIZE = 10;
+
+const toMemberRef = (m: MemberSummary): MemberRef => ({
+  id: m.id,
+  memberNumber: m.memberNumber,
+  fullName: `${m.firstName} ${m.lastName}`,
+});
+
+export async function searchMembers(search: string): Promise<MemberRef[]> {
+  const { data } = await apiClient.get<PageResponse<MemberSummary>>('/members', {
+    params: { search, size: MEMBER_SEARCH_SIZE },
+  });
+  return data.content.map(toMemberRef);
+}
+
+/** Silent: the picker shows its own error line. */
+export function useMemberSearchQuery(search: string) {
+  const term = search.trim();
+  return useQuery({
+    queryKey: trainingKeys.memberSearch(term),
+    queryFn: () => searchMembers(term),
+    enabled: term.length > 0,
+    meta: { silent: true },
+  });
+}
+
+export async function getMemberRef(id: UUID): Promise<MemberRef> {
+  const { data } = await apiClient.get<MemberSummary>(`/members/${id}`);
+  return toMemberRef(data);
+}
+
+/** Prefills `?memberId=` on the sell page. Silent: the page falls back to the picker. */
+export function useMemberRefQuery(id: UUID | null) {
+  return useQuery({
+    queryKey: trainingKeys.memberRef(id ?? ''),
+    queryFn: () => getMemberRef(id as UUID),
+    enabled: !!id,
+    meta: { silent: true },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Member packages
+// ---------------------------------------------------------------------------
+
+export async function getMemberPtPackages(
+  memberId: UUID,
+  status?: MemberPtPackageStatus,
+): Promise<MemberPtPackage[]> {
+  const { data } = await apiClient.get<MemberPtPackage[]>(`/members/${memberId}/pt-packages`, {
+    params: { status },
+  });
+  return data;
+}
+
+/** Silent: callers show their own state (the sell page just leaves the hint out). */
+export function useMemberPtPackagesQuery(memberId: UUID | null, status?: MemberPtPackageStatus) {
+  return useQuery({
+    queryKey: trainingKeys.memberPackages(memberId ?? '', status),
+    queryFn: () => getMemberPtPackages(memberId as UUID, status),
+    enabled: !!memberId,
+    meta: { silent: true },
+  });
+}
+
+/** Selling branch: the X-Branch-Id header (the selected branch). */
+export async function sellPtPackage(body: SellPtPackageRequest): Promise<MemberPtPackage> {
+  const { data } = await apiClient.post<MemberPtPackage>('/member-pt-packages', body);
+  return data;
+}
+
+/** Silent: the sell page puts errors on fields or in a banner. */
+export function useSellPtPackageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: sellPtPackage,
+    meta: { silent: true },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: trainingKeys.allMemberPackages() }),
+        // soldCount changes.
+        queryClient.invalidateQueries({ queryKey: trainingKeys.packages() }),
+        // The sale created an invoice.
+        queryClient.invalidateQueries({ queryKey: qk.billing.all }),
+      ]),
   });
 }

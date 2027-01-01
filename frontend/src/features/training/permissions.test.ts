@@ -1,7 +1,7 @@
 import { createMockUser } from '@/lib/auth/mockAuth';
 
 import { MOCK_TRAINERS } from './mocks';
-import { canAddTrainer, trainerPermissions } from './permissions';
+import { canAddTrainer, packagePermissions, trainerPermissions } from './permissions';
 
 describe('trainerPermissions', () => {
   const owner = createMockUser('OWNER');
@@ -37,5 +37,20 @@ describe('trainerPermissions', () => {
     expect(Object.values(trainerPermissions(reception, MOCK_TRAINERS.kasun))).not.toContain(true);
     expect(canAddTrainer(reception)).toBe(false);
     expect(Object.values(trainerPermissions(null, MOCK_TRAINERS.kasun))).not.toContain(true);
+  });
+});
+
+describe('packagePermissions', () => {
+  it('lets the owner manage and sell, reception sell, and finance only read', () => {
+    expect(packagePermissions(createMockUser('OWNER'))).toEqual({ canManage: true, canSell: true });
+    expect(packagePermissions(createMockUser('RECEPTIONIST'))).toEqual({
+      canManage: false,
+      canSell: true,
+    });
+    expect(packagePermissions(createMockUser('FINANCE'))).toEqual({
+      canManage: false,
+      canSell: false,
+    });
+    expect(packagePermissions(null)).toEqual({ canManage: false, canSell: false });
   });
 });

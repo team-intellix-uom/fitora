@@ -1,4 +1,4 @@
-import { SearchX, UserCog, UserPlus, UserRound } from 'lucide-react';
+import { Package, SearchX, UserCog, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/common';
 import {
   Avatar,
   Button,
+  buttonVariants,
   DataTable,
   EmptyState,
   FormField,
@@ -162,14 +163,24 @@ export default function TrainersPage() {
         eyebrow={`Module ${featureMeta.module} · ${featureMeta.name}`}
         description="Personal trainers, where they work and who is away today."
         actions={
-          canAdd && (
-            <Button
-              leftIcon={<UserPlus aria-hidden="true" className="h-4 w-4" />}
-              onClick={() => setAdding(true)}
+          <div className="flex flex-wrap gap-2">
+            {/* Until the sidebar has "PT packages" (see PT_PACKAGES_NAV_ITEM in routes.tsx). */}
+            <Link
+              to={TRAINING_PATHS.packages}
+              className={buttonVariants({ variant: canAdd ? 'secondary' : 'primary' })}
             >
-              Add trainer
-            </Button>
-          )
+              <Package aria-hidden="true" className="h-4 w-4" />
+              PT packages
+            </Link>
+            {canAdd && (
+              <Button
+                leftIcon={<UserPlus aria-hidden="true" className="h-4 w-4" />}
+                onClick={() => setAdding(true)}
+              >
+                Add trainer
+              </Button>
+            )}
+          </div>
         }
       />
       <section aria-label="Trainer list" className="flex flex-col gap-4">
