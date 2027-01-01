@@ -11,14 +11,21 @@ import type { PageResponse, UUID } from '@/lib/api/types';
 import { qk } from '@/lib/query/queryKeys';
 
 import type {
+  BookSessionRequest,
+  CancelSessionRequest,
   CreateLeaveRequest,
   CreateTrainerRequest,
+  FreeSlots,
+  FreeSlotsParams,
   MemberPtPackage,
   MemberPtPackageStatus,
   MemberRef,
   PtPackage,
   PtPackageListParams,
   PtPackageRequest,
+  PtSession,
+  PtSessionListParams,
+  RescheduleSessionRequest,
   SellPtPackageRequest,
   Trainer,
   TrainerAvailability,
@@ -54,6 +61,14 @@ export const trainingKeys = {
     [...qk.training.all, 'member-packages', memberId, status] as const,
   memberSearch: (term: string) => [...qk.training.all, 'member-search', term] as const,
   memberRef: (id: UUID) => [...qk.training.all, 'member-ref', id] as const,
+  memberPackage: (id: UUID) => [...qk.training.all, 'member-packages', 'detail', id] as const,
+  sessions: () => [...qk.training.all, 'sessions'] as const,
+  sessionList: (params: PtSessionListParams) =>
+    [...qk.training.all, 'sessions', 'list', params] as const,
+  /** Every cached free-slot query (a booking changes them all). */
+  allFreeSlots: () => [...qk.training.all, 'free-slots'] as const,
+  freeSlots: (trainerId: UUID, params: FreeSlotsParams) =>
+    [...qk.training.all, 'free-slots', trainerId, params] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -481,5 +496,116 @@ export function useSellPtPackageMutation() {
         // The sale created an invoice.
         queryClient.invalidateQueries({ queryKey: qk.billing.all }),
       ]),
+  });
+}
+
+export async function getMemberPtPackage(id: UUID): Promise<MemberPtPackage> {
+  const { data } = await apiClient.get<MemberPtPackage>(`/member-pt-packages/${id}`);
+  return data;
+}
+
+/** The package behind a session (validity for rescheduling). Silent: callers fall back. */
+export function useMemberPtPackageQuery(id: UUID | null) {
+  return useQuery({
+    queryKey: trainingKeys.memberPackage(id ?? ''),
+    queryFn: () => getMemberPtPackage(id as UUID),
+    enabled: !!id,
+    meta: { silent: true },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sessions
+// ---------------------------------------------------------------------------
+
+export async function getPtSessions(params: PtSessionListParams): Promise<PageResponse<PtSession>> {
+  const { data } = await apiClient.get<PageResponse<PtSession>>('/pt-sessions', { params });
+  return data;
+}
+
+/**
+ * Silent: the page renders its own error state. `enabled` waits for the branch
+ * (the list is branch-scoped). Keeps the old page while paging.
+ */
+export function usePtSessionsQuery(params: PtSessionListParams, enabled = true) {
+  return useQuery({
+    queryKey: trainingKeys.sessionList(params),
+    queryFn: () => getPtSessions(params),
+    enabled,
+    placeholderData: keepPreviousData,
+    meta: { silent: true },
+  });
+}
+
+export async function getFreeSlots(trainerId: UUID, params: FreeSlotsParams): Promise<FreeSlots> {
+  const { data } = await apiClient.get<FreeSlots>(`/trainers/${trainerId}/free-slots`, {
+    params,
+  });
+  return data;
+}
+
+/** `params` null until trainer, date, duration and branch are known. Silent. */
+export function useFreeSlotsQuery(trainerId: UUID | null, params: FreeSlotsParams | null) {
+  return useQuery({
+    queryKey: trainingKeys.freeSlots(trainerId ?? '', params ?? ({} as FreeSlotsParams)),
+    queryFn: () => getFreeSlots(trainerId as UUID, params as FreeSlotsParams),
+    enabled: !!trainerId && !!params,
+    meta: { silent: true },
+  });
+}
+
+export async function bookSession(body: BookSessionRequest): Promise<PtSession> {
+  const { data } = await apiClient.post<PtSession>('/pt-sessions', body);
+  return data;
+}
+
+export async function rescheduleSession(
+  id: UUID,
+  body: RescheduleSessionRequest,
+): Promise<PtSession> {
+  const { data } = await apiClient.post<PtSession>(`/pt-sessions/${id}/reschedule`, body);
+  return data;
+}
+
+export async function cancelSession(id: UUID, body: CancelSessionRequest): Promise<PtSession> {
+  const { data } = await apiClient.post<PtSession>(`/pt-sessions/${id}/cancel`, body);
+  return data;
+}
+
+/** A session change moves free slots, package balances and the session lists. */
+function useInvalidateSessions() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: trainingKeys.sessions() }),
+      queryClient.invalidateQueries({ queryKey: trainingKeys.allFreeSlots() }),
+      queryClient.invalidateQueries({ queryKey: trainingKeys.allMemberPackages() }),
+    ]);
+}
+
+/** Silent: the modal shows double bookings and other conflicts in a banner. */
+export function useBookSessionMutation() {
+  const invalidate = useInvalidateSessions();
+  return useMutation({ mutationFn: bookSession, meta: { silent: true }, onSuccess: invalidate });
+}
+
+/** Silent: the dialog shows the error. */
+export function useRescheduleSessionMutation() {
+  const invalidate = useInvalidateSessions();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: UUID; body: RescheduleSessionRequest }) =>
+      rescheduleSession(id, body),
+    meta: { silent: true },
+    onSuccess: invalidate,
+  });
+}
+
+/** Silent: the dialog shows the error. */
+export function useCancelSessionMutation() {
+  const invalidate = useInvalidateSessions();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: UUID; body: CancelSessionRequest }) => cancelSession(id, body),
+    meta: { silent: true },
+    onSuccess: invalidate,
   });
 }

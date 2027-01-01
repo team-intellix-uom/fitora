@@ -1,7 +1,12 @@
 import { createMockUser } from '@/lib/auth/mockAuth';
 
 import { MOCK_TRAINERS } from './mocks';
-import { canAddTrainer, packagePermissions, trainerPermissions } from './permissions';
+import {
+  canAddTrainer,
+  packagePermissions,
+  sessionPermissions,
+  trainerPermissions,
+} from './permissions';
 
 describe('trainerPermissions', () => {
   const owner = createMockUser('OWNER');
@@ -52,5 +57,17 @@ describe('packagePermissions', () => {
       canSell: false,
     });
     expect(packagePermissions(null)).toEqual({ canManage: false, canSell: false });
+  });
+});
+
+describe('sessionPermissions', () => {
+  it('lets the front desk book, reschedule and cancel, and nobody else', () => {
+    const all = { canBook: true, canReschedule: true, canCancel: true };
+    const none = { canBook: false, canReschedule: false, canCancel: false };
+    expect(sessionPermissions(createMockUser('OWNER'))).toEqual(all);
+    expect(sessionPermissions(createMockUser('RECEPTIONIST'))).toEqual(all);
+    expect(sessionPermissions(createMockUser('TRAINER'))).toEqual(none);
+    expect(sessionPermissions(createMockUser('FINANCE'))).toEqual(none);
+    expect(sessionPermissions(null)).toEqual(none);
   });
 });

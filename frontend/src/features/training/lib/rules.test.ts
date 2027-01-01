@@ -4,9 +4,11 @@ import {
   computeFreeSlots,
   findAvailabilityOverlaps,
   hasTwoDecimals,
+  insideLateCancelWindow,
   insideOpeningHours,
   isLateCancel,
   lateCancelAtOf,
+  lateCancelHoursOfSession,
   packageBalance,
   packagePricing,
   packageStatus,
@@ -120,6 +122,17 @@ describe('late cancel', () => {
     expect(isLateCancel(startAt, 12, new Date('2026-12-29T13:30:00.000Z'))).toBe(true);
     expect(isLateCancel(startAt, 12, new Date('2026-12-29T13:29:59.999Z'))).toBe(false);
     expect(isLateCancel(startAt, 24, new Date('2026-12-29T13:30:00.000Z'))).toBe(true);
+  });
+
+  it('puts a booked session in the window from lateCancelAt until it starts', () => {
+    const session = { startAt, lateCancelAt: lateCancelAtOf(startAt, 12) };
+    const inside = (now: string) => insideLateCancelWindow(session, new Date(now));
+    expect(inside('2026-12-29T13:29:59.999Z')).toBe(false);
+    expect(inside('2026-12-29T13:30:00.000Z')).toBe(true);
+    expect(inside('2026-12-30T01:29:59.999Z')).toBe(true);
+    // Started: no longer a cancel or reschedule at all.
+    expect(inside(startAt)).toBe(false);
+    expect(lateCancelHoursOfSession(session)).toBe(12);
   });
 });
 

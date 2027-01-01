@@ -58,3 +58,17 @@ export function packagePermissions(
     canSell: role === 'OWNER' || role === 'RECEPTIONIST',
   };
 }
+
+export interface SessionPermissions {
+  canBook: boolean;
+  canReschedule: boolean;
+  canCancel: boolean;
+}
+
+/** Booking, rescheduling and cancelling are front-desk actions (docs/api/training.md#roles). */
+export function sessionPermissions(
+  user: Pick<AuthUser, 'role'> | null | undefined,
+): SessionPermissions {
+  const frontDesk = user?.role === 'OWNER' || user?.role === 'RECEPTIONIST';
+  return { canBook: frontDesk, canReschedule: frontDesk, canCancel: frontDesk };
+}

@@ -28,6 +28,7 @@ import {
 } from '../api';
 import { AssignedMembers } from '../components/AssignedMembers';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
+import { BookSessionModal } from '../components/BookSessionModal';
 import { EditTrainerDrawer } from '../components/EditTrainerDrawer';
 import { LeaveForm } from '../components/LeaveForm';
 import { LeaveList, leaveRange } from '../components/LeaveList';
@@ -38,7 +39,7 @@ import { WeeklyAvailability } from '../components/WeeklyAvailability';
 import { todayBusinessDate } from '../lib/time';
 import { featureMeta } from '../meta';
 import { TRAINING_PATHS } from '../paths';
-import { trainerPermissions } from '../permissions';
+import { sessionPermissions, trainerPermissions } from '../permissions';
 import { TRAINING_ERROR_CODES, type Trainer, type TrainerLeave } from '../types';
 
 const EYEBROW = `Module ${featureMeta.module} · ${featureMeta.name}`;
@@ -152,11 +153,13 @@ function ActiveToggle({ trainer }: { trainer: Trainer }) {
 function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolean }) {
   const { user } = useAuth();
   const can = trainerPermissions(user, trainer.userId);
+  const { canBook } = sessionPermissions(user);
   const today = todayBusinessDate();
   const availability = useTrainerAvailabilityQuery(trainer.userId);
   const leave = useTrainerLeaveQuery(trainer.userId, today);
   const deleteLeave = useDeleteLeaveMutation();
   const [editing, setEditing] = useState(false);
+  const [booking, setBooking] = useState(false);
   const [editingAvailability, setEditingAvailability] = useState(false);
   const [addingLeave, setAddingLeave] = useState(false);
   const [leaveToDelete, setLeaveToDelete] = useState<TrainerLeave | null>(null);
@@ -187,6 +190,15 @@ function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolea
           <>
             {canSeeList && <BackLink />}
             {can.canDeactivate && <ActiveToggle trainer={trainer} />}
+            {canBook && trainer.active && (
+              <Button
+                variant={can.canEditProfile ? 'secondary' : 'primary'}
+                leftIcon={<CalendarPlus aria-hidden="true" className="h-4 w-4" />}
+                onClick={() => setBooking(true)}
+              >
+                Book PT session
+              </Button>
+            )}
             {can.canEditProfile && (
               <Button
                 leftIcon={<Pencil aria-hidden="true" className="h-4 w-4" />}
@@ -300,6 +312,13 @@ function Profile({ trainer, canSeeList }: { trainer: Trainer; canSeeList: boolea
         <AssignedMembers trainerId={trainer.userId} />
       </div>
 
+      {canBook && (
+        <BookSessionModal
+          open={booking}
+          onClose={() => setBooking(false)}
+          trainerId={trainer.userId}
+        />
+      )}
       {can.canEditProfile && (
         <EditTrainerDrawer
           open={editing}

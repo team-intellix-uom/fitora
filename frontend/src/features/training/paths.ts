@@ -14,6 +14,8 @@ export const TRAINING_PATHS = {
   /** The signed-in trainer's own profile. */
   myProfile: `${BASE}/me`,
   profile: (trainerId: UUID) => generatePath(`${BASE}/:trainerId`, { trainerId }),
+  /** Front-desk list of PT sessions (book, reschedule, cancel). */
+  sessions: `${BASE}/sessions`,
   /** PT package catalogue (static segments outrank `:trainerId`). */
   packages: PACKAGES,
   sellPackage: `${PACKAGES}/sell`,

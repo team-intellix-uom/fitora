@@ -123,6 +123,25 @@ export function isLateCancel(startAt: string, lateCancelHours: number, now: Date
   return now.getTime() >= new Date(lateCancelAtOf(startAt, lateCancelHours)).getTime();
 }
 
+/**
+ * A booked session is inside its late-cancel window from `lateCancelAt` (the boundary
+ * is late) until it starts: a cancel now uses it up, a reschedule deserves a warning.
+ */
+export function insideLateCancelWindow(
+  session: { startAt: string; lateCancelAt: string },
+  now: Date = new Date(),
+): boolean {
+  const t = now.getTime();
+  return t >= new Date(session.lateCancelAt).getTime() && t < new Date(session.startAt).getTime();
+}
+
+/** The branch's window in hours, read off a session (startAt − lateCancelAt). */
+export function lateCancelHoursOfSession(session: { startAt: string; lateCancelAt: string }) {
+  return Math.round(
+    (new Date(session.startAt).getTime() - new Date(session.lateCancelAt).getTime()) / 3_600_000,
+  );
+}
+
 export interface FreeSlotsInput {
   date: string;
   durationMinutes: number;

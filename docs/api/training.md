@@ -350,15 +350,20 @@ Body `{ memberId, packageId, validFrom }`; selling branch from `X-Branch-Id`. Cr
 
 ## Sessions
 
-### `GET /trainers/{userId}/free-slots?date&duration&branchId&memberId`
+### `GET /trainers/{userId}/free-slots?date&duration&branchId&memberId&excludeSessionId`
 
 `date` (business date), `duration` (minutes, 15–180, multiple of 15) and `branchId` required;
-`memberId` optional. `200 FreeSlots`. Slots start on the 15-minute grid and are:
+`memberId` and `excludeSessionId` optional. `200 FreeSlots`. Slots start on the 15-minute grid
+and are:
 
 - inside one of the trainer's availability slots for that weekday **at that branch**, and inside the
   branch's opening hours;
 - after now;
 - clear of the trainer's `BOOKED` sessions (any branch) and, with `memberId`, of the member's.
+
+`excludeSessionId` (for rescheduling) leaves that session out of both busy lists, so its own time and
+overlapping starts can be offered. It applies **only if** the session exists in the caller's tenant,
+is `BOOKED` and belongs to this trainer; otherwise the parameter is ignored (no error, no effect).
 
 A day on leave gives `slots: []`, `reason: "ON_LEAVE"`; no availability that day
 `"NO_AVAILABILITY"`; an inactive trainer `"TRAINER_INACTIVE"`.

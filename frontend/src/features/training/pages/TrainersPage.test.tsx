@@ -101,8 +101,12 @@ describe('Trainers list', () => {
     expect(names()).toHaveLength(4);
   });
 
-  it.each<Role>(['OWNER', 'RECEPTIONIST'])('links %s to the PT packages', async (role) => {
+  it.each<Role>(['OWNER', 'RECEPTIONIST'])('links %s to PT sessions and packages', async (role) => {
     await renderList(ROUTE, role);
+    expect(screen.getByRole('link', { name: 'PT sessions' })).toHaveAttribute(
+      'href',
+      '/app/trainers/sessions',
+    );
     expect(screen.getByRole('link', { name: 'PT packages' })).toHaveAttribute(
       'href',
       '/app/trainers/packages',

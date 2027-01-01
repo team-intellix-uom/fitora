@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { forwardRef, useId, useState, type KeyboardEvent } from 'react';
+import { Controller, type Control, type FieldPathByValue, type FieldValues } from 'react-hook-form';
 
 import { Input } from '@/components/ui';
 import { isApiError } from '@/lib/api/errors';
@@ -152,3 +153,36 @@ export const MemberPicker = forwardRef<HTMLInputElement, MemberPickerProps>(func
     </div>
   );
 });
+
+/**
+ * MemberPicker bound to a form field; passes FormField's id/aria wiring through to the
+ * input (a bare Controller child would drop it). `onPicked` runs after every change.
+ */
+export function MemberPickerField<T extends FieldValues>({
+  control,
+  name,
+  onPicked,
+  ...rest
+}: {
+  control: Control<T>;
+  name: FieldPathByValue<T, MemberRef | null>;
+  onPicked?: (member: MemberRef | null) => void;
+} & Omit<MemberPickerProps, 'value' | 'onChange'>) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <MemberPicker
+          ref={field.ref}
+          value={field.value}
+          onChange={(m) => {
+            field.onChange(m);
+            onPicked?.(m);
+          }}
+          {...rest}
+        />
+      )}
+    />
+  );
+}

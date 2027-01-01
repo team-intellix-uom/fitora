@@ -1,4 +1,4 @@
-import { Dumbbell, IdCard, Package, UserCog } from 'lucide-react';
+import { CalendarClock, Dumbbell, IdCard, Package, UserCog } from 'lucide-react';
 
 import { ROUTES } from '@/app/router/routes';
 import type { Role } from '@/lib/auth';
@@ -21,6 +21,8 @@ const MY_PROFILE_ROLES = ['TRAINER'] as const satisfies readonly Role[];
 /** PT packages: the owner manages, reception sells, finance reads. */
 const PACKAGE_READ_ROLES = ['OWNER', 'RECEPTIONIST', 'FINANCE'] as const satisfies readonly Role[];
 const SELL_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
+/** PT sessions: booking, rescheduling and cancelling are front-desk work. */
+const SESSION_ROLES = ['OWNER', 'RECEPTIONIST'] as const satisfies readonly Role[];
 
 export const routes: FeatureModule['routes'] = {
   staff: [
@@ -48,6 +50,11 @@ export const routes: FeatureModule['routes'] = {
       path: TRAINING_PATHS.sellPackage,
       page: () => import('./pages/SellPtPackagePage'),
       roles: SELL_ROLES,
+    },
+    {
+      path: TRAINING_PATHS.sessions,
+      page: () => import('./pages/PtSessionsPage'),
+      roles: SESSION_ROLES,
     },
     {
       path: TRAINING_PATHS.profilePattern,
@@ -84,9 +91,9 @@ export const nav: FeatureModule['nav'] = {
 };
 
 /**
- * Sidebar item for the PT packages page, not in `nav` yet: router.test.tsx pins the
- * menus (Request to Member 4 in docs/contracts.md, 2026-12-31). Add it to `nav.staff`
- * once that is settled; until then the Trainers page links here.
+ * Sidebar items for the PT packages and PT sessions pages, not in `nav` yet: router.test.tsx
+ * pins the menus (Request to Member 4 in docs/contracts.md, 2026-12-31). Add them to
+ * `nav.staff` once that is settled; until then the Trainers page links to both.
  */
 export const PT_PACKAGES_NAV_ITEM: NavItem = {
   label: 'PT packages',
@@ -94,4 +101,12 @@ export const PT_PACKAGES_NAV_ITEM: NavItem = {
   icon: Package,
   roles: PACKAGE_READ_ROLES,
   order: 241,
+};
+
+export const PT_SESSIONS_NAV_ITEM: NavItem = {
+  label: 'PT sessions',
+  path: TRAINING_PATHS.sessions,
+  icon: CalendarClock,
+  roles: SESSION_ROLES,
+  order: 242,
 };

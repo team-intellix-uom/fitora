@@ -1,4 +1,4 @@
-import { Package, SearchX, UserCog, UserPlus, UserRound } from 'lucide-react';
+import { CalendarClock, Package, SearchX, UserCog, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -164,11 +164,12 @@ export default function TrainersPage() {
         description="Personal trainers, where they work and who is away today."
         actions={
           <div className="flex flex-wrap gap-2">
-            {/* Until the sidebar has "PT packages" (see PT_PACKAGES_NAV_ITEM in routes.tsx). */}
-            <Link
-              to={TRAINING_PATHS.packages}
-              className={buttonVariants({ variant: canAdd ? 'secondary' : 'primary' })}
-            >
+            {/* Until the sidebar has them (PT_*_NAV_ITEM in routes.tsx). */}
+            <Link to={TRAINING_PATHS.sessions} className={buttonVariants({ variant: 'secondary' })}>
+              <CalendarClock aria-hidden="true" className="h-4 w-4" />
+              PT sessions
+            </Link>
+            <Link to={TRAINING_PATHS.packages} className={buttonVariants({ variant: 'secondary' })}>
               <Package aria-hidden="true" className="h-4 w-4" />
               PT packages
             </Link>

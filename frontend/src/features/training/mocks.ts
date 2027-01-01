@@ -1606,8 +1606,14 @@ function createHandlers(): HttpHandler[] {
       ) {
         reason = 'NO_AVAILABILITY';
       }
+      // Rescheduling: the session being moved is not busy (only a BOOKED one of this trainer).
+      const moving = findSession(q.get('excludeSessionId'));
+      const excluded = moving && booked(moving) && moving.trainerId === t.userId ? moving.id : null;
       const busy = mine(state.sessions).filter(
-        (s) => booked(s) && (s.trainerId === t.userId || (!!memberId && s.memberId === memberId)),
+        (s) =>
+          booked(s) &&
+          s.id !== excluded &&
+          (s.trainerId === t.userId || (!!memberId && s.memberId === memberId)),
       );
       const body: FreeSlots = {
         trainerId: t.userId,

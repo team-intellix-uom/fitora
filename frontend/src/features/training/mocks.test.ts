@@ -342,6 +342,64 @@ describe('training mocks: free slots and booking', () => {
     expect(forPiumi.slots.map((s) => s.startAt)).not.toContain(at(day, '07:00'));
   });
 
+  describe('excludeSessionId', () => {
+    const starts = (result: FreeSlots) => result.slots.map((s) => s.startAt);
+
+    it("frees the trainer's own booked session for a reschedule, for trainer and member", async () => {
+      const day = nextMwf();
+      const moving = await freeSlots(T.kasun, {
+        date: day,
+        memberId: M.piumi,
+        excludeSessionId: S.piumiNext,
+      });
+      // 07:00 is Piumi's own booking; 06:15–07:45 overlap it and are offered too.
+      expect(starts(moving)).toEqual(expect.arrayContaining([at(day, '06:15'), at(day, '07:00')]));
+    });
+
+    it("has no effect for another trainer's session", async () => {
+      const day = nextMwf();
+      const ruwan = await freeSlots(T.ruwan, {
+        date: day,
+        memberId: M.piumi,
+        excludeSessionId: S.piumiNext,
+      });
+      expect(starts(ruwan)).not.toContain(at(day, '07:00'));
+    });
+
+    it('is ignored without an error for unknown or no longer booked sessions', async () => {
+      const day = nextMwf();
+      const plain = starts(await freeSlots(T.kasun, { date: day }));
+      expect(starts(await freeSlots(T.kasun, { date: day, excludeSessionId: 'nope' }))).toEqual(
+        plain,
+      );
+      await post(`/pt-sessions/${S.piumiLater}/cancel`, { reason: 'Travelling' });
+      expect(
+        starts(await freeSlots(T.kasun, { date: day, excludeSessionId: S.piumiLater })),
+      ).toEqual(plain);
+    });
+
+    it("has no effect for another tenant's session", async () => {
+      setMockTenant(PULSE_TENANT_ID);
+      branchStore.set(PULSE_KANDY_BRANCH_ID);
+      const sameera = await session(S.sameeraNext);
+      const { date } = localPartsOf(sameera.startAt);
+      const slots = (excludeSessionId?: string) =>
+        get<FreeSlots>(`/trainers/${T.dinuka}/free-slots`, {
+          date,
+          duration: 60,
+          branchId: PULSE_KANDY_BRANCH_ID,
+          excludeSessionId,
+        }).then(starts);
+
+      const plain = await slots();
+      expect(plain).not.toContain(sameera.startAt);
+      // An Atlas session id means nothing at Pulse.
+      expect(await slots(S.piumiNext)).toEqual(plain);
+      // Pulse's own booked session of Dinuka is freed.
+      expect(await slots(S.sameeraNext)).toContain(sameera.startAt);
+    });
+  });
+
   it('explains days with nothing to offer', async () => {
     expect(await freeSlots(T.ruwan, { date: addDays(today(), 2) })).toMatchObject({
       slots: [],

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CheckCircle2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Controller, useForm, type Control, type UseFormRegisterReturn } from 'react-hook-form';
+import { useForm, type UseFormRegisterReturn } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { PageHeader } from '@/components/common';
@@ -29,7 +29,7 @@ import {
   usePtPackagesForSaleQuery,
   useSellPtPackageMutation,
 } from '../api';
-import { MemberPicker, type MemberPickerProps } from '../components/MemberPicker';
+import { MemberPickerField } from '../components/MemberPicker';
 import { applyPtSaleError } from '../components/ptSaleErrors';
 import { PtSaleSummary } from '../components/PtSaleSummary';
 import {
@@ -167,8 +167,9 @@ function SellForm({
 
         <Step number={1} title="Member">
           <FormField label="Member" required error={errors.member?.message}>
-            <MemberField
+            <MemberPickerField
               control={control}
+              name="member"
               placeholder={
                 initialMemberId && prefill.isPending
                   ? 'Loading member…'
@@ -235,27 +236,6 @@ function SellForm({
         </PtSaleSummary>
       </div>
     </form>
-  );
-}
-
-/** MemberPicker bound to the form; passes FormField's id/aria wiring to the input. */
-function MemberField({
-  control,
-  ...rest
-}: { control: Control<PtSellFormValues> } & Omit<MemberPickerProps, 'value' | 'onChange'>) {
-  return (
-    <Controller
-      control={control}
-      name="member"
-      render={({ field }) => (
-        <MemberPicker
-          ref={field.ref}
-          value={field.value}
-          onChange={(m) => field.onChange(m)}
-          {...rest}
-        />
-      )}
-    />
   );
 }
 

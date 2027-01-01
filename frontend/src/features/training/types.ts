@@ -56,6 +56,9 @@ export const TRAINING_ERROR_CODES = {
   startDateInPast: 'START_DATE_IN_PAST',
   memberArchived: 'MEMBER_ARCHIVED',
   memberNotFound: 'MEMBER_NOT_FOUND',
+  trainerSlotTaken: 'TRAINER_SLOT_TAKEN',
+  memberSlotTaken: 'MEMBER_SLOT_TAKEN',
+  invalidStatusTransition: 'INVALID_STATUS_TRANSITION',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -342,6 +345,8 @@ export interface FreeSlotsParams {
   duration: number;
   branchId: UUID;
   memberId?: UUID;
+  /** Rescheduling: leave this BOOKED session of the trainer out of the busy times. */
+  excludeSessionId?: UUID;
 }
 
 export interface TrainerCalendar {
